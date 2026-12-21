@@ -14,7 +14,7 @@
 
 | Capa | Qué cubre | Herramienta | Base |
 |---|---|---|---|
-| Dominio | `can()`, casos de uso, reglas, cálculo del foco, orden | `bun test` + fast-check | PGlite (una por archivo, ~3 s de arranque; `--timeout 30000`) |
+| Dominio | `can()`, casos de uso, reglas, cálculo del foco, orden | `bun test` + fast-check | PGlite (una por archivo, ~3 s de arranque; `--timeout 30000`); lo que necesita varias conexiones, contra Postgres real como el worker (`test/pg.ts`, TRD D29) |
 | API | Procedimientos tRPC con actores de cada tipo | `bun test` con el router en proceso | PGlite |
 | Worker | Listener, WebSocket, pg-boss, jobs | `bun test` | Postgres real del servicio de compose (misma versión que producción), una base efímera por archivo (TRD D29) |
 | CLI | Binario compilado: salidas, códigos, archivo de credenciales | `bun test` que ejecuta el binario | Instancia efímera (web + worker) |
@@ -48,6 +48,9 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `auth.password-policy` | Contraseñas cortas o filtradas comunes | Rechazadas | F0 |
 | `auth.password-reset-flow` | Pedir recuperación con un email existente y con uno inexistente; usar el enlace dos veces y caducado | Mismo mensaje para ambos emails; el enlace sirve una sola vez y caduca; cambiar la contraseña cierra las demás sesiones | F0 |
 | `auth.sign-up-no-email-enumeration` | Registrar un email existente | Misma respuesta que con uno nuevo | F0 |
+| `auth.signup-password-needs-mailbox` | Registrar un email ajeno de la lista con una contraseña conocida y que su dueño abra el enlace en su navegador | La cuenta se verifica y entra, pero la contraseña del alta ya no abre la cuenta | F0 |
+| `auth.verify-email-same-origin` | Abrir la API de verificación desde otro sitio, sin navegador o con un escáner | 403; ni verifica ni abre sesión | F0 |
+| `auth.password-change-closes-sessions` | Iniciar sesión con la contraseña antigua mientras se restablece, o crear una sesión con un instante anterior al cambio | La sesión no nace o se borra; quien cambia su contraseña sigue dentro | F0 |
 | `auth.unverified-cannot-act` | Crear workspace o aceptar invitación sin verificar | Rechazado | F0 |
 | `auth.organization-http-routes-closed` | Llamar por HTTP a cada ruta del plugin `organization` salvo `set-active` (incluida `accept-invitation`), también con un guest | 404; ningún email ni miembro sale | F0 |
 | `auth.organization-new-route-closed` | La lista de endpoints del plugin cambia tras actualizar Better Auth | El test falla si aparece una ruta no clasificada | F0 |

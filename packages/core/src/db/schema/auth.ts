@@ -46,7 +46,12 @@ export const user = pgTable(
     handle: text("handle").notNull().unique(),
     timezone: text("timezone").default("UTC").notNull(),
   },
-  (table) => [check("user_handle_format", sql`${table.handle} ~ '^[a-z0-9_]{3,30}$'`)],
+  (table) => [
+    check("user_handle_format", sql`${table.handle} ~ '^[a-z0-9_]{3,30}$'`),
+    // Better Auth guarda el email en minúsculas; la base lo exige para que la unicidad y la
+    // búsqueda por email (registro limitado, invitaciones) no dependan de mayúsculas.
+    check("user_email_lowercase", sql`${table.email} = lower(${table.email})`),
+  ],
 );
 
 export const session = pgTable(
@@ -65,6 +70,11 @@ export const session = pgTable(
     activeOrganizationId: uuid("active_organization_id").references(() => organization.id, {
       onDelete: "set null",
     }),
+    // Instante (reloj de la base) en que empezó la autenticación que abrió la sesión. El trigger
+    // `session_after_password_change` rechaza la sesión si la contraseña cambió después.
+    authenticatedAt: timestamp("authenticated_at", { withTimezone: true })
+      .default(sql`clock_timestamp()`)
+      .notNull(),
   },
   (table) => [index("session_user_id_idx").on(table.userId)],
 );
@@ -86,6 +96,13 @@ export const account = pgTable(
     scope: text("scope"),
     password: text("password"),
     createdAt: createdAt(),
+    // Hash de la prueba del alta (TRD D31) mientras la contraseña del alta no la haya confirmado
+    // quien tiene el buzón. Sin caducidad: si se perdiera, la contraseña ajena sobreviviría.
+    signupProofHash: text("signup_proof_hash"),
+    // Lo fija el trigger `account_password_changed` cada vez que cambia `password`.
+    passwordChangedAt: timestamp("password_changed_at", { withTimezone: true })
+      .default(sql`clock_timestamp()`)
+      .notNull(),
     updatedAt: updatedAt(),
   },
   (table) => [index("account_user_id_idx").on(table.userId)],
@@ -169,6 +186,7 @@ export const invitation = pgTable(
   (table) => [
     index("invitation_organization_id_idx").on(table.organizationId),
     index("invitation_email_idx").on(table.email),
+    check("invitation_email_lowercase", sql`${table.email} = lower(${table.email})`),
     // Por invitación nunca se entra como owner: la propiedad solo se transfiere.
     check(
       "invitation_role_valid",

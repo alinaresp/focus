@@ -55,8 +55,8 @@ prd: docs/PRD.md
 | Hito | Tareas | Rama | Estado |
 |---|---|---|---|
 | 1 · Repositorio y entorno | T01–T04b | `fase-0/hito-1` | Hecho |
-| 2 · Núcleo: datos, eventos y permisos | T05–T08 | `fase-0/hito-2` | — |
-| 3 · Identidad y workspaces | T09–T13 | `fase-0/hito-3` | — |
+| 2 · Núcleo: datos, eventos y permisos | T05–T08 | `fase-0/hito-2` | Hecho |
+| 3 · Identidad y workspaces | T09–T13 | `fase-0/hito-3` | En curso |
 | 4 · Web y worker | T14–T18 | `fase-0/hito-4` | — |
 | 5 · Despliegue y CI | T19–T23 | `fase-0/hito-5` | — |
 
@@ -131,9 +131,9 @@ prd: docs/PRD.md
 **Objetivo:** Better Auth con registro limitado y rutas cerradas, los emails de cuenta y los casos de uso de workspace, personas e invitaciones con grant, expuestos por tRPC.
 
 #### F0-T09 · Better Auth con registro limitado y rutas cerradas
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `core/src/auth/better-auth.ts` con adaptador Drizzle, verificación de email obligatoria, política de contraseñas, limitador por IP y por email, hook de registro contra `FOCO_SIGNUP_EMAILS` o invitación pendiente, `organizationCreation` limitado, y `disabledPaths` calculado desde los endpoints del plugin dejando solo `set-active` ([TRD §9](../TRD.md#9-autenticación-por-cliente)). Verifica H1–H5 y H7 con tests; el resultado se anota en el TRD §16. Al terminar: solo FOCO_SIGNUP_EMAILS o invitaciones pendientes pueden registrarse; límite por IP y por email en el inicio de sesión; verificación obligatoria; resultado de H1-H5 y H7 anotado en TRD §16.
-- **Tests primero:** `auth.organization-http-routes-closed`, `auth.organization-new-route-closed`, `auth.signup-not-in-allowlist`, `auth.sign-up-no-email-enumeration`, `auth.password-policy`, `auth.unverified-cannot-act`, `auth.rate-limit-sign-in`.
+- **Tests primero:** `auth.organization-http-routes-closed`, `auth.organization-new-route-closed`, `auth.signup-not-in-allowlist`, `auth.sign-up-no-email-enumeration`, `auth.signup-password-needs-mailbox`, `auth.verify-email-same-origin`, `auth.password-change-closes-sessions`, `auth.password-policy`, `auth.unverified-cannot-act`, `auth.rate-limit-sign-in`.
 - **Commit:** `feat(core): 🛂 configurar Better Auth con registro limitado`
 
 #### F0-T10 · Emails de cuenta y buzón de desarrollo
@@ -240,13 +240,13 @@ prd: docs/PRD.md
 
 | # | Hallazgo | Cómo se verifica | Tarea |
 |---|---|---|---|
-| 1 | H1: la clave del workspace debe asignarse en `beforeCreateOrganization` porque la columna es `NOT NULL`. | Test de creación de workspace; resultado en TRD §16. | F0-T09 |
-| 2 | H2: Better Auth escribe con su propia conexión y sus hooks no comparten su transacción. | Ídem. | F0-T09 |
-| 3 | H3: las rutas HTTP del plugin `organization` no miran el rol. | `auth.organization-http-routes-closed`. | F0-T09 |
-| 4 | H4: `createOrganization` no reescribe la cookie cacheada. | Test de cambio de workspace activo. | F0-T09 |
-| 5 | H5: `resend` reenvía la invitación con su rol y grant antiguos. | `auth.invite-resend-uses-current-data`. | F0-T09, F0-T12 |
+| 1 | H1: la clave del workspace debe asignarse en `beforeCreateOrganization` porque la columna es `NOT NULL`. | Test de creación de workspace; resultado en TRD §16. | F0-T09 (resuelto) |
+| 2 | H2: Better Auth escribe con su propia conexión y sus hooks no comparten su transacción. | Ídem. | F0-T09 (resuelto) |
+| 3 | H3: las rutas HTTP del plugin `organization` no miran el rol. | `auth.organization-http-routes-closed`. | F0-T09 (resuelto) |
+| 4 | H4: `createOrganization` no reescribe la cookie cacheada. | Test de cambio de workspace activo. | F0-T09 (resuelto) |
+| 5 | H5: `resend` reenvía la invitación con su rol y grant antiguos. | `auth.invite-resend-uses-current-data`. | F0-T09 (confirmada), F0-T12 |
 | 6 | H6: `next dev` recompila durante los E2E. | E2E contra `next build` y `next start` con artefactos fuera de `apps/web`. | F0-T14 |
-| 7 | H7: el hook `afterAddMember` no sabe quién actúa. | Eventos de membresía emitidos por el caso de uso de `core`. | F0-T09 |
+| 7 | H7: el hook `afterAddMember` no sabe quién actúa. | Eventos de membresía emitidos por el caso de uso de `core`. | F0-T09 (resuelto) |
 | 8 | H8 (en parte): `react/jsx-no-literals` detecta texto escrito en JSX, pero no el que llega por una variable. | Test que recorre los componentes de `apps/web` y falla con texto visible que no sale de `messages/es.json`, también en variables (`i18n.no-literal-text-in-components`). | F0-T14 |
 | 9 | H10: Coolify respeta `depends_on` con `service_completed_successfully` para `migrate`. | Despliegue real con una migración. | F0-T22 |
 | 10 | Revisión de F0-T01: con `FOCO_ENV=test` el envío va siempre al buzón local aunque haya `RESEND_API_KEY` (el servicio `e2e` monta el clon y su `.env`), y la imagen `e2e` lleva el mismo Node mayor que la web (26) en vez del que trae Playwright. | `email.dev-mailbox-absent-in-production` y un E2E con `RESEND_API_KEY` definida. | F0-T14 |
@@ -268,6 +268,16 @@ prd: docs/PRD.md
 | 26 | Revisión de F0-T07: `authorize()` responde `Forbidden` a un guest que pide `workspace.subscribe` o `workspace.activity`, porque sí puede leer el workspace; esos canales le son invisibles y deben dar `NotFound` (`ws.guest-cannot-sub-workspace-channel`). | Caso en los tests de `can` y en el del canal. | F0-T17 |
 | 27 | Revisión de F0-T08: si `createContext()` falla (por ejemplo, `getSession()` sin base), tRPC formatea el error sin pasar por el middleware y no queda log de la petición. | `onError` del adaptador con un `requestId` generado antes del contexto; test con un contexto que falla. | F0-T13 |
 | 28 | Revisión de F0-T08: `errorDiagnostics` registra el mensaje de un `ZodError` de salida (5xx), que puede citar claves o valores del objeto rechazado. | Describir los `ZodError` solo por ruta y código de cada issue; caso en `api.errors-no-internals`. | F0-T13 |
+| 29 | F0-T09 (H4): si `workspaces.create` escribe el workspace activo en la sesión, la cookie cacheada no lo refleja hasta 60 s. | Tras crear, la web llama a `organization/set-active` (o el caso de uso devuelve lo necesario para que lo haga); test que crea y lee la sesión al momento. | F0-T11 |
+| 30 | F0-T09: el límite por IP lee `x-forwarded-for`; detrás del proxy de Coolify hay que comprobar que el proxy sustituye la cabecera del cliente en vez de añadirle valores. | Petición con `x-forwarded-for` falso contra el despliegue real; si no la sustituye, configurar `advanced.ipAddress.trustedProxies`. | F0-T22 |
+| 31 | Revisión de F0-T09: dos altas simultáneas del mismo email con handles distintos pueden pasar la búsqueda de Better Auth a la vez; la perdedora recibe 422 en vez del acuse neutro. | En el hook `after`, ante el 422 de alta fallida, comprobar si el email ya existe y responder el acuse; test con altas concurrentes contra Postgres real (`test/pg.ts`). | F0-T19 |
+| 32 | Revisión de F0-T09: la comprobación de membresía de `set-active` y la del plugin no son atómicas; si la membresía desaparece entre ambas, el plugin responde 403 y vacía el activo. | Hacer el cambio de activo en `core` (misma transacción que la comprobación) o volver a fijar el activo anterior; test que quita la membresía entre ambas. | F0-T11 |
+| 33 | F0-T09 (D31): el enlace de verificación lleva a `/verificar?token=…`, que aún no existe. | Página con «Confirmar mi email» que llama a `/api/auth/verify-email` al pulsar; E2E que abre el enlace sin pulsar (no verifica) y pulsando (verifica y entra). | F0-T14 |
+| 34 | Revisión de F0-T09: dos respuestas de alta del mismo email que se solapan en un navegador pueden dejar la cookie simulada encima de la real; y un alta por `auth.api` sin petición no guarda prueba (Foco no la usa). | Conservar la prueba real ante respuestas solapadas (p. ej., no sobrescribir una cookie más reciente) y exigir petición en el alta; tests de ambos casos. | F0-T19 |
+| 35 | Revisión de F0-T09: los tests de `auth.password-change-closes-sessions` prueban los triggers por SQL, no una carrera real a dos conexiones (inicio de sesión con la contraseña antigua solapado con un restablecimiento) a través del manejador. | Test determinista contra Postgres real (`test/pg.ts`) que detiene el inicio de sesión entre leer la contraseña y crear la sesión, restablece y comprueba que no queda sesión. | F0-T13 |
+| 36 | Revisión de F0-T09: si la petición de alta ya trae una cookie de prueba para ese email, el alta real la sustituye y la simulada la conserva; el `Set-Cookie` delata que la cuenta existía. | El alta real reutiliza como prueba la cookie que ya traiga la petición (guardando su hash), para que ambas respuestas dejen la misma cookie; test que compara los `Set-Cookie` de ambos casos. | F0-T19 |
+| 37 | Revisión de F0-T09: `image` admite 2048 caracteres que JSON escapa, y la cookie de sesión cacheada puede pasar de 16 KiB; `name: null` en `update-user` llega a la base como error en vez de 400. | `image` solo como URL `https:` ASCII (o fuera de la caché de sesión) y `name` no nulo, validados en el router de cuenta; tests de ambos límites. | F0-T13 |
+
 
 ## §5. Checklist de salida
 

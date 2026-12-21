@@ -22,6 +22,13 @@
       "when": 1797845667629,
       "tag": "0002_events_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797850458108,
+      "tag": "0003_auth_hardening",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,630 @@
+// Better Auth configurado (TRD §9): rutas del plugin cerradas, registro limitado sin enumeración,
+// política de contraseñas, verificación obligatoria y límites por IP y por email.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { organization as organizationPlugin } from "better-auth/plugins";
+import { eq, sql } from "drizzle-orm";
+import { pgFailure } from "../../test/db";
+import { account, invitation, member, organization, session, user } from "../db/schema/auth";
+import { createTestDb, type TestDb } from "../../test/db";
+import {
+  APP_URL,
+  createTestAuth,
+  freshIp,
+  NEW_STRONG_PASSWORD,
+  STRONG_PASSWORD,
+} from "../../test/auth";
+import {
+  AUTH_BASE_PATH,
+  ORGANIZATION_OPEN_ROUTES,
+  organizationRoutes,
+  RATE_LIMITS,
+  sanitizeAuthLog,
+  VERIFY_PAGE_PATH,
+} from "./better-auth";
+import { checkPassword } from "./password-policy";
+
+let db: TestDb;
+let t: ReturnType<typeof createTestAuth>;
+
+beforeAll(async () => {
+  db = await createTestDb();
+  t = createTestAuth(db);
+});
+afterAll(() => db.close());
+
+/** Nombres de las cookies; la del alta lleva el email cifrado en el nombre, que se iguala. */
+const cookieNames = (cookies: string[]) =>
+  cookies.map((cookie) =>
+    cookie.split("=")[0]!.replace(/^foco_signup_[0-9a-f]+$/, "foco_signup_*"),
+  );
+
+const userCount = async (email: string) =>
+  (await db.select({ id: user.id }).from(user).where(eq(user.email, email))).length;
+
+/** Workspace con una cuenta como miembro, escrito directamente (como hará `core`). */
+async function workspaceWith(userId: string, role: string, key: string) {
+  const [org] = await db
+    .insert(organization)
+    .values({ name: `Workspace ${key}`, slug: key.toLowerCase(), key })
+    .returning({ id: organization.id });
+  await db.insert(member).values({ organizationId: org!.id, userId, role });
+  return org!.id;
+}
+
+async function invite(email: string, organizationId: string, inviterId: string, expiresIn: string) {
+  await db.insert(invitation).values({
+    organizationId,
+    email,
+    role: "member",
+    status: "pending",
+    inviterId,
+    expiresAt: sql`now() + ${expiresIn}::interval`,
+  });
+}
+
+describe("auth.organization-new-route-closed", () => {
+  // Las rutas del plugin en better-auth 1.7.31, clasificadas. Si una actualización añade o quita
+  // una, este test falla: la nueva ya nace cerrada, pero alguien tiene que decidir si se abre.
+  const KNOWN = [
+    "/organization/accept-invitation",
+    "/organization/add-team-member",
+    "/organization/cancel-invitation",
+    "/organization/check-slug",
+    "/organization/create",
+    "/organization/create-role",
+    "/organization/create-team",
+    "/organization/delete",
+    "/organization/delete-role",
+    "/organization/get-active-member",
+    "/organization/get-active-member-role",
+    "/organization/get-full-organization",
+    "/organization/get-invitation",
+    "/organization/get-organization",
+    "/organization/get-role",
+    "/organization/has-permission",
+    "/organization/invite-member",
+    "/organization/leave",
+    "/organization/list",
+    "/organization/list-invitations",
+    "/organization/list-members",
+    "/organization/list-roles",
+    "/organization/list-team-members",
+    "/organization/list-teams",
+    "/organization/list-user-invitations",
+    "/organization/list-user-teams",
+    "/organization/reject-invitation",
+    "/organization/remove-member",
+    "/organization/remove-team",
+    "/organization/remove-team-member",
+    "/organization/set-active",
+    "/organization/set-active-team",
+    "/organization/update",
+    "/organization/update-member-role",
+    "/organization/update-role",
+    "/organization/update-team",
+  ];
+
+  test("las rutas del plugin, con todas sus funciones activadas, son exactamente las conocidas", () => {
+    const all = organizationRoutes(
+      organizationPlugin({ teams: { enabled: true }, dynamicAccessControl: { enabled: true } }),
+    );
+    expect(all).toEqual(KNOWN.toSorted());
+  });
+
+  test("todas menos set-active están en disabledPaths", () => {
+    const disabled = new Set(t.auth.options.disabledPaths);
+    const routes = organizationRoutes(organizationPlugin());
+    for (const route of routes) {
+      expect(disabled.has(route)).toBe(
+        !(ORGANIZATION_OPEN_ROUTES as readonly string[]).includes(route),
+      );
+    }
+  });
+});
+
+describe("auth.organization-http-routes-closed", () => {
+  test("cada ruta del plugin salvo set-active responde 404 por HTTP, también a un guest", async () => {
+    const guestEmail = "bea@foco.test";
+    const cookies = await t.signedIn(guestEmail);
+    const [guest] = await db.select({ id: user.id }).from(user).where(eq(user.email, guestEmail));
+    const workspaceId = await workspaceWith(guest!.id, "guest", "GST");
+    const routes = organizationRoutes(organizationPlugin()).filter(
+      (route) => !(ORGANIZATION_OPEN_ROUTES as readonly string[]).includes(route),
+    );
+    expect(routes).toContain("/organization/accept-invitation");
+    for (const route of routes) {
+      for (const method of ["GET", "POST"] as const) {
+        const result = await t.call(`${route}?organizationId=${workspaceId}`, {
+          method,
+          cookies,
+          ...(method === "POST" ? { body: { organizationId: workspaceId } } : {}),
+        });
+        expect({ route, method, status: result.status }).toEqual({ route, method, status: 404 });
+        expect(result.text).not.toContain("@");
+      }
+    }
+    // La única ruta abierta funciona para un miembro.
+    const setActive = await t.call("/organization/set-active", {
+      body: { organizationId: workspaceId },
+      cookies,
+    });
+    expect(setActive.status).toBe(200);
+  });
+});
+
+describe("auth.signup-not-in-allowlist", () => {
+  test("fuera de la lista y sin invitación: misma respuesta que un alta real, sin cuenta ni email", async () => {
+    const allowed = await t.signUp("ana@foco.test");
+    const outsider = await t.signUp("intruso@fuera.test");
+    expect(outsider.status).toBe(allowed.status);
+    expect(outsider.status).toBe(200);
+    // Byte a byte: un acuse neutro, sin id, fechas ni datos de la cuenta.
+    expect(outsider.text).toBe(allowed.text);
+    expect(allowed.body).toEqual({ status: true });
+    // La cookie del alta depende solo del email enviado, no de si la cuenta existe: se comparan nombres.
+    expect(cookieNames(outsider.cookies)).toEqual(cookieNames(allowed.cookies));
+    expect(await userCount("intruso@fuera.test")).toBe(0);
+    expect(t.mails.some((mail) => mail.to === "intruso@fuera.test")).toBe(false);
+  });
+
+  test("con invitación caducada: no se crea; con invitación vigente: sí", async () => {
+    const [inviter] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, "ana@foco.test"));
+    const workspaceId = await workspaceWith(inviter!.id, "owner", "INV");
+    await invite("caducada@fuera.test", workspaceId, inviter!.id, "-1 hour");
+    await invite("vigente@fuera.test", workspaceId, inviter!.id, "7 days");
+
+    const expired = await t.signUp("caducada@fuera.test");
+    expect(expired.status).toBe(200);
+    expect(await userCount("caducada@fuera.test")).toBe(0);
+
+    const valid = await t.signUp("vigente@fuera.test");
+    expect(valid.status).toBe(200);
+    expect(await userCount("vigente@fuera.test")).toBe(1);
+  });
+});
+
+describe("auth.sign-up-no-email-enumeration", () => {
+  test("registrar un email existente responde igual que uno nuevo", async () => {
+    const fresh = await t.signUp("carla@foco.test", { handle: "carla" });
+    const again = await t.signUp("carla@foco.test", { handle: "carla_bis" });
+    expect(again.status).toBe(fresh.status);
+    expect(again.text).toBe(fresh.text);
+    expect(cookieNames(again.cookies)).toEqual(cookieNames(fresh.cookies));
+    expect(await userCount("carla@foco.test")).toBe(1);
+  });
+
+  test("un handle ocupado se rechaza igual exista o no el email", async () => {
+    expect((await t.signUp("hugo@foco.test", { handle: "hugo" })).status).toBe(200);
+    const existing = await t.signUp("hugo@foco.test", { handle: "hugo" });
+    const unknown = await t.signUp("nuevo@fuera.test", { handle: "hugo" });
+    expect(existing.status).toBe(400);
+    expect(unknown.status).toBe(existing.status);
+    expect(unknown.text).toBe(existing.text);
+  });
+
+  test("pedir la recuperación de contraseña responde igual con o sin cuenta", async () => {
+    expect((await t.signUp("kike@foco.test")).status).toBe(200);
+    const body = (email: string) => ({ email, redirectTo: "/restablecer" });
+    const known = await t.call("/request-password-reset", { body: body("kike@foco.test") });
+    const unknown = await t.call("/request-password-reset", { body: body("nadie@fuera.test") });
+    expect(unknown.status).toBe(known.status);
+    expect(unknown.text).toBe(known.text);
+    const resets = t.mails.filter((mail) => mail.kind === "reset").map((mail) => mail.to);
+    expect(resets).toContain("kike@foco.test");
+    expect(resets).not.toContain("nadie@fuera.test");
+  });
+});
+
+describe("auth.password-policy", () => {
+  test.each([
+    ["corta", "Corta-123"],
+    ["común con números", "Password2024!"],
+    ["común en español", "contraseña123456"],
+    ["repetida", "qwertyqwerty"],
+    ["tramo del teclado", "1234567890123"],
+    ["un carácter repetido", "aaaaaaaaaaaaaaaa"],
+    ["raíces comunes juntas", "Admin-Welcome-2025"],
+    ["de un solo símbolo repetido", "!!!!!!!!!!!!!!"],
+    ["común con sustituciones", "P4ssw0rd2024!!"],
+  ])("rechaza una contraseña %s", (_case, password) => {
+    expect(checkPassword(password)).not.toBeNull();
+  });
+
+  test("rechaza la que contiene el handle o el email", () => {
+    expect(checkPassword("soy-angelito-del-2025", { handle: "angelito" })).toBe(
+      "contains_identity",
+    );
+    expect(checkPassword("marta.lopez.casa.7", { email: "marta.lopez@x.test" })).toBe(
+      "contains_identity",
+    );
+    // Un handle que normalizado queda en nada no bloquea ninguna contraseña.
+    expect(checkPassword(STRONG_PASSWORD, { handle: "___" })).toBeNull();
+  });
+
+  test("acepta frases largas poco comunes", () => {
+    expect(checkPassword(STRONG_PASSWORD)).toBeNull();
+    expect(checkPassword("caballo correcto batería grapa")).toBeNull();
+    expect(checkPassword("zq8#Lw2!mP4x")).toBeNull();
+  });
+
+  test("el máximo cuenta caracteres: 82 caracteres con emojis (más de 128 unidades UTF-16) valen", async () => {
+    const emojis = Array.from({ length: 80 }, (_, index) => String.fromCodePoint(0x1f600 + index));
+    const password = `${emojis.join("")}ab`;
+    expect(password.length).toBeGreaterThan(128);
+    expect((await t.signUp("eva@foco.test", { password, handle: "eva" })).status).toBe(200);
+    expect(await userCount("eva@foco.test")).toBe(1);
+  });
+
+  test("al restablecer, la contraseña nueva no puede contener el handle de la cuenta", async () => {
+    expect((await t.signUp("gala@foco.test")).status).toBe(200);
+    const request = await t.call("/request-password-reset", {
+      body: { email: "gala@foco.test", redirectTo: "/restablecer" },
+    });
+    expect(request.status).toBe(200);
+    const mail = t.mails.findLast((sent) => sent.kind === "reset" && sent.to === "gala@foco.test");
+    const token = new URL(mail!.url).pathname.split("/").at(-1)!;
+    const withHandle = await t.call("/reset-password", {
+      body: { token, newPassword: `la-${"gala"}-de-siempre-2025` },
+    });
+    expect(withHandle.status).toBe(400);
+    const strong = await t.call("/reset-password", {
+      body: { token, newPassword: NEW_STRONG_PASSWORD },
+    });
+    expect(strong.status).toBe(200);
+  });
+
+  test("por HTTP: alta con contraseña débil → 400 y sin cuenta", async () => {
+    const weak = await t.signUp("bea@foco.test", {
+      password: "Password2024!",
+      handle: "bea_debil",
+    });
+    expect(weak.status).toBe(400);
+    const short = await t.signUp("bea@foco.test", { password: "corta", handle: "bea_corta" });
+    expect(short.status).toBe(400);
+    expect((await db.select().from(user).where(eq(user.handle, "bea_debil"))).length).toBe(0);
+  });
+});
+
+describe("auth.signup-password-needs-mailbox", () => {
+  test("el enlace del email abre la página de confirmación, no la API: abrirlo no verifica", async () => {
+    expect((await t.signUp("olga@foco.test")).status).toBe(200);
+    const mail = t.mails.findLast((sent) => sent.kind === "verify" && sent.to === "olga@foco.test");
+    const link = new URL(mail!.url);
+    expect(link.origin).toBe(APP_URL);
+    expect(link.pathname).toBe(VERIFY_PAGE_PATH);
+    expect(link.pathname.startsWith(AUTH_BASE_PATH)).toBe(false);
+    const [row] = await db
+      .select({ verified: user.emailVerified })
+      .from(user)
+      .where(eq(user.email, "olga@foco.test"));
+    expect(row?.verified).toBe(false);
+  });
+
+  test("quien abre el enlace en otro navegador entra, pero la contraseña del alta deja de valer", async () => {
+    // Alguien registra un email ajeno con una contraseña que conoce.
+    const attackerPassword = NEW_STRONG_PASSWORD;
+    expect((await t.signUp("ivan@foco.test", { password: attackerPassword })).status).toBe(200);
+    // Quien tiene el buzón abre el enlace en su navegador: verifica y entra.
+    const ownerCookies = await t.verify("ivan@foco.test", "elsewhere");
+    expect(
+      ownerCookies.some((cookie) => cookie.includes("session_token=") && !cookie.endsWith("=")),
+    ).toBe(true);
+    // La contraseña del alta ya no abre la cuenta.
+    expect((await t.signIn("ivan@foco.test", attackerPassword)).status).toBe(401);
+  });
+
+  test("reenviar el alta desde el navegador del buzón no hace suya la contraseña ajena", async () => {
+    const attackerPassword = NEW_STRONG_PASSWORD;
+    expect((await t.signUp("lola@foco.test", { password: attackerPassword })).status).toBe(200);
+    // El dueño, desde su navegador, vuelve a enviar el formulario (alta simulada) y recibe su cookie.
+    const resubmit = await t.signUp("lola@foco.test", { handle: "lola_bis" });
+    expect(resubmit.status).toBe(200);
+    // Y abre el enlace original en ese navegador.
+    await t.verify("lola@foco.test", resubmit.cookies);
+    expect((await t.signIn("lola@foco.test", attackerPassword)).status).toBe(401);
+  });
+
+  test("enviar el alta dos veces desde el mismo navegador conserva la prueba de la primera", async () => {
+    const first = await t.signUp("nora@foco.test");
+    expect(first.status).toBe(200);
+    const again = await t.call("/sign-up/email", {
+      cookies: first.cookies,
+      body: {
+        name: "Nora",
+        email: "nora@foco.test",
+        password: NEW_STRONG_PASSWORD,
+        handle: "nora_bis",
+        timezone: "Europe/Madrid",
+      },
+    });
+    expect(again.status).toBe(200);
+    expect(again.cookies).toEqual(first.cookies);
+    await t.verify("nora@foco.test", again.cookies);
+    expect((await t.signIn("nora@foco.test", STRONG_PASSWORD)).status).toBe(200);
+  });
+
+  test("si el dueño restablece la contraseña antes de verificar, verificar no la anula", async () => {
+    expect((await t.signUp("mia@foco.test", { password: NEW_STRONG_PASSWORD })).status).toBe(200);
+    await t.call("/request-password-reset", {
+      body: { email: "mia@foco.test", redirectTo: "/restablecer" },
+    });
+    const mail = t.mails.findLast((sent) => sent.kind === "reset" && sent.to === "mia@foco.test");
+    const token = new URL(mail!.url).pathname.split("/").at(-1)!;
+    const reset = await t.call("/reset-password", {
+      body: { token, newPassword: STRONG_PASSWORD },
+    });
+    expect(reset.status).toBe(200);
+    await t.verify("mia@foco.test", "elsewhere");
+    expect((await t.signIn("mia@foco.test", STRONG_PASSWORD)).status).toBe(200);
+    expect((await t.signIn("mia@foco.test", NEW_STRONG_PASSWORD)).status).toBe(401);
+  });
+
+  test("en el navegador del alta, la contraseña elegida sigue valiendo", async () => {
+    // `signedIn` registra, abre el enlace con la cookie del alta e inicia sesión con la contraseña;
+    // si la contraseña se hubiera anulado, el inicio de sesión fallaría.
+    expect((await t.signedIn("juan@foco.test")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("auth.unverified-cannot-act", () => {
+  test("sin verificar no hay sesión: no puede elegir workspace, crear ni aceptar invitaciones", async () => {
+    const email = "fina@foco.test";
+    expect((await t.signUp(email)).status).toBe(200);
+    const signIn = await t.signIn(email);
+    expect(signIn.status).toBe(403);
+    expect(
+      signIn.cookies.filter((cookie) => cookie.includes("session_token=") && !cookie.endsWith("=")),
+    ).toEqual([]);
+    // Entrar sin verificar reenvía el enlace, pero no más de uno por minuto entre todas las vías.
+    const verifyMails = () => t.mails.filter((mail) => mail.to === email && mail.kind === "verify");
+    expect(verifyMails()).toHaveLength(1);
+    await t.signIn(email);
+    await t.call("/send-verification-email", { body: { email } });
+    expect(verifyMails()).toHaveLength(1);
+
+    const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    const workspaceId = await workspaceWith(row!.id, "member", "UNV");
+    const setActive = await t.call("/organization/set-active", {
+      body: { organizationId: workspaceId },
+    });
+    expect(setActive.status).toBe(401);
+    for (const route of ["/organization/create", "/organization/accept-invitation"]) {
+      expect(
+        (await t.call(route, { body: { name: "X", slug: "x", invitationId: "y" } })).status,
+      ).toBe(404);
+    }
+
+    // Tras verificar, entra.
+    await t.verify(email);
+    expect((await t.signIn(email)).status).toBe(200);
+  });
+});
+
+describe("auth.rate-limit-sign-in", () => {
+  const attempts = 50;
+
+  test("por IP: 50 intentos con emails distintos desde la misma IP → 429 tras el límite", async () => {
+    const ip = freshIp();
+    const statuses: number[] = [];
+    for (let index = 0; index < attempts; index++) {
+      statuses.push((await t.signIn(`ip${index}@fuera.test`, "contraseña-equivocada", ip)).status);
+    }
+    const max = RATE_LIMITS.credentialsPerIp.max;
+    expect(statuses.slice(0, max).every((status) => status === 401)).toBe(true);
+    expect(statuses.slice(max).every((status) => status === 429)).toBe(true);
+  });
+
+  test("por email: 50 intentos contra el mismo email desde IPs distintas → 429 tras el límite", async () => {
+    const statuses: number[] = [];
+    for (let index = 0; index < attempts; index++) {
+      statuses.push((await t.signIn("ana@foco.test", "contraseña-equivocada")).status);
+    }
+    const max = RATE_LIMITS.signInPerEmail.points;
+    expect(statuses.slice(0, max).every((status) => status === 401 || status === 403)).toBe(true);
+    expect(statuses.slice(max).every((status) => status === 429)).toBe(true);
+    // El límite es del email, no de la IP: con la contraseña buena también se bloquea.
+    expect((await t.signIn("ana@foco.test", STRONG_PASSWORD)).status).toBe(429);
+    // Y no se cruza con otros emails.
+    expect((await t.signIn("otro@fuera.test", "contraseña-equivocada")).status).toBe(401);
+  });
+});
+
+describe("set-active y la cuenta", () => {
+  // Dora, verificada; y una cuenta ajena con su propio workspace, escrita directamente.
+  let doraReady: Promise<unknown> | undefined;
+  const ensureDora = () => (doraReady ??= t.signedIn("dora@foco.test"));
+  const doraId = async () => {
+    const [row] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, "dora@foco.test"));
+    return row!.id;
+  };
+
+  test("set-active a un workspace ajeno: 404 y el activo no cambia", async () => {
+    await ensureDora();
+    const cookies = (await t.signIn("dora@foco.test")).cookies;
+    const dora = { id: await doraId() };
+    const own = await workspaceWith(dora.id, "member", "DOR");
+    const [stranger] = await db
+      .insert(user)
+      .values({ name: "Ajena", email: "ajena@fuera.test", handle: "ajena", emailVerified: true })
+      .returning({ id: user.id });
+    const foreign = await workspaceWith(stranger!.id, "owner", "AJE");
+    const set = (organizationId: unknown) =>
+      t.call("/organization/set-active", { body: { organizationId }, cookies });
+
+    expect((await set(own)).status).toBe(200);
+    expect((await set(foreign)).status).toBe(404);
+    expect((await set("no-es-un-uuid")).status).toBe(404);
+    expect((await t.call("/organization/set-active", { body: {}, cookies })).status).toBe(400);
+    expect((await set(null)).status).toBe(200);
+    expect((await set(own)).status).toBe(200);
+    const slug = await t.call("/organization/set-active", {
+      body: { organizationSlug: "aje" },
+      cookies,
+    });
+    expect(slug.status).toBe(400);
+    const sessions = await db
+      .select({ active: session.activeOrganizationId })
+      .from(session)
+      .where(eq(session.userId, dora.id));
+    expect(sessions.map((row) => row.active)).toContain(own);
+    expect(sessions.map((row) => row.active)).not.toContain(foreign);
+  });
+
+  test("sanitizeAuthLog quita URLs con tokens, emails y cadenas largas", () => {
+    const fakeToken = "Ab9x".repeat(6);
+    const url = `https://foco.test/api/auth/reset-password/${fakeToken}?x=1`;
+    const clean = sanitizeAuthLog(`Invalid callbackURL: ${url} for ana@foco.test, t=${fakeToken}`);
+    expect(clean).not.toContain(fakeToken);
+    expect(clean).not.toContain("ana@foco.test");
+    expect(clean).toContain("Invalid callbackURL");
+  });
+
+  test("update-user valida el handle y la zona horaria como el registro", async () => {
+    await ensureDora();
+    const cookies = (await t.signIn("dora@foco.test")).cookies;
+    const update = (body: unknown) => t.call("/update-user", { body, cookies });
+    expect((await update({ timezone: "Marte/Olympus" })).status).toBe(400);
+    expect((await update({ timezone: "+01:00" })).status).toBe(400);
+    expect((await update({ timezone: "Asia/Calcutta" })).status).toBe(200);
+    expect((await update({ handle: "Con Mayúsculas" })).status).toBe(400);
+    expect((await update({ timezone: "America/Mexico_City" })).status).toBe(200);
+  });
+
+  test("una sesión revocada no edita la cuenta aunque su cookie cacheada siga vigente", async () => {
+    await ensureDora();
+    const dora = { id: await doraId() };
+    const cookies = (await t.signIn("dora@foco.test")).cookies;
+    expect((await t.call("/update-user", { body: { name: "Dora" }, cookies })).status).toBe(200);
+    await db.delete(session).where(eq(session.userId, dora.id));
+    expect((await t.call("/update-user", { body: { name: "Intrusa" }, cookies })).status).toBe(401);
+    expect((await t.call("/list-sessions", { method: "GET", cookies })).status).toBe(401);
+    expect(
+      (await t.call("/organization/set-active", { body: { organizationId: null }, cookies }))
+        .status,
+    ).toBe(401);
+    const [row] = await db.select({ name: user.name }).from(user).where(eq(user.id, dora.id));
+    expect(row?.name).toBe("Dora");
+  });
+});
+
+describe("auth.verify-email-same-origin", () => {
+  test("una petición de otro sitio (o sin navegador) no verifica ni abre sesión", async () => {
+    expect((await t.signUp("pepa@foco.test")).status).toBe(200);
+    const mail = t.mails.findLast((sent) => sent.kind === "verify" && sent.to === "pepa@foco.test");
+    const token = new URL(mail!.url).searchParams.get("token")!;
+    for (const site of ["cross-site", "same-site", "none", undefined]) {
+      const result = await t.call(`/verify-email?token=${encodeURIComponent(token)}`, {
+        ...(site === undefined ? {} : { headers: { "sec-fetch-site": site } }),
+      });
+      expect({ site, status: result.status }).toEqual({ site, status: 403 });
+      expect(result.cookies.filter((cookie) => cookie.includes("session_token="))).toEqual([]);
+    }
+    const [row] = await db
+      .select({ verified: user.emailVerified })
+      .from(user)
+      .where(eq(user.email, "pepa@foco.test"));
+    expect(row?.verified).toBe(false);
+    await t.verify("pepa@foco.test");
+    expect((await t.signIn("pepa@foco.test")).status).toBe(200);
+  });
+});
+
+describe("auth.password-change-closes-sessions", () => {
+  const quiqueId = async () => {
+    const [row] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, "quique@foco.test"));
+    return row!.id;
+  };
+
+  test("una sesión autenticada antes del último cambio de contraseña no nace (trigger)", async () => {
+    await t.signedIn("quique@foco.test");
+    const id = await quiqueId();
+    await db.execute(sql`UPDATE account SET password = password || '' WHERE user_id = ${id}`);
+    await db.execute(sql`UPDATE account SET password = 'otro-hash' WHERE user_id = ${id}`);
+    const failure = await pgFailure(() =>
+      db.execute(sql`INSERT INTO session (expires_at, token, user_id, authenticated_at)
+        VALUES (now() + interval '1 day', 'carrera', ${id}, now() - interval '1 minute')`),
+    );
+    expect(failure?.code).toBe("28000");
+  });
+
+  test("cambiar la contraseña borra las sesiones autenticadas antes (también las recién creadas)", async () => {
+    const id = await quiqueId();
+    await db.execute(sql`INSERT INTO session (expires_at, token, user_id)
+      VALUES (now() + interval '1 day', 'previa', ${id})`);
+    await db.execute(sql`UPDATE account SET password = 'hash-nuevo' WHERE user_id = ${id}`);
+    const left = await db
+      .select({ token: session.token })
+      .from(session)
+      .where(eq(session.userId, id));
+    expect(left.map((row) => row.token)).not.toContain("previa");
+  });
+
+  test("por HTTP: quien cambia su contraseña sigue dentro y las demás sesiones se cierran", async () => {
+    await db.execute(sql`UPDATE account SET password = NULL WHERE user_id = ${await quiqueId()}`);
+    // Contraseña conocida otra vez por el camino normal: recuperar.
+    await t.call("/request-password-reset", {
+      body: { email: "quique@foco.test", redirectTo: "/restablecer" },
+    });
+    const mail = t.mails.findLast(
+      (sent) => sent.kind === "reset" && sent.to === "quique@foco.test",
+    );
+    const token = new URL(mail!.url).pathname.split("/").at(-1)!;
+    expect(
+      (await t.call("/reset-password", { body: { token, newPassword: STRONG_PASSWORD } })).status,
+    ).toBe(200);
+
+    const other = (await t.signIn("quique@foco.test")).cookies;
+    const mine = (await t.signIn("quique@foco.test")).cookies;
+    const changed = await t.call("/change-password", {
+      body: { currentPassword: STRONG_PASSWORD, newPassword: NEW_STRONG_PASSWORD },
+      cookies: mine,
+    });
+    expect(changed.status).toBe(200);
+    const merged = [
+      ...mine.filter((c) => !changed.cookies.some((n) => n.split("=")[0] === c.split("=")[0])),
+      ...changed.cookies,
+    ];
+    expect((await t.call("/list-sessions", { method: "GET", cookies: merged })).status).toBe(200);
+    expect((await t.call("/list-sessions", { method: "GET", cookies: other })).status).toBe(401);
+  });
+
+  test("un nombre de más de 100 caracteres no entra en la cuenta", async () => {
+    const cookies = (await t.signIn("quique@foco.test", NEW_STRONG_PASSWORD)).cookies;
+    const update = await t.call("/update-user", { body: { name: "n".repeat(101) }, cookies });
+    expect(update.status).toBe(400);
+  });
+
+  test("un cambio de contraseña que leyó una credencial ya superada no se escribe", async () => {
+    const id = await quiqueId();
+    const [before] = await db
+      .select({ changedAt: account.passwordChangedAt })
+      .from(account)
+      .where(eq(account.userId, id));
+    // Un restablecimiento llega entre la comprobación y la escritura del cambio.
+    await db
+      .update(account)
+      .set({ password: "hash-del-restablecimiento" })
+      .where(eq(account.userId, id));
+    const failure = await pgFailure(() =>
+      db
+        .update(account)
+        .set({ password: "hash-del-cambio", passwordChangedAt: before!.changedAt })
+        .where(eq(account.userId, id)),
+    );
+    expect(failure?.code).toBe("40001");
+    const [after] = await db
+      .select({ password: account.password })
+      .from(account)
+      .where(eq(account.userId, id));
+    expect(after?.password).toBe("hash-del-restablecimiento");
+  });
+});

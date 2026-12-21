@@ -13,3 +13,12 @@ export type { LoggerOptions, LogLevel } from "./log";
 export { Conflict, Forbidden, Invalid, NotFound, RateLimited } from "./errors";
 export type { DomainError } from "./errors";
 export { errorDiagnostics } from "./error-diagnostics";
+export {
+  AUTH_BASE_PATH,
+  createAuth,
+  ORGANIZATION_OPEN_ROUTES,
+  RATE_LIMITS,
+} from "./auth/better-auth";
+export type { AccountMailer, Auth, AuthDeps } from "./auth/better-auth";
+export { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./auth/password-policy";
+export type { PasswordProblem } from "./auth/password-policy";

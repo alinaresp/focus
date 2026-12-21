@@ -1,0 +1,589 @@
+// Instancia de Better Auth (TRD §9). Abre por HTTP solo cuenta, sesión y `organization/set-active`;
+// toda mutación de workspaces, miembros e invitaciones es un caso de uso de `core` que escribe en
+// las tablas del plugin y emite su evento (D21). Aquí solo hay identidad: registro limitado,
+// verificación obligatoria, política de contraseñas y límites de tasa.
+import { betterAuth, getCurrentAdapter, type BetterAuthOptions, type DBAdapter } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { organization } from "better-auth/plugins";
+import type { Logger } from "pino";
+import { RateLimiterMemory, RateLimiterRes } from "rate-limiter-flexible";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { schema, type Db } from "../db/client";
+import { account } from "../db/schema/auth";
+import { errorDiagnostics } from "../error-diagnostics";
+import { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";
+import {
+  accountAdditionalFields,
+  organizationSchema,
+  sessionAdditionalFields,
+  userAdditionalFields,
+} from "./schema-options";
+
+/** Emails de cuenta. Las plantillas y el envío llegan en F0-T10; aquí solo se piden. */
+export interface AccountMailer {
+  verifyEmail(message: { to: string; name: string; url: string }): Promise<void>;
+  resetPassword(message: { to: string; name: string; url: string }): Promise<void>;
+}
+
+export interface AuthDeps {
+  db: Db;
+  /** BETTER_AUTH_SECRET. */
+  secret: string;
+  /** APP_URL: origen de la web, único origen de confianza. */
+  appUrl: string;
+  /** FOCO_SIGNUP_EMAILS, ya en minúsculas. */
+  signupEmails: readonly string[];
+  mailer: AccountMailer;
+  log: Logger;
+}
+
+export const AUTH_BASE_PATH = "/api/auth";
+
+/**
+ * Página de la web a la que lleva el enlace de verificación. Muestra "Confirmar mi email" y, al
+ * pulsarlo, llama a `${AUTH_BASE_PATH}/verify-email?token=…` desde el navegador (con sus cookies).
+ */
+export const VERIFY_PAGE_PATH = "/verificar";
+export const verifyPageUrl = (appUrl: string, token: string) =>
+  `${appUrl}${VERIFY_PAGE_PATH}?token=${encodeURIComponent(token)}`;
+
+/** Rutas del plugin `organization` abiertas por HTTP: solo elegir el workspace activo. */
+export const ORGANIZATION_OPEN_ROUTES = ["/organization/set-active"] as const;
+
+/** Límites de tasa por IP (limitador de Better Auth) y por email (inicio de sesión), D19. */
+export const RATE_LIMITS = {
+  /** Intentos de inicio de sesión o de registro por IP y minuto. */
+  credentialsPerIp: { window: 60, max: 10 },
+  /** Reenvíos de verificación y peticiones de recuperación por IP y minuto (FLUJO §1). */
+  emailsPerIp: { window: 60, max: 1 },
+  /** Resto de `/api/auth/*` por IP y minuto. */
+  defaultPerIp: { window: 60, max: 100 },
+  /** Intentos de inicio de sesión por email cada 15 minutos, vengan de la IP que vengan. */
+  signInPerEmail: { points: 10, durationSeconds: 15 * 60 },
+  /** Emails de verificación por cuenta y minuto, los pida el registro, la entrada o el reenvío. */
+  verificationEmailsPerEmail: { points: 1, durationSeconds: 60 },
+} as const;
+
+// `handle` y `timezone` llegan en el cuerpo del registro (FLUJO §1); la forma del handle es la de
+// CONTEXT y la de la restricción `user_handle_format`.
+const handleSchema = z.string().regex(/^[a-z0-9_]{3,30}$/);
+// Solo nombres IANA (`Europe/Madrid`, `UTC`, también alias como `Asia/Calcutta`): un desfase fijo
+// (`+01:00`) no sigue el horario de verano y descuadraría "hoy" medio año.
+const isTimeZone = (value: string): boolean => {
+  if (!/^[A-Za-z][A-Za-z0-9_]*(?:\/[A-Za-z0-9_+-]+)*$/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Mensaje de Better Auth apto para el log: sin URLs (llevan tokens), emails ni cadenas largas. */
+export function sanitizeAuthLog(message: string): string {
+  return message
+    .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<url>")
+    .replace(/\S+@\S+/g, "<email>")
+    .replace(/[A-Za-z0-9_-]{20,}/g, "<token>");
+}
+
+/** Ruta HTTP de cada endpoint del plugin, según la versión instalada. */
+export function organizationRoutes(plugin: { endpoints: Record<string, unknown> }): string[] {
+  return Object.values(plugin.endpoints)
+    .map((endpoint) => (endpoint as { path?: unknown }).path)
+    .filter((path): path is string => typeof path === "string")
+    .toSorted();
+}
+
+const reject = (
+  status: "BAD_REQUEST" | "NOT_FOUND" | "TOO_MANY_REQUESTS",
+  code: string,
+  message: string,
+) => new APIError(status, { code, message });
+
+type AuthContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+type FreshSession = NonNullable<Awaited<ReturnType<typeof getSessionFromCtx>>> | undefined;
+
+/** Rutas de Better Auth que cambian la cuenta o la sesión: exigen la sesión vigente en la base. */
+const FRESH_SESSION_ROUTES = new Set([
+  "/update-user",
+  "/change-password",
+  "/change-email",
+  "/delete-user",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/link-social",
+  "/unlink-account",
+  "/organization/set-active",
+  "/list-sessions",
+  "/list-accounts",
+]);
+
+/**
+ * Prueba del alta (D31): un valor aleatorio por intento de alta, en una cookie por email del
+ * navegador que lo hizo. Solo el alta que crea la cuenta guarda su hash, en la credencial
+ * (`account.signup_proof_hash`); las simuladas reciben un valor que no corresponde a nada.
+ */
+const SIGNUP_COOKIE_PREFIX = "foco_signup_";
+export const signupCookieName = (email: string) =>
+  SIGNUP_COOKIE_PREFIX +
+  createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 16);
+const newProof = () => randomBytes(32).toString("base64url");
+const hashProof = (proof: string) => createHash("sha256").update(proof).digest("base64url");
+/** Prueba creada por el alta real de cada petición, para que el hook `after` la ponga en la cookie. */
+const proofByRequest = new WeakMap<object, string>();
+/** Inicio (reloj de la base) de cada inicio de sesión, para la sesión que abra (`authenticatedAt`). */
+const authenticatedAtByRequest = new WeakMap<object, Date>();
+/** `password_changed_at` leído al comprobar la contraseña actual en `change-password`. */
+const passwordChangedAtByRequest = new WeakMap<object, Date>();
+
+function cookieFrom(request: Request | undefined, name: string): string | undefined {
+  const header = request?.headers.get("cookie") ?? "";
+  for (const part of header.split(";")) {
+    const [key, ...value] = part.trim().split("=");
+    if (key === name) return value.join("=");
+  }
+  return undefined;
+}
+
+const identityOf = (account: { email: string } & Record<string, unknown>) => ({
+  email: account.email,
+  handle: typeof account["handle"] === "string" ? account["handle"] : undefined,
+});
+
+/** Longitudes máximas de lo que va en la cookie de sesión cacheada (y en la base). */
+const PROFILE_LIMITS = { name: 100, image: 2048 } as const;
+
+/** Handle, zona horaria, nombre e imagen del cuerpo, al registrarse o al editar la cuenta. */
+function checkProfile(body: Record<string, unknown>, required: boolean) {
+  for (const [field, max] of Object.entries(PROFILE_LIMITS)) {
+    const value = body[field];
+    if (value === undefined || value === null) continue;
+    if (
+      typeof value !== "string" ||
+      [...value].length > max ||
+      (field === "name" && value.trim() === "")
+    ) {
+      throw reject("BAD_REQUEST", `INVALID_${field.toUpperCase()}`, `Invalid ${field}`);
+    }
+  }
+  if ((required || "handle" in body) && !handleSchema.safeParse(body["handle"]).success) {
+    throw reject("BAD_REQUEST", "INVALID_HANDLE", "Invalid handle");
+  }
+  const timezone = body["timezone"];
+  if (
+    (required || "timezone" in body) &&
+    timezone !== undefined &&
+    (typeof timezone !== "string" || !isTimeZone(timezone))
+  ) {
+    throw reject("BAD_REQUEST", "INVALID_TIMEZONE", "Invalid timezone");
+  }
+}
+
+export function createAuth(deps: AuthDeps) {
+  const signupEmails = new Set(deps.signupEmails.map((email) => email.toLowerCase()));
+  const signInPerEmail = new RateLimiterMemory({
+    points: RATE_LIMITS.signInPerEmail.points,
+    duration: RATE_LIMITS.signInPerEmail.durationSeconds,
+  });
+  const verificationPerEmail = new RateLimiterMemory({
+    points: RATE_LIMITS.verificationEmailsPerEmail.points,
+    duration: RATE_LIMITS.verificationEmailsPerEmail.durationSeconds,
+  });
+
+  /** Envía el enlace de verificación salvo que ya se haya enviado uno en el último minuto. */
+  /**
+   * Envía el enlace de verificación salvo que ya se haya enviado uno en el último minuto. No se
+   * espera ni falla: el reenvío anónimo respondería distinto según exista la cuenta.
+   */
+  async function sendVerification(message: { to: string; name: string; url: string }) {
+    const deliver = async () => {
+      try {
+        await verificationPerEmail.consume(message.to.toLowerCase());
+      } catch (error) {
+        if (!(error instanceof RateLimiterRes)) throw error;
+        deps.log.debug({ source: "better-auth" }, "reenvío de verificación omitido por el límite");
+        return;
+      }
+      await deps.mailer.verifyEmail(message);
+    };
+    void deliver().catch((error: unknown) =>
+      deps.log.error(
+        { source: "better-auth", errors: errorDiagnostics(error, { messages: false }) },
+        "envío de verificación fallido",
+      ),
+    );
+  }
+
+  /** Handle y email de la cuenta cuya contraseña se cambia: de la sesión o del token de reset. */
+  async function identityFor(ctx: AuthContext, body: Record<string, unknown>, fresh: FreshSession) {
+    if (ctx.path === "/change-password") return fresh === undefined ? {} : identityOf(fresh.user);
+    // La misma elección que hace Better Auth al restablecer: el del cuerpo o, si falta, el de la URL.
+    const query = (ctx.query ?? {}) as Record<string, unknown>;
+    const token = body["token"] || query["token"];
+    if (typeof token !== "string") return {};
+    const found = await ctx.context.internalAdapter.findVerificationValue(
+      `reset-password:${token}`,
+    );
+    if (found === null) return {};
+    const owner = await ctx.context.internalAdapter.findUserById(found.value);
+    return owner === null ? {} : identityOf(owner);
+  }
+
+  /**
+   * ¿Puede registrarse este email? Lista permitida o invitación pendiente y vigente. La consulta va
+   * por el adaptador de la transacción en curso de Better Auth (`getCurrentAdapter`): con PGlite,
+   * otra conexión esperaría a que esa transacción acabe y nunca acabaría.
+   */
+  async function maySignUp(email: string, fallback: DBAdapter): Promise<boolean> {
+    const normalized = email.toLowerCase();
+    if (signupEmails.has(normalized)) return true;
+    const adapter = await getCurrentAdapter(fallback);
+    const pending = await adapter.findOne<{ id: string }>({
+      model: "invitation",
+      where: [
+        // `invitation_email_lowercase` garantiza que el email se guarda en minúsculas.
+        { field: "email", value: normalized },
+        { field: "status", value: "pending" },
+        // Frontera con la librería: el adaptador compara con un `Date`.
+        { field: "expiresAt", operator: "gt", value: new Date() },
+      ],
+      select: ["id"],
+    });
+    return pending !== null;
+  }
+
+  /**
+   * `set-active` solo a un workspace del que se es miembro; si no, 404 sin tocar el activo (el
+   * plugin respondería 403 y además lo dejaría vacío). Solo por id: el slug no es una referencia
+   * de Foco. `null` (quitar el activo) pasa tal cual.
+   */
+  async function checkSetActive(
+    ctx: AuthContext,
+    body: Record<string, unknown>,
+    fresh: FreshSession,
+  ) {
+    const organizationId = body["organizationId"];
+    // `null` quita el activo; si no, un id explícito: sin él, el plugin usaría el activo de la
+    // sesión y, si ya no es miembro, lo vaciaría con un 403.
+    if (organizationId === null) return;
+    if (body["organizationSlug"] !== undefined || typeof organizationId !== "string") {
+      throw reject("BAD_REQUEST", "ORGANIZATION_ID_REQUIRED", "Use organizationId");
+    }
+    if (!z.uuid().safeParse(organizationId).success) {
+      throw reject("NOT_FOUND", "NOT_FOUND", "Not found");
+    }
+    if (fresh === undefined) return;
+    const membership = await ctx.context.adapter.findOne<{ id: string }>({
+      model: "member",
+      where: [
+        { field: "organizationId", value: organizationId },
+        { field: "userId", value: fresh.user.id },
+      ],
+      select: ["id"],
+    });
+    if (membership === null) throw reject("NOT_FOUND", "NOT_FOUND", "Not found");
+  }
+
+  /** Un handle ocupado se rechaza igual exista o no el email: si no, el alta lo delataría. */
+  async function checkHandleFree(ctx: AuthContext, body: Record<string, unknown>) {
+    const taken = await ctx.context.adapter.findOne<{ id: string }>({
+      model: "user",
+      where: [{ field: "handle", value: String(body["handle"]) }],
+      select: ["id"],
+    });
+    if (taken !== null) throw reject("BAD_REQUEST", "HANDLE_TAKEN", "Handle taken");
+  }
+
+  const orgPlugin = organization({
+    creatorRole: "owner",
+    schema: organizationSchema,
+    // Los workspaces los crea `workspaces.create` de `core`, que comprueba la lista (TRD §9).
+    allowUserToCreateOrganization: false,
+  });
+  const open = new Set<string>(ORGANIZATION_OPEN_ROUTES);
+  const closedOrganizationRoutes = organizationRoutes(orgPlugin).filter((path) => !open.has(path));
+
+  const options = {
+    appName: "Foco",
+    baseURL: deps.appUrl,
+    basePath: AUTH_BASE_PATH,
+    secret: deps.secret,
+    trustedOrigins: [deps.appUrl],
+    telemetry: { enabled: false },
+    database: drizzleAdapter(deps.db, { provider: "pg", schema, transaction: true }),
+    advanced: {
+      database: { generateId: "uuid" },
+      // Los emails no se esperan: si el alta o la recuperación esperaran al envío solo cuando la
+      // cuenta existe, el tiempo de respuesta la delataría. Better Auth registra el fallo.
+      backgroundTasks: { handler: (task) => void task },
+    },
+    user: { additionalFields: userAdditionalFields },
+    account: { additionalFields: accountAdditionalFields },
+    session: {
+      additionalFields: sessionAdditionalFields,
+      cookieCache: { enabled: true, maxAge: 60 },
+    },
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: true,
+      autoSignIn: false,
+      minPasswordLength: PASSWORD_MIN_LENGTH,
+      // Better Auth mide en unidades UTF-16; el límite de caracteres lo aplica `checkPassword`. Un
+      // carácter ocupa como mucho dos unidades.
+      maxPasswordLength: PASSWORD_MAX_LENGTH * 2,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: ({ user, url }) =>
+        deps.mailer.resetPassword({ to: user.email, name: user.name, url }),
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      expiresIn: 24 * 60 * 60,
+      // El enlace abre una página de la web con un botón que confirma (`VERIFY_PAGE_PATH`), no la
+      // API: un escáner de correo o una vista previa que abra el enlace no consume la verificación
+      // ni, sin la cookie del alta, anula la contraseña (D31).
+      sendVerificationEmail: ({ user, token }) =>
+        sendVerification({
+          to: user.email,
+          name: user.name,
+          url: verifyPageUrl(deps.appUrl, token),
+        }),
+      // La contraseña del alta la eligió quien pidió el alta, no necesariamente quien tiene el
+      // buzón (D31). Si el enlace se abre sin la prueba del alta, esa contraseña se anula ANTES de
+      // marcar el email como verificado: si anularla falla, la verificación no ocurre. Solo se
+      // toca la credencial tal como se leyó: si entretanto se restableció, no se anula.
+      afterEmailVerification: async (verified) => {
+        await deps.db
+          .update(account)
+          .set({ signupProofHash: null })
+          .where(and(eq(account.userId, verified.id), eq(account.providerId, "credential")));
+      },
+      beforeEmailVerification: async (pending, request) => {
+        const [credential] = await deps.db
+          .select({ id: account.id, password: account.password, proof: account.signupProofHash })
+          .from(account)
+          .where(and(eq(account.userId, pending.id), eq(account.providerId, "credential")))
+          .limit(1);
+        if (credential?.proof === undefined || credential.proof === null) return;
+        const cookie = cookieFrom(request, signupCookieName(pending.email));
+        const expected = Buffer.from(credential.proof);
+        const given = Buffer.from(cookie === undefined ? "" : hashProof(cookie));
+        const fromSignupBrowser =
+          given.length === expected.length && timingSafeEqual(given, expected);
+        // Desde el navegador del alta no se toca nada aquí: la prueba se borra cuando la
+        // verificación ha salido bien (`afterEmailVerification`).
+        if (fromSignupBrowser) return;
+        await deps.db
+          .update(account)
+          .set({ signupProofHash: null, password: null })
+          .where(
+            and(
+              eq(account.id, credential.id),
+              eq(account.signupProofHash, credential.proof),
+              credential.password === null
+                ? isNull(account.password)
+                : eq(account.password, credential.password),
+            ),
+          );
+      },
+    },
+    rateLimit: {
+      enabled: true,
+      storage: "memory",
+      window: RATE_LIMITS.defaultPerIp.window,
+      max: RATE_LIMITS.defaultPerIp.max,
+      customRules: {
+        "/sign-in/*": RATE_LIMITS.credentialsPerIp,
+        "/sign-up/*": RATE_LIMITS.credentialsPerIp,
+        "/send-verification-email": RATE_LIMITS.emailsPerIp,
+        "/request-password-reset": RATE_LIMITS.emailsPerIp,
+      },
+    },
+    disabledPaths: closedOrganizationRoutes,
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (created, context) => {
+            const startedAt = context?.request && authenticatedAtByRequest.get(context.request);
+            if (startedAt === undefined) return;
+            return { data: { ...created, authenticatedAt: startedAt } };
+          },
+        },
+      },
+      account: {
+        create: {
+          // Alta real con contraseña: el hash de la prueba va en la misma fila, en la transacción.
+          before: async (created, context) => {
+            if (created.providerId !== "credential" || context?.request === undefined) return;
+            const proof = newProof();
+            proofByRequest.set(context.request, proof);
+            return { data: { ...created, signupProofHash: hashProof(proof) } };
+          },
+        },
+        update: {
+          // Una contraseña nueva (restablecida desde el buzón o cambiada con sesión) ya es de su
+          // dueño: la prueba se borra en la misma escritura.
+          before: async (changes, context) => {
+            if (!("password" in changes)) return;
+            const expected = context?.request && passwordChangedAtByRequest.get(context.request);
+            return {
+              data: {
+                ...changes,
+                signupProofHash: null,
+                ...(expected === undefined ? {} : { passwordChangedAt: expected }),
+              },
+            };
+          },
+        },
+      },
+      user: {
+        create: {
+          // Registro limitado (D24). Un 403 aquí hace que Better Auth responda con el alta
+          // simulada, la misma que a un email ya registrado: nadie sabe si el email entró.
+          before: async (user, context) => {
+            const fallback = context?.context.adapter;
+            if (fallback === undefined || !(await maySignUp(user.email, fallback))) {
+              throw new APIError("FORBIDDEN");
+            }
+          },
+        },
+      },
+    },
+    hooks: {
+      // El alta responde siempre lo mismo, sin datos de la cuenta: la real y la simulada (email ya
+      // registrado o no permitido) no se distinguen ni por sus fechas ni por su id.
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-up/email") return;
+        const returned = ctx.context.returned;
+        if (returned instanceof APIError || returned instanceof Error) return;
+        const email = (ctx.body as Record<string, unknown> | undefined)?.["email"];
+        if (typeof email === "string") {
+          // Real: la prueba nueva. Simulada: la que ya tuviera este navegador para ese email (no se
+          // pisa la de un alta anterior) o un valor que no corresponde a nada.
+          const name = signupCookieName(email);
+          const proof =
+            (ctx.request && proofByRequest.get(ctx.request)) ??
+            cookieFrom(ctx.request, name) ??
+            newProof();
+          ctx.setCookie(name, proof, {
+            httpOnly: true,
+            sameSite: "lax",
+            secure: deps.appUrl.startsWith("https:"),
+            path: AUTH_BASE_PATH,
+            maxAge: 24 * 60 * 60,
+          });
+        }
+        return ctx.json({ status: true });
+      }),
+      before: createAuthMiddleware(async (ctx) => {
+        const body = (ctx.body ?? {}) as Record<string, unknown>;
+        if (ctx.path === "/sign-in/email" && ctx.request !== undefined) {
+          // Antes de leer la contraseña: si cambia después, la sesión que abra no nacerá.
+          const result = (await deps.db.execute(
+            sql`SELECT clock_timestamp() AS now`,
+          )) as unknown as {
+            rows: [{ now: string | Date }];
+          };
+          const [{ now }] = result.rows;
+          authenticatedAtByRequest.set(ctx.request, new Date(now));
+        }
+        if (ctx.path === "/sign-in/email" && typeof body["email"] === "string") {
+          try {
+            await signInPerEmail.consume(body["email"].trim().toLowerCase());
+          } catch (error) {
+            if (!(error instanceof RateLimiterRes)) throw error;
+            throw reject("TOO_MANY_REQUESTS", "TOO_MANY_ATTEMPTS", "Too many sign-in attempts");
+          }
+        }
+        // Las rutas que cambian la cuenta o la sesión leen la sesión de la base, no de la cookie
+        // cacheada: una sesión revocada o cerrada al restablecer la contraseña ya no vale (TRD §9).
+        let fresh: FreshSession;
+        if (FRESH_SESSION_ROUTES.has(ctx.path)) {
+          const found = await getSessionFromCtx(ctx, { disableCookieCache: true });
+          if (found === null) throw new APIError("UNAUTHORIZED");
+          fresh = found;
+        }
+        if (ctx.path === "/verify-email") {
+          // Solo desde la página de confirmación de Foco (mismo origen): ni un escáner de correo ni
+          // una navegación desde otro sitio verifican ni abren sesión (D31).
+          if (ctx.headers?.get("sec-fetch-site") !== "same-origin") {
+            throw new APIError("FORBIDDEN", {
+              code: "CONFIRM_FROM_FOCO",
+              message: "Confirm from Foco",
+            });
+          }
+        }
+        if (ctx.path === "/sign-up/email") {
+          checkProfile(body, true);
+          await checkHandleFree(ctx, body);
+        }
+        if (ctx.path === "/update-user") {
+          checkProfile(body, false);
+          if ("handle" in body && body["handle"] !== fresh?.user["handle"]) {
+            await checkHandleFree(ctx, body);
+          }
+        }
+        if (ctx.path === "/organization/set-active") await checkSetActive(ctx, body, fresh);
+        const password =
+          ctx.path === "/sign-up/email"
+            ? body["password"]
+            : ctx.path === "/reset-password" || ctx.path === "/change-password"
+              ? body["newPassword"]
+              : undefined;
+        if (typeof password === "string") {
+          const identity =
+            ctx.path === "/sign-up/email"
+              ? {
+                  email: typeof body["email"] === "string" ? body["email"] : undefined,
+                  handle: typeof body["handle"] === "string" ? body["handle"] : undefined,
+                }
+              : await identityFor(ctx, body, fresh);
+          const problem = checkPassword(password, identity);
+          if (problem !== null) {
+            throw reject("BAD_REQUEST", `PASSWORD_${problem.toUpperCase()}`, "Weak password");
+          }
+        }
+        if (ctx.path === "/change-password" && fresh !== undefined && ctx.request !== undefined) {
+          // La escritura llevará este instante: si un restablecimiento cambia la contraseña antes,
+          // el trigger la rechaza y no se abre sesión con una credencial superada.
+          const [credential] = await deps.db
+            .select({ changedAt: account.passwordChangedAt })
+            .from(account)
+            .where(and(eq(account.userId, fresh.user.id), eq(account.providerId, "credential")))
+            .limit(1);
+          if (credential !== undefined) {
+            passwordChangedAtByRequest.set(ctx.request, credential.changedAt);
+          }
+        }
+        if (ctx.path === "/change-password") {
+          // El trigger de `account` cierra todas las sesiones al cambiar la contraseña; con esto
+          // Better Auth abre una nueva para quien la cambia en vez de dejarle fuera.
+          return { context: { body: { ...body, revokeOtherSessions: true } } };
+        }
+      }),
+    },
+    // Los mensajes de Better Auth pueden llevar emails o el error de base con sus parámetros: van
+    // al log de Foco reducidos con `errorDiagnostics`, nunca tal cual.
+    logger: {
+      level: "warn",
+      log: (level, message, ...args) => {
+        const errors = args
+          .filter((arg) => arg instanceof Error)
+          .map((arg) => errorDiagnostics(arg, { messages: false }));
+        deps.log[level]({ source: "better-auth", errors }, sanitizeAuthLog(message));
+      },
+    },
+    plugins: [orgPlugin],
+  } satisfies BetterAuthOptions;
+
+  return betterAuth(options);
+}
+
+export type Auth = ReturnType<typeof createAuth>;

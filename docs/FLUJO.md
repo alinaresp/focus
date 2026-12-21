@@ -60,6 +60,8 @@ flowchart LR
 └───────────────────────────────────────┘
 ```
 
+- **Confirmar el email:** el enlace del correo abre `/verificar?token=…` con el botón «Confirmar mi email»; la verificación ocurre al pulsarlo, no al abrir el enlace, para que un escáner de correo o una vista previa no la consuma (TRD D31).
+- **Enlace en otro navegador:** si el enlace de verificación se abre en un navegador distinto del que hizo el registro, la cuenta queda verificada y entra, pero la contraseña elegida al registrarse deja de valer; para volver a entrar con contraseña se fija una nueva en «Recuperar contraseña» (TRD D31).
 - **Recuperar contraseña** (`/recuperar`): se pide el email y siempre se muestra el mismo mensaje ("Si hay una cuenta con ese email, te hemos enviado un enlace"). El enlace sirve una sola vez y caduca a la hora; al fijar la contraseña nueva se cierran las demás sesiones y se entra.
 - Solo los emails de la lista permitida de la instancia (`FOCO_SIGNUP_EMAILS`) o con una invitación pendiente pueden registrarse; el resto recibe el mismo mensaje neutro que un registro correcto. Quien llega por invitación lo hace normalmente desde el flujo 4.
 - La zona horaria se detecta del navegador y se puede cambiar en `/ajustes/cuenta`.
