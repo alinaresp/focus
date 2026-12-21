@@ -4,7 +4,7 @@ import { defineConfig } from "drizzle-kit";
 export default defineConfig({
   dialect: "postgresql",
   // Lista explícita: sin barrel (ESTANDARES §4) y sin leer auth.generated.ts.
-  schema: ["./src/db/schema/auth.ts", "./src/db/schema/grants.ts"],
+  schema: ["./src/db/schema/auth.ts", "./src/db/schema/grants.ts", "./src/db/schema/events.ts"],
   out: "./drizzle",
   casing: "snake_case",
   strict: true,

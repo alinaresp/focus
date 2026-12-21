@@ -107,7 +107,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(db): 🗃️ esquema de identidad, workspaces, membresías y grants`
 
 #### F0-T06 · Eventos de dominio y outbox
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** tablas `events` (con `seq`, `token_id` y `client_label`) y `event_outbox`; trigger que inserta en `event_outbox` y llama a `pg_notify('foco_events')` con solo el `seq` ([TRD §7](../TRD.md#7-eventos-de-dominio)); `core/src/events/emit.ts` y esquemas Zod de eventos; envoltorio `withTransaction` para casos de uso; test que recorre todos los casos de uso de escritura registrados y comprueba que emiten evento (ESTANDARES §1.2). Al terminar: tabla events con seq, cliente de origen y etiqueta; trigger pg_notify; el NOTIFY solo lleva el seq: los eventos grandes no rompen su límite de 8.000 bytes; test que obliga a cada caso de uso de escritura a emitir su evento.
 - **Tests primero:** `events.no-notify-on-rollback`, `events.notify-oversized-payload`.
 - **Commit:** `feat(core): ✨ eventos de dominio con outbox y NOTIFY tras el commit`
@@ -262,6 +262,9 @@ prd: docs/PRD.md
 | 20 | F0-T05: el mundo estándar aún no tiene tokens (TESTING-ADVERSARIAL §2); la tabla `api_tokens` llega en F2. | El mundo añade los tokens de cada combinación de scopes, uno revocado y uno caducado. | F2-T06 |
 | 21 | Revisión de F0-T05: `src/db/migrate.ts` usa un `Pool`; si Postgres rechaza el `BEGIN` sin cerrar la conexión, el cliente no vuelve al pool y `pool.end()` espera para siempre. | Un `Client` dedicado que se cierra en `finally`; test con un servidor que rechaza el `BEGIN`. | F0-T19 |
 | 22 | Revisión de F0-T05: la migración crea tablas sin esquema y las FK apuntan a `public`; con un rol cuyo esquema va antes en `search_path`, la primera migración falla. | `search_path=public` fijado en la conexión de `migrate`; prueba con ese rol. | F0-T19 |
+| 23 | Revisión de F0-T06: TRD §7 fija `transaction_timeout = 30s` en las conexiones de `core`; aún no hay fábrica de conexiones (solo `migrate` y PGlite). | La conexión de web y worker fija el ajuste; test de una transacción que lo supera y se aborta. | F0-T09 |
+| 24 | Revisión de F0-T06: `registry.test.ts` solo busca casos de uso en `src/usecases/*/*.ts`; uno fuera de esa profundidad no se comprobaría. | Búsqueda recursiva que rechaza los mal ubicados. | F0-T11 |
+| 25 | Revisión de F0-T06: `TRUNCATE events` se salta el trigger que impide borrar eventos; los tests lo usan para limpiar. | Bloquear `TRUNCATE` en la base de la aplicación y limpiar los tests con bases aisladas. | F0-T19 |
 
 ## §5. Checklist de salida
 

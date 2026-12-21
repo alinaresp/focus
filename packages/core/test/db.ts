@@ -4,10 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { fileURLToPath } from "node:url";
-import * as authTables from "../src/db/schema/auth";
-import * as grantTables from "../src/db/schema/grants";
-
-const schema = { ...authTables, ...grantTables };
+import { schema } from "../src/db/client";
 
 const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
 

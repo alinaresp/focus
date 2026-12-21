@@ -40,7 +40,7 @@ Una regla que no se pueda comprobar automáticamente dice cómo se revisa.
 ## 4. Estructura y dependencias
 
 - Dirección única de dependencias: `apps/web` → `packages/api` → `packages/core`. Web y worker importan además de `core` la instancia de Better Auth y casos de uso, nunca `can()` directamente. `packages/cli` → `packages/api` (solo tipos), los esquemas de `core/src/schemas/` y `@trpc/client`. `core` no importa nada de `apps` ni de `api`.
-- Un caso de uso por archivo en `core/src/usecases/<área>/<verbo>.ts`, con su test al lado (`<verbo>.test.ts`).
+- Un caso de uso por archivo en `core/src/usecases/<área>/<verbo>.ts`, definido con `writeUseCase` o `readUseCase` (`core/src/usecases/define.ts`), con su test al lado (`<verbo>.test.ts`) y, si escribe, su camino feliz en `<verbo>.example.ts`, que `registry.test.ts` ejecuta para exigir su evento.
 - Esquemas de Zod compartidos en `core/src/schemas/`; el router y el CLI los importan, no los repiten.
 - Componentes de la web: los de shadcn en `apps/web/components/ui/` sin modificar su API; los de Foco en `apps/web/components/<área>/`.
 - Sin barrel files (`index.ts` que reexporta todo) dentro de un paquete; cada paquete expone un solo punto de entrada en `package.json` `exports`.
