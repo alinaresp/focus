@@ -16,6 +16,7 @@ import {
 } from "../../test/auth";
 import {
   AUTH_BASE_PATH,
+  HANDLE_AVAILABLE_PATH,
   ORGANIZATION_OPEN_ROUTES,
   organizationRoutes,
   RATE_LIMITS,
@@ -745,5 +746,50 @@ describe("set-active cuando la membresía desaparece a mitad", () => {
       .from(session)
       .where(eq(session.id, sessionId));
     expect(row?.active).toBe(first!.id);
+  });
+});
+
+describe("auth.handle-available-rate-limited", () => {
+  const check = (handle: string, ip?: string) =>
+    t.call(`${HANDLE_AVAILABLE_PATH}?handle=${encodeURIComponent(handle)}`, {
+      ...(ip === undefined ? {} : { ip }),
+    });
+
+  test("dice si un handle está libre o en uso, sin nada más de la cuenta", async () => {
+    await t.signUp("ana@foco.test");
+    const [existing] = await db
+      .select({ handle: user.handle, email: user.email })
+      .from(user)
+      .where(eq(user.email, "ana@foco.test"));
+    const taken = await check(existing!.handle);
+    expect(taken.status).toBe(200);
+    expect(taken.body).toEqual({ available: false });
+    expect(taken.text).not.toContain(existing!.email);
+    expect((await check("nadie_lo_tiene_9")).body).toEqual({ available: true });
+  });
+
+  test("un handle con otra forma (mayúsculas, corto, símbolos) es 400 sin consultar", async () => {
+    for (const handle of ["Quique", "ab", "con-guion", "a".repeat(31), "", "x' OR '1'='1"]) {
+      expect((await check(handle)).status).toBe(400);
+    }
+    expect((await t.call(HANDLE_AVAILABLE_PATH)).status).toBe(400);
+  });
+
+  test("por IP: más consultas de las permitidas en un minuto → 429", async () => {
+    const ip = freshIp();
+    const max = RATE_LIMITS.handleChecksPerIp.max;
+    const statuses: number[] = [];
+    for (let index = 0; index < max + 5; index++) {
+      statuses.push((await check(`libre_${index}`, ip)).status);
+    }
+    expect(statuses.slice(0, max).every((status) => status === 200)).toBe(true);
+    expect(statuses.slice(max).every((status) => status === 429)).toBe(true);
+    // Otra IP no comparte el contador.
+    expect((await check("libre_otra_ip")).status).toBe(200);
+  });
+
+  test("solo GET: un POST no existe", async () => {
+    const response = await t.call(HANDLE_AVAILABLE_PATH, { body: { handle: "libre_post" } });
+    expect([404, 405]).toContain(response.status);
   });
 });

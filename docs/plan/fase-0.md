@@ -178,11 +178,17 @@ prd: docs/PRD.md
 - **Tests primero:** `auth.protected-route-redirects` (E2E), `i18n.no-literal-text-in-components` (texto visible de las páginas contra `es.json`), `email.dev-mailbox-absent-in-production` (build de producción: `/dev/buzon` da 404 y sin `RESEND_API_KEY` no arranca).
 - **Commit:** `test(web): ✅ E2E sobre el build de producción y buzón de desarrollo`
 
-#### F0-T15 · Pantallas de cuenta
+#### F0-T15 · Pantallas de registro y entrada
+- [x] Hecha
+- **Hace:** `/registro`, `/entrar` y el reenvío del enlace de `/verificar` según [FLUJO §1](../FLUJO.md#1-registro-y-verificación), con handle validado en vivo (`GET /api/auth/handle-available`, TRD D36) y zona horaria detectada. Al terminar: formularios con react-hook-form y esquemas de core; inputs a 16 px y botones con zona táctil de 44 px; handle validado mientras se escribe; zona horaria detectada del navegador; mensajes neutros que no revelan si un email existe; filas 55, 57 y 58 de §4.
+- **Tests primero:** `auth.sign-up-no-email-enumeration` (E2E), `auth.signup-not-in-allowlist` (E2E), `auth.handle-available-rate-limited`, `a11y.axe-pages` (registro, entrada y verificación, en claro y en oscuro).
+- **Commit:** `feat(web): ✨ registro y entrada con handle validado en vivo`
+
+#### F0-T15b · Recuperar la contraseña
 - [ ] Hecha
-- **Hace:** `/registro`, `/entrar`, `/verificar`, `/recuperar` según [FLUJO §1](../FLUJO.md#1-registro-y-verificación), con handle validado en vivo y zona horaria detectada. Al terminar: formularios con react-hook-form y esquemas de core; inputs a 16 px; handle validado mientras se escribe; zona horaria detectada del navegador; mensajes neutros que no revelan si un email existe.
-- **Tests primero:** `auth.sign-up-no-email-enumeration` (E2E), `auth.signup-not-in-allowlist` (E2E), `auth.password-reset-flow` (E2E), `a11y.axe-pages` (pantallas de cuenta).
-- **Commit:** `feat(web): ✨ registro, inicio de sesión, verificación y recuperación`
+- **Hace:** `/recuperar` según [FLUJO §1](../FLUJO.md#1-registro-y-verificación): pedir el enlace (mensaje neutro) y, con `?token=`, fijar la contraseña nueva; el enlace del email lleva a esa página, no a la API. Al terminar: se cierran las demás sesiones y, si el email está verificado, se entra con una sesión nueva; enlace «¿Olvidaste tu contraseña?» en `/entrar`.
+- **Tests primero:** `auth.password-reset-flow` (E2E), `auth.password-reset-signs-in-only-verified`, `a11y.axe-pages` (recuperar).
+- **Commit:** `feat(web): ✨ recuperar la contraseña desde el email`
 
 #### F0-T16 · Pantallas de workspace, personas e invitación
 - [ ] Hecha
@@ -300,10 +306,15 @@ prd: docs/PRD.md
 | 52 | Revisión de F0-T14b: tras confirmar el email, `/verificar` lleva siempre a `/w/nuevo`; quien se registró desde una invitación (y no está en la lista permitida) debería volver a `/invitacion/<id>` (FLUJO §1). | El alta desde la invitación guarda su destino (por ejemplo, `callbackURL` validado como ruta de la propia web) y `/verificar` lo respeta; E2E del alta invitada. | F0-T16 |
 | 53 | Revisión de F0-T14b: los E2E usan cuentas fijas de `FOCO_SIGNUP_EMAILS`; con `--repeat-each` o un reintento tras el alta, el segundo intento encuentra la cuenta ya creada y no prueba la primera verificación. | Cuentas por intento (lista permitida generada para la ejecución o base restaurada entre intentos) antes de activar reintentos en CI. | F0-T20 |
 | 54 | Revisión de F0-T14b: tras confirmar el email, `/verificar` lleva a `/w/nuevo`, que hasta F0-T16 no existe (404). | F0-T16 crea `/w/nuevo` y su E2E comprueba lo que ve quien acaba de confirmar, no solo la URL. | F0-T16 |
-| 55 | Revisión de F0-T14b: el comprobador de texto visible lee `aria-label` pero no resuelve `aria-labelledby` hacia un elemento oculto, así que un nombre accesible fuera del catálogo pasaría. | Comprobar el nombre accesible calculado (o resolver `aria-labelledby`) y un caso de regresión. | F0-T15 |
+| 55 | Revisión de F0-T14b: el comprobador de texto visible lee `aria-label` pero no resuelve `aria-labelledby` hacia un elemento oculto, así que un nombre accesible fuera del catálogo pasaría. | Comprobar el nombre accesible calculado (o resolver `aria-labelledby`) y un caso de regresión. | F0-T15 (resuelto) |
 | 56 | Revisión de F0-T14b: `test:e2e` lanza el build con `bun --no-env-file`, pero el `build` raíz abre otro `bun run` sin esa opción, que podría leer el `.env` del clon. | Llamar al build del paquete web directamente sin `.env` y un caso que lo compruebe con un `.env` de prueba. | F0-T20 |
-| 57 | Revisión de F0-T14b: check-contrast cuenta `@theme` y `@theme static`, pero no un `@theme inline` (u otro modificador) que redefina un color. | Contar los bloques `@theme` con cualquier modificador y un caso de regresión. | F0-T15 |
-| 58 | Revisión de F0-T14b: el botón «Confirmar mi email» baja a 40 px desde `md`; DESIGN-SYSTEM pide 44 px de zona táctil aunque se vea de 40. | Zona táctil de 44 px en los botones de las pantallas de cuenta. | F0-T15 |
+| 57 | Revisión de F0-T14b: check-contrast cuenta `@theme` y `@theme static`, pero no un `@theme inline` (u otro modificador) que redefina un color. | Contar los bloques `@theme` con cualquier modificador y un caso de regresión. | F0-T15 (resuelto) |
+| 58 | Revisión de F0-T14b: el botón «Confirmar mi email» baja a 40 px desde `md`; DESIGN-SYSTEM pide 44 px de zona táctil aunque se vea de 40. | Zona táctil de 44 px en los botones de las pantallas de cuenta. | F0-T15 (resuelto) |
+| 59 | Revisión de F0-T15: tras entrar sin `volver`, `/entrar` lleva a `/` (y de ahí a `/me`); quien no tiene ningún workspace debería ir a `/w/nuevo` y un guest a `/compartido` (FLUJO, inicio tras entrar). | `/me` resuelve el destino desde las membresías de la sesión y un E2E de cada caso. | F0-T16 |
+| 60 | Revisión de F0-T15: si el handle cambia mientras el alta está en curso, un `HANDLE_TAKEN` tardío marca como ocupado el valor nuevo. | Aplicar los errores del servidor solo si el campo conserva el valor enviado. | F0-T15b |
+| 61 | Revisión de F0-T15: el 429 del reenvío (límite por IP) dice «Ya te enviamos un enlace hace poco» aunque quien comparte IP no haya recibido nada. | Texto que pida esperar sin afirmar un envío. | F0-T15b |
+| 62 | Revisión de F0-T15: los enlaces sueltos de las pantallas de cuenta («Ir a Entrar», «Entrar») no tienen zona táctil de 44 px. | Enlaces independientes con 44 px y el test de zonas táctiles ampliado a enlaces. | F0-T15b |
+| 63 | Revisión de F0-T15: el E2E del `volver` externo usa credenciales incorrectas, así que no prueba la navegación tras un 200. | Entrar con una cuenta verificada y `volver` externo, y comprobar que acaba en una ruta propia. | F0-T15b |
 
 
 ## §5. Checklist de salida

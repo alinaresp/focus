@@ -122,7 +122,8 @@ export function parseTokensCss(source: string): Palette {
       ]),
     );
   return {
-    light: read(block(/@theme(?:\s+static)?\s*\{/)),
+    // Cualquier `@theme` cuenta, con el modificador que sea (`static`, `inline`…).
+    light: read(block(/@theme\b[^{;]*\{/)),
     dark: read(block(/(?:^|[\n;}])\s*\.dark\s*\{/)),
   };
 }

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import Link from "next/link";
+import { AccountShell } from "../../components/account/account-shell";
 import { ConfirmEmail } from "./confirm-email";
 
 // Destino del enlace de verificación (TRD D31): abrirlo no cambia nada; verifica el botón.
@@ -16,18 +18,23 @@ export default async function VerifyPage({
   const [t, params] = await Promise.all([getTranslations("verify"), searchParams]);
   const token = typeof params["token"] === "string" ? params["token"] : "";
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-4">
-      <h1 className="text-2xl font-semibold">{t("title")}</h1>
+    <AccountShell title={t("title")}>
       {token === "" ? (
-        <p role="alert" className="text-destructive-text">
-          {t("invalid")}
-        </p>
+        <>
+          <p role="alert" className="text-destructive-text">
+            {t("invalid")}
+          </p>
+          {/* Al entrar sin verificar, Better Auth envía un enlace nuevo. */}
+          <Link href="/entrar" className="text-link self-start underline">
+            {t("signIn")}
+          </Link>
+        </>
       ) : (
         <>
           <p className="text-muted-foreground">{t("intro")}</p>
           <ConfirmEmail token={token} />
         </>
       )}
-    </main>
+    </AccountShell>
   );
 }

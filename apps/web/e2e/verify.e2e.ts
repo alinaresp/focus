@@ -1,7 +1,7 @@
 // El enlace de verificación (TRD D31): abrirlo no verifica; el botón «Confirmar mi email» sí, abre la
 // sesión y lleva a crear workspace. Con RESEND_API_KEY definida y FOCO_ENV=test el email está en el
 // buzón local (TRD D32).
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { linkFromMailbox, sessionEmail, signIn, signUp } from "./support/account";
 import { WEB_URL } from "./support/env";
 import { textOutsideCatalog } from "./support/visible-text";

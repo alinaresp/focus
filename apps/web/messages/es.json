@@ -9,6 +9,57 @@
     "body": "Puede que no exista o que no tengas acceso.",
     "home": "Ir a Mis tareas"
   },
+  "account": {
+    "fields": {
+      "name": "Nombre",
+      "nameInvalid": "Escribe tu nombre (hasta 100 caracteres).",
+      "handle": "Handle",
+      "handleHint": "Así te mencionan: minúsculas, números y guion bajo, de 3 a 30.",
+      "handleInvalid": "De 3 a 30 caracteres: minúsculas, números y guion bajo.",
+      "handleChecking": "Comprobando…",
+      "handleAvailable": "Disponible",
+      "handleTaken": "Ya está en uso",
+      "email": "Email",
+      "emailInvalid": "Escribe un email válido.",
+      "password": "Contraseña",
+      "passwordHint": "Mínimo 12 caracteres.",
+      "passwordRequired": "Escribe tu contraseña.",
+      "passwordTooShort": "Mínimo 12 caracteres.",
+      "passwordTooLong": "Máximo 128 caracteres.",
+      "passwordTooCommon": "Es una contraseña demasiado común. Elige otra.",
+      "passwordContainsIdentity": "No puede contener tu email ni tu handle."
+    },
+    "errors": {
+      "tooMany": "Demasiados intentos. Espera un minuto y vuelve a probar.",
+      "failed": "No se ha podido completar. Inténtalo otra vez."
+    },
+    "resend": {
+      "action": "Reenviar enlace",
+      "sending": "Enviando…",
+      "sent": "Si la cuenta está pendiente de confirmar, te llegará un enlace nuevo (como mucho uno por minuto).",
+      "wait": "Ya te enviamos un enlace hace poco. Espera un minuto antes de pedir otro."
+    }
+  },
+  "signUp": {
+    "title": "Crea tu cuenta",
+    "submit": "Crear cuenta",
+    "submitting": "Creando cuenta…",
+    "verifyNotice": "Sin verificar el email no puedes crear workspaces ni aceptar invitaciones.",
+    "haveAccount": "¿Ya tienes cuenta?",
+    "signIn": "Entrar",
+    "sentTitle": "Revisa tu email",
+    "sent": "Si el email no tenía cuenta, te enviamos un enlace para confirmarlo. Caduca en 24 horas."
+  },
+  "signIn": {
+    "title": "Entrar en Foco",
+    "submit": "Entrar",
+    "submitting": "Entrando…",
+    "wrong": "Email o contraseña incorrectos.",
+    "unverified": "Confirma tu email para entrar: busca el enlace en tu correo o pide uno nuevo.",
+    "noAccount": "¿No tienes cuenta?",
+    "signUp": "Crear cuenta",
+    "tooMany": "Demasiados intentos. Espera unos minutos y vuelve a probar."
+  },
   "verify": {
     "title": "Confirma tu email",
     "intro": "Pulsa el botón para confirmar tu dirección de email. Abrir el enlace no basta: así una vista previa del correo no la confirma por ti.",
@@ -16,7 +67,8 @@
     "confirming": "Confirmando…",
     "invalid": "El enlace no es válido o ha caducado.",
     "failed": "No se ha podido confirmar. Inténtalo otra vez.",
-    "alreadyVerified": "Este email ya estaba confirmado. Entra con tu cuenta; si tu contraseña ya no vale, recupérala."
+    "alreadyVerified": "Este email ya estaba confirmado. Entra con tu cuenta; si tu contraseña ya no vale, recupérala.",
+    "signIn": "Ir a Entrar"
   },
   "devMailbox": {
     "title": "Buzón de desarrollo",

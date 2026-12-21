@@ -1,6 +1,6 @@
 // auth.protected-route-redirects (E2E): sin sesión, una página protegida lleva a /entrar con la ruta
 // en `volver`; la API no redirige, responde 401.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { textOutsideCatalog } from "./support/visible-text";
 
 test("sin sesión, una página protegida lleva a /entrar?volver=<ruta con su consulta>", async ({

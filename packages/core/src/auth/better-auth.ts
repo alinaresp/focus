@@ -2,9 +2,20 @@
 // toda mutación de workspaces, miembros e invitaciones es un caso de uso de `core` que escribe en
 // las tablas del plugin y emite su evento (D21). Aquí solo hay identidad: registro limitado,
 // verificación obligatoria, política de contraseñas y límites de tasa.
-import { betterAuth, getCurrentAdapter, type BetterAuthOptions, type DBAdapter } from "better-auth";
+import {
+  betterAuth,
+  getCurrentAdapter,
+  type BetterAuthOptions,
+  type BetterAuthPlugin,
+  type DBAdapter,
+} from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import {
+  APIError,
+  createAuthEndpoint,
+  createAuthMiddleware,
+  getSessionFromCtx,
+} from "better-auth/api";
 import { organization } from "better-auth/plugins";
 import type { Logger } from "pino";
 import { RateLimiterMemory, RateLimiterRes } from "rate-limiter-flexible";
@@ -14,6 +25,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { account, session } from "../db/schema/auth";
 import { errorDiagnostics } from "../error-diagnostics";
+import { accountHandle } from "../schemas/account";
 import { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";
 import {
   accountAdditionalFields,
@@ -72,11 +84,16 @@ export const RATE_LIMITS = {
   signInPerEmail: { points: 10, durationSeconds: 15 * 60 },
   /** Emails de verificación por cuenta y minuto, los pida el registro, la entrada o el reenvío. */
   verificationEmailsPerEmail: { points: 1, durationSeconds: 60 },
+  /** Consultas de disponibilidad de handle por IP y minuto (se consulta mientras se escribe). */
+  handleChecksPerIp: { window: 60, max: 30 },
 } as const;
 
+/** Consulta sin sesión de si un handle está libre, para el registro (FLUJO §1, TRD D36). */
+export const HANDLE_AVAILABLE_PATH = "/handle-available";
+
 // `handle` y `timezone` llegan en el cuerpo del registro (FLUJO §1); la forma del handle es la de
-// CONTEXT y la de la restricción `user_handle_format`.
-const handleSchema = z.string().regex(/^[a-z0-9_]{3,30}$/);
+// CONTEXT y la de la restricción `user_handle_format`, compartida con los formularios de la web.
+const handleSchema = accountHandle;
 // Solo nombres IANA (`Europe/Madrid`, `UTC`, también alias como `Asia/Calcutta`): un desfase fijo
 // (`+01:00`) no sigue el horario de verano y descuadraría "hoy" medio año.
 const isTimeZone = (value: string): boolean => {
@@ -208,6 +225,31 @@ function checkProfile(body: Record<string, unknown>, required: boolean) {
   ) {
     throw reject("BAD_REQUEST", "INVALID_TIMEZONE", "Invalid timezone");
   }
+}
+
+/**
+ * `GET /api/auth/handle-available?handle=…` → `{ available }`. Solo dice lo que ya diría el alta
+ * (un handle ocupado es 400 exista o no el email): ningún dato de la cuenta. Va en Better Auth
+ * para usar su limitador por IP, el mismo de las demás rutas sin sesión (D36).
+ */
+function handleAvailability() {
+  return {
+    id: "foco-handle-availability",
+    endpoints: {
+      handleAvailable: createAuthEndpoint(
+        HANDLE_AVAILABLE_PATH,
+        { method: "GET", query: z.object({ handle: handleSchema }) },
+        async (ctx) => {
+          const taken = await ctx.context.adapter.findOne<{ id: string }>({
+            model: "user",
+            where: [{ field: "handle", value: ctx.query.handle }],
+            select: ["id"],
+          });
+          return ctx.json({ available: taken === null });
+        },
+      ),
+    },
+  } satisfies BetterAuthPlugin;
 }
 
 export function createAuth(deps: AuthDeps) {
@@ -467,6 +509,7 @@ export function createAuth(deps: AuthDeps) {
         "/sign-up/*": RATE_LIMITS.credentialsPerIp,
         "/send-verification-email": RATE_LIMITS.emailsPerIp,
         "/request-password-reset": RATE_LIMITS.emailsPerIp,
+        [HANDLE_AVAILABLE_PATH]: RATE_LIMITS.handleChecksPerIp,
       },
     },
     disabledPaths: closedOrganizationRoutes,
@@ -649,7 +692,7 @@ export function createAuth(deps: AuthDeps) {
         deps.log[level]({ source: "better-auth", errors }, sanitizeAuthLog(message));
       },
     },
-    plugins: [orgPlugin],
+    plugins: [orgPlugin, handleAvailability()],
   } satisfies BetterAuthOptions;
 
   return betterAuth(options);

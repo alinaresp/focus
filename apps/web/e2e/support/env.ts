@@ -8,6 +8,13 @@ export const E2E_SIGNUP_EMAILS = [
   "ivan@foco.test",
   "olga@foco.test",
   "rita@foco.test",
+  "nuria@foco.test",
+  "pablo@foco.test",
+  "sara@foco.test",
+  "teo@foco.test",
 ];
+
+/** Un email que no está en la lista permitida ni tiene invitación. */
+export const OUTSIDER_EMAIL = "fuera@foco.test";
 
 export const E2E_PASSWORD = "lámpara-verde-junto-al-río-7";

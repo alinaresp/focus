@@ -75,6 +75,19 @@ export async function textOutsideCatalog(page: Page): Promise<string[]> {
         if (value) found.push(value);
       }
     }
+    // Nombres y descripciones accesibles por referencia: cuentan aunque el elemento citado esté
+    // oculto, porque el lector de pantalla los lee igual.
+    for (const element of document.querySelectorAll("[aria-labelledby], [aria-describedby]")) {
+      if (isData(element)) continue;
+      for (const name of ["aria-labelledby", "aria-describedby"]) {
+        for (const id of element.getAttribute(name)?.split(/\s+/) ?? []) {
+          const target = id === "" ? null : document.getElementById(id);
+          if (target === null || isData(target)) continue;
+          const text = target.textContent?.replace(/\s+/g, " ").trim() ?? "";
+          if (text !== "") found.push(text);
+        }
+      }
+    }
     // Botones hechos con <input>: su etiqueta visible es el atributo `value`.
     for (const input of document.querySelectorAll<HTMLInputElement>(
       "input[type=submit], input[type=button], input[type=reset]",

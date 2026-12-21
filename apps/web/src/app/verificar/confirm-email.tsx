@@ -2,6 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { ResendVerification } from "../../components/account/resend-verification";
+import { Button } from "../../components/ui/button";
 
 type State = "idle" | "pending" | "invalid" | "failed" | "alreadyVerified";
 
@@ -24,6 +26,7 @@ function emailOf(token: string): string | null {
 export function ConfirmEmail({ token }: { token: string }) {
   const t = useTranslations("verify");
   const [state, setState] = useState<State>("idle");
+  const email = emailOf(token);
 
   async function confirm() {
     setState("pending");
@@ -63,17 +66,14 @@ export function ConfirmEmail({ token }: { token: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <button
-        type="button"
-        onClick={confirm}
-        disabled={state === "pending"}
-        className="bg-primary text-on-primary hover:bg-primary-hover min-h-12 rounded-control px-4 font-bold disabled:opacity-70 md:min-h-10"
-      >
+      <Button onClick={confirm} disabled={state === "pending"}>
         {state === "pending" ? t("confirming") : t("confirm")}
-      </button>
+      </Button>
       <output className="text-destructive-text min-h-6">
         {state === "idle" || state === "pending" ? null : t(state)}
       </output>
+      {/* Caducado o ya usado sin confirmar: se puede pedir otro (FLUJO §1). */}
+      {state === "invalid" && email !== null ? <ResendVerification email={email} /> : null}
     </div>
   );
 }

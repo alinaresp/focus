@@ -1,6 +1,6 @@
 // email.dev-mailbox-absent-in-production: con el mismo build, FOCO_ENV=production no tiene
 // /dev/buzon (404) y sin RESEND_API_KEY el servidor no arranca; con FOCO_ENV=test el buzón existe.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { PRODUCTION_URL } from "./support/env";
