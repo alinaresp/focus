@@ -196,8 +196,9 @@ export function checkCommitMessage(raw: string): string[] {
     errors.push("El pie «Revisión:» tiene la forma «Codex (<resultado>)».");
   }
   const refs = footers.get("Refs");
-  if (refs !== undefined && !/^F\d+-T\d{2}$/.test(refs.trim())) {
-    errors.push(`El pie «Refs:» debe ser un id de tarea (F1-T06); es «${refs}».`);
+  // Una tarea partida en el plan lleva letra: F1-T06a, F1-T06b.
+  if (refs !== undefined && !/^F\d+-T\d{2}[a-z]?$/.test(refs.trim())) {
+    errors.push(`El pie «Refs:» debe ser un id de tarea (F1-T06 o F1-T06a); es «${refs}».`);
   }
   const hasBreakingFooter = footers.has("BREAKING CHANGE");
   if (breaking && !hasBreakingFooter) {

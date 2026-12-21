@@ -41,7 +41,7 @@ Las completas están en [ESTANDARES §1](docs/ESTANDARES.md#1-reglas-no-negociab
 ## Cómo trabajar una fase
 
 1. El trabajo está partido en tareas en [docs/plan/](docs/plan/README.md), un archivo por fase. Se hacen en orden y cada una sigue el **ciclo de una tarea** de ese README: tests adversariales en rojo, código, comprobaciones, revisión con `codex review --uncommitted` y **un commit por tarea** con el formato de [ESTANDARES §9](docs/ESTANDARES.md#9-commits-ramas-y-pull-requests).
-2. Trabaja en la rama del hito (`fase-N/hito-M`), nunca en `main`.
+2. Trabaja en la rama del hito (`fase-N/hito-M`), creada desde `develop`; nunca en `main` ni en `develop`. Al cerrar el hito se fusiona a `develop` y se borra ([ESTANDARES §9](docs/ESTANDARES.md#ramas-y-pull-requests)).
 3. Si una tarea crece, pártela en el plan antes de commitear; si falta una tarea, añádela al plan en vez de colarla en otra.
 4. Si una decisión del TRD no se sostiene, no la rodees en silencio: propón el cambio en la sección 15 del TRD con fecha y motivo.
 5. Una tarea está hecha según [ESTANDARES §10](docs/ESTANDARES.md#10-definición-de-hecho); una fase, cuando su tarea de cierre lo está.

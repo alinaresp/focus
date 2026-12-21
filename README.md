@@ -67,7 +67,7 @@ bun run dev                   # web en :3000 y worker en :3001
 
 Abre `http://localhost:3000`. Fuera de producción y sin `RESEND_API_KEY`, los emails (verificación, invitaciones) no se envían: quedan en el buzón local de desarrollo en `http://localhost:3000/dev/buzon`. La ruta y la obligación dependen del entorno efectivo (`FOCO_ENV`, [TRD D30](docs/TRD.md#15-decisiones)), no del tipo de build: con `production`, la ruta da 404 y `RESEND_API_KEY` es obligatoria.
 
-Comprobación del criterio "en menos de 10 minutos" ([PRD §9](docs/PRD.md#9-criterios-de-éxito), criterio 5, que se cierra en F1):
+Comprobación del criterio "en menos de 10 minutos" ([PRD §19.1](docs/PRD.md#191-criterios-de-éxito), criterio C5, que se cierra en F1):
 
 - [ ] Clonar y levantar con los pasos de arriba sin errores.
 - [ ] Registrarse y verificar el email desde el buzón local.
@@ -134,7 +134,7 @@ Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WOR
 ## Despliegue en Coolify
 
 1. En Coolify, crea un recurso **PostgreSQL** con la versión que fija el [TRD §4](docs/TRD.md#4-stack-y-versiones) y copia su URL interna.
-2. Crea una aplicación **Docker Compose** desde el repositorio de GitHub, rama `main`, archivo `compose.coolify.yml`.
+2. Crea una aplicación **Docker Compose** desde el repositorio de GitHub, rama `main`, archivo `compose.coolify.yml`. El primer despliegue (F0-T22) se hace desde la rama del hito, porque `main` aún no tiene ese archivo; al cerrar F0 y fusionar a `main`, se cambia la rama a `main` y se vuelve a comprobar `/api/health`.
 3. Define las variables obligatorias de la tabla anterior en la aplicación.
 4. Asigna el dominio al servicio `web` (`/`) y el mismo dominio con `/ws` al servicio `worker`. Si el proxy recorta el prefijo, aplica el plan B del [TRD §13](docs/TRD.md#13-despliegue).
 5. Activa el despliegue automático en cada push.

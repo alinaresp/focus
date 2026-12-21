@@ -73,7 +73,7 @@ Una regla que no se pueda comprobar automáticamente dice cómo se revisa.
 | Dato | Vive en | Los demás documentos |
 |---|---|---|
 | Términos del dominio | [CONTEXT.md](../CONTEXT.md) | Usan el término; no lo redefinen. |
-| Qué se construye, fases y criterios | [PRD](./PRD.md) | Enlazan la sección. |
+| Qué se construye, reglas de producto, fases, criterios y decisiones de producto (`DP`) | [PRD](./PRD.md) | Enlazan la sección o la decisión. |
 | Versiones, stack, decisiones técnicas, hipótesis | [TRD](./TRD.md) | Nombran la herramienta sin versión. |
 | Reglas de código y de trabajo | Este documento | — |
 | Colores, tipografía, espaciado, movimiento, puntos de corte | [DESIGN-SYSTEM](./DESIGN-SYSTEM.md) | Nombran el token, no el valor. |
@@ -81,7 +81,7 @@ Una regla que no se pueda comprobar automáticamente dice cómo se revisa.
 | Ataques que el código debe resistir | [TESTING-ADVERSARIAL](./TESTING-ADVERSARIAL.md) | — |
 | Comandos de desarrollo, variables de entorno, despliegue paso a paso | [README](../README.md) | — |
 | Cómo trabaja un agente de código en el repo | [AGENTS.md](../AGENTS.md) | — |
-| Tareas de cada fase, su orden y su commit | [docs/plan/](./plan/README.md) | Enlazan la tarea por su id (`F1-T06`). |
+| Tareas de cada fase, su orden, la cabecera de su commit, hallazgos pendientes y desvíos | [docs/plan/](./plan/README.md) | Enlazan la tarea por su id (`F1-T06`). |
 
 ## 9. Commits, ramas y pull requests
 
@@ -145,8 +145,10 @@ Refs: F1-T21
 
 ### Ramas y pull requests
 
-- **Ramas:** `main` siempre desplegable; se trabaja en `fase-N/hito-M` (por ejemplo `fase-1/hito-2`). Nada se sube directo a `main`.
-- **Pull requests:** uno por hito, con descripción de qué y por qué, la historia o criterio del PRD que sirve y cómo se probó. Se fusiona **con rebase** (sin squash) cuando la CI está en verde, para que cada tarea conserve su commit en `main`.
+- **Ramas permanentes:** `main` es lo desplegable (Coolify despliega desde ella) y `develop` lo integrado. Nadie commitea directo en ninguna de las dos.
+- **Ramas de hito:** se trabaja en `fase-N/hito-M` (por ejemplo `fase-1/hito-2`), creada desde `develop`. Al cerrar el hito se fusiona a `develop` y **se borra**.
+- **Fusiones sin commit de fusión:** hito → `develop` y `develop` → `main` se fusionan por avance rápido, rebasando antes si hace falta, para que cada tarea conserve su commit con su formato (un commit de fusión no lleva los pies obligatorios). `develop` pasa a `main` al cerrar cada fase.
+- **Pull requests:** con remoto, cada fusión de hito va por un PR a `develop`, con descripción de qué y por qué, la historia o criterio del PRD que sirve y cómo se probó; se fusiona **con rebase** (sin squash) cuando la CI está en verde. Push y PR solo cuando el autor lo pide.
 - **Validación:** el hook `commit-msg` de lefthook ejecuta `scripts/check-commit-msg.ts`, que rechaza un mensaje con tipo, ámbito o gitmoji fuera de estas listas, sin cuerpo, sin los pies obligatorios, o con `!` sin 💥 y sin `BREAKING CHANGE`. La CI repite la comprobación sobre todos los commits del PR.
 
 ## 10. Definición de "hecho"

@@ -18,7 +18,8 @@
 | `/ajustes/{cuenta,foco,tokens,notificaciones,atajos}` | Ajustes de la cuenta | F0–F3 |
 | `/compartido` | Compartido conmigo (guest); antes de F3, página vacía con «Aún no te han compartido nada» o la lista mínima de recursos | F0 (completa en F3) |
 | `/notificaciones`, `/buscar` | Avisos y búsqueda | F3 |
-| `/w/<slug>/papelera`, `/w/<slug>/actividad` | Papelera y bitácora | F3 |
+| `/w/<slug>/papelera` | Papelera: lista y «Restaurar» en F1; «Eliminar para siempre» y purga en F3 ([PRD DP-18](./PRD.md#23-decisiones-de-producto)) | F1 (completa en F3) |
+| `/w/<slug>/actividad` | Bitácora | F3 |
 | `/w/<slug>/automatizaciones` | Automatizaciones | F4 |
 
 **Regla de acceso de todas las rutas:** sin sesión → `/entrar?volver=<ruta>`. Con sesión pero sin acceso al recurso → la página 404 normal ("No encontramos esto"), idéntica a la de un recurso que no existe. Con acceso a un recurso de otro workspace (por ejemplo `/t/OTR-5` desde un email), se abre y el workspace activo cambia al suyo.
@@ -307,12 +308,13 @@ flowchart LR
   A[⋯ › Enviar a la papelera / Supr] --> B[Toast «Enviada a la papelera · Deshacer»]
   B -->|Deshacer| C[Restaurada en su sitio]
   B -->|pasa el tiempo| D[En la papelera]
-  D -->|F3: /w/slug/papelera| E[Restaurar · Eliminar para siempre]
-  D -->|30 días| F[Purga automática]
+  D -->|/w/slug/papelera| E[Restaurar · F3: Eliminar para siempre]
+  D -->|F3: 30 días| F[Purga automática]
 ```
 
 - Enviar una tarea a la papelera también envía sus subtareas; restaurar las restaura juntas.
-- "Eliminar para siempre" solo lo ven owner y admin, en la web, con confirmación que nombra la tarea.
+- **Vista de papelera** (`/w/<slug>/papelera`, desde F1): las tareas del workspace activo en la papelera que el actor puede leer hoy, con su clave, título, proyecto (solo si puede leer el proyecto: un guest con grant de tarea no lo ve) y cuándo se envió, más recientes primero. "Restaurar" aparece si puede escribir en ella. Sin tareas: «La papelera está vacía». En F1 no hay purga: las tareas esperan en la papelera hasta F3.
+- "Eliminar para siempre" (F3) solo lo ven owner y admin, en la web, con confirmación que nombra la tarea.
 - Abrir `/t/<clave>` de una tarea en la papelera, si el actor podía leerla, muestra "Esta tarea está en la papelera" con "Restaurar" (si puede escribir); si no podía leerla, 404 como siempre. Es el único camino, además de la vista de papelera y `restore`, que alcanza una tarea en la papelera.
 
 ---

@@ -1,6 +1,6 @@
 # Testing adversarial
 
-> Qué ataques debe resistir Foco y qué test demuestra que los resiste. Las reglas de permisos están en el [PRD §6](./PRD.md#6-modelo-de-acceso) y el [TRD §6](./TRD.md#6-permisos); las herramientas de test, en el [TRD §4](./TRD.md#4-stack-y-versiones). Cada id de esta lista es el nombre literal del test (`describe`/`test`) en el código, para poder buscarlo.
+> Qué ataques debe resistir Foco y qué test demuestra que los resiste. Las reglas de permisos están en el [PRD §5](./PRD.md#5-modelo-de-acceso) y el [TRD §6](./TRD.md#6-permisos); las herramientas de test, en el [TRD §4](./TRD.md#4-stack-y-versiones). Cada id de esta lista es el nombre literal del test (`describe`/`test`) en el código, para poder buscarlo.
 
 ## 1. Reglas
 
@@ -219,7 +219,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `pomodoro.stop-counts-discard-does-not` | Detener a los 10 min; detener otra tras 5 min de foco y 20 en pausa sin reanudar; descartar una tercera | Tiempo dedicado +15 min: la pausa abierta no cuenta y la descartada no suma | F2 |
 | `pomodoro.break-never-linked-to-task` | Iniciar un descanso con tarea | Rechazado | F2 |
 | `pomodoro.autocomplete.survives-pause-resume` | Pausar y reanudar varias veces, incluido pausar y reanudar mientras el job anterior ya se está ejecutando | Se completa una vez, en el instante correcto; el job viejo no cierra la sesión reanudada | F2 |
-| `pomodoro.drift-under-1s` | 25 min con pausas y pestaña en segundo plano (reloj simulado) | Desviación < 1 s (criterio 6) | F2 |
+| `pomodoro.drift-under-1s` | 25 min con pausas y pestaña en segundo plano (reloj simulado) | Desviación < 1 s (criterio C6) | F2 |
 
 ### 4.9 Adjuntos
 
@@ -253,7 +253,8 @@ Columna **F**: fase en la que el test debe existir y pasar.
 
 | Id | Ataque | Resultado esperado | F |
 |---|---|---|---|
-| `trash.hidden-everywhere` | Listas, tablero, búsqueda, MCP, CLI, calendario | No aparece en ningún cliente que exista en la fase (el test crece con cada cliente); solo `/t/<clave>` con acceso y `restore` la alcanzan | F1 |
+| `trash.hidden-everywhere` | Listas, tablero, búsqueda, MCP, CLI, calendario | No aparece en ningún cliente que exista en la fase (el test crece con cada cliente); solo la vista de papelera, `/t/<clave>` con acceso y `restore` la alcanzan | F1 |
+| `trash.view-lists-only-readable` | Guest o member de otro workspace abre la vista de papelera | Solo ve las tareas que hoy puede leer (permiso actual, sin contar el borrado), del workspace activo; tras revocar un grant, la siguiente lectura ya no las muestra; el proyecto, solo si puede leerlo (un grant de tarea no lo revela); «Restaurar» solo donde puede escribir | F1 |
 | `trash.purge-rejects-token-auth` | Purgar con token | Denegado | F3 |
 | `trash.purge-requires-manage` | Member o guest purga | Denegado | F3 |
 | `trash.purge-keeps-events` | Purgar y leer la bitácora | Los eventos siguen | F3 |

@@ -1,6 +1,62 @@
-# Plan F2 · Foco, CLI y MCP
+---
+scope: fase-2
+tipo: plan-de-implementacion
+prd: docs/PRD.md
+---
 
-> Objetivo ([PRD §8](../PRD.md#8-fases-de-entrega)): ajustes y ciclo de foco, sesiones con pausa, avisos, estadísticas y CSV, tiempo dedicado; tokens personales; binario `foco` con `board watch` y `pomodoro start --wait`; servidor `foco mcp`. Cierra los criterios 2, 3 y 6. Ciclo de cada tarea: [README del plan](./README.md).
+# Plan F2 — Foco, CLI y MCP
+
+**Fase:** F2 · **Hitos:** 4 · **Estado:** no empezado · **Última actualización:** 2026-12-21
+
+**Fuente normativa:** [PRD](../PRD.md) [§4](../PRD.md#4-fases-de-entrega) (fila F2), [§5.7](../PRD.md#57-tokens-personales), [§6.5](../PRD.md#65-tokens-personales), [§8.1](../PRD.md#81-contenido) (tiempo dedicado), [§10](../PRD.md#10-foco), [§14](../PRD.md#14-cli-y-mcp), [§16](../PRD.md#16-clientes-y-paridad) y [§19.1](../PRD.md#191-criterios-de-éxito) (C2, C3 y C6).
+
+**Documentos vinculantes:** [AGENTS](../../AGENTS.md) · [TRD](../TRD.md) [§5](../TRD.md#5-modelo-de-datos), [§8](../TRD.md#8-tiempo-real), [§9](../TRD.md#9-autenticación-por-cliente), [§10](../TRD.md#10-cli-y-mcp), [§11](../TRD.md#11-foco) y [§16](../TRD.md#16-hipótesis-por-verificar) · [ESTANDARES](../ESTANDARES.md) · [FLUJO](../FLUJO.md) [§12](../FLUJO.md#12-foco-en-la-web), [§13](../FLUJO.md#13-token-personal), [§14](../FLUJO.md#14-terminal-historia-h2) y [§15](../FLUJO.md#15-claude-opera-el-tablero-historia-h3) · [DESIGN-SYSTEM](../DESIGN-SYSTEM.md) · [TESTING-ADVERSARIAL](../TESTING-ADVERSARIAL.md) [§4.5](../TESTING-ADVERSARIAL.md#45-contenido-hostil), [§4.6](../TESTING-ADVERSARIAL.md#46-tokens-cli-y-mcp), [§4.7](../TESTING-ADVERSARIAL.md#47-tiempo-real), [§4.8](../TESTING-ADVERSARIAL.md#48-foco) y [§5](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase).
+
+> Plan de ejecución, no fuente normativa. Si contradice el PRD, gana el PRD; en lo técnico, el TRD. Ciclo de cada tarea y reglas: [README del plan](./README.md).
+
+---
+
+## §0. Cómo se usa
+
+- No se empieza F2 sin F1 cerrada: su casilla marcada en [PRD §22](../PRD.md#22-checklist-de-salida) y `develop` fusionada a `main`.
+- Los hitos van en orden: el foco (hito 1) y los tokens (hito 2) son la base del binario (hito 3), y el servidor MCP (hito 4) reutiliza la credencial y el cliente del binario.
+- Cada hito se trabaja en `fase-2/hito-M`, creada desde `develop`; al cerrarlo se fusiona a `develop` y la rama se borra.
+- La cabecera de «Commit» de cada tarea es la propuesta; el cuerpo y los pies se escriben al commitear con lo que de verdad se hizo.
+- Si algo no puede hacerse como dicen el PRD, el TRD o este plan, se anota en §9 antes de implementarlo distinto.
+
+---
+
+## §1. Prerrequisitos
+
+- [ ] F1 cerrada: casilla F1 de [PRD §22](../PRD.md#22-checklist-de-salida) marcada y todos los tests de F0 y F1 en verde.
+- [ ] `develop` al día con `main` y rama `fase-2/hito-1` creada desde `develop`.
+- [ ] Contenedor `dev` levantado ([README](../../README.md#desarrollo-local)) y Codex CLI con sesión en el equipo del autor.
+- [ ] H9 sigue abierta en [TRD §16](../TRD.md#16-hipótesis-por-verificar): el diseño de F2-T03 no se apoya en ella hasta verificarla.
+
+---
+
+## §2. Decisiones ya cerradas que el plan aplica
+
+| Decisión | Referencia |
+|---|---|
+| Tokens personales de toda la cuenta, con hash, scopes y workspace activo por petición. | [DP-05](../PRD.md#23-decisiones-de-producto), [D10](../TRD.md#15-decisiones) |
+| La administración (personas, accesos, tokens, automatizaciones, purga) solo desde la web: ninguna tool ni comando la hace. | [DP-16](../PRD.md#23-decisiones-de-producto) |
+| Un token con `write` crea estructura como un member, pero nunca archiva ni borra; los proyectos no se borran. | [DP-02](../PRD.md#23-decisiones-de-producto), [DP-17](../PRD.md#23-decisiones-de-producto), [D27](../TRD.md#15-decisiones) |
+| La clave pública (`FOC-42`) identifica la tarea en CLI y MCP. | [DP-09](../PRD.md#23-decisiones-de-producto), [D11](../TRD.md#15-decisiones) |
+| Fechas sin zona y "hoy" en la zona horaria de la cuenta: estadísticas por día y `--due` del CLI. | [DP-03](../PRD.md#23-decisiones-de-producto), [D25](../TRD.md#15-decisiones) |
+| Mensajes del CLI y descripciones de tools en español; nombres en inglés. | [DP-15](../PRD.md#23-decisiones-de-producto), [D14](../TRD.md#15-decisiones) |
+| Solo Postgres: pg-boss como cola del autocompletado de foco. | [D1](../TRD.md#15-decisiones) |
+| Bun en el worker y el CLI; binario AOT por sistema operativo. | [D3](../TRD.md#15-decisiones) |
+| tRPC como única API, también para CLI y MCP. | [D7](../TRD.md#15-decisiones) |
+| Cada mutación de foco y de tokens emite su evento por el outbox. | [D8](../TRD.md#15-decisiones) |
+| `Temporal` nativo para el cálculo de tiempos. | [D15](../TRD.md#15-decisiones) |
+| Tests del worker contra Postgres real con una base efímera por archivo. | [D17](../TRD.md#15-decisiones), [D29](../TRD.md#15-decisiones) |
+| Límite de tasa en memoria por token, por IP para tokens inválidos y por socket. | [D19](../TRD.md#15-decisiones) |
+| Nombres de tools MCP sin prefijo. | [D28](../TRD.md#15-decisiones) |
+
+---
+
+## §3. Hitos
 
 | Hito | Tareas | Rama |
 |---|---|---|
@@ -9,358 +65,199 @@
 | 3 · Binario `foco` | T10–T14 | `fase-2/hito-3` |
 | 4 · Servidor MCP y cierre | T15–T19 | `fase-2/hito-4` |
 
----
+### Hito 1 · Foco
 
-## Hito 1 · Foco
+**Objetivo:** sesiones de foco y descansos completos en el núcleo, el worker y la web, con el tiempo del servidor como única fuente.
 
-### F2-T01 · Esquema de foco
+#### F2-T01 · Esquema de foco
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** `pomodoro_settings`, `pomodoro_sessions` (con `CHECK` de descanso sin tarea e índice de una sesión activa) y `pomodoro_pauses` ([TRD §5](../TRD.md#5-modelo-de-datos)).
+- **Hace:** `pomodoro_settings`, `pomodoro_sessions` (con `CHECK` de descanso sin tarea e índice de una sesión activa) y `pomodoro_pauses` ([TRD §5](../TRD.md#5-modelo-de-datos)). Las pausas de una sesión no pueden solaparse.
 - **Tests primero:** `pomodoro.break-never-linked-to-task`, `adv.pomodoro.tampered-pause-rows`.
-- **Commit:**
-  ```
-  feat(db): 🗃️ esquema de ajustes, sesiones y pausas de foco
+- **Commit:** `feat(db): 🗃️ esquema de ajustes, sesiones y pausas de foco`
 
-  - Una sola sesión activa por cuenta mediante índice parcial.
-  - Los descansos no se ligan a tareas; las pausas no pueden solaparse.
-
-  Tests: pomodoro.break-never-linked-to-task, adv.pomodoro.tampered-pause-rows
-  Revisión: Codex (…)
-  Refs: F2-T01
-  ```
-
-### F2-T02 · Ciclo de vida de una sesión
+#### F2-T02 · Ciclo de vida de una sesión
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** iniciar (foco o descanso, con o sin tarea), pausar, reanudar, detener (cuenta los minutos reales) y descartar; tiempo calculado con marcas del servidor y `serverNow` en cada respuesta ([TRD §11](../TRD.md#11-foco)).
+- **Hace:** iniciar (foco o descanso, con o sin tarea), pausar, reanudar, detener (cuenta los minutos reales) y descartar; tiempo calculado con marcas del servidor y `serverNow` en cada respuesta ([TRD §11](../TRD.md#11-foco)). Descartar no suma tiempo dedicado.
 - **Tests primero:** `adv.pomodoro.concurrent-start`, `adv.pomodoro.negative-duration`, `adv.pomodoro.pause-without-session`, `adv.pomodoro.task-without-access`, `pomodoro.stop-counts-discard-does-not`.
-- **Commit:**
-  ```
-  feat(core): 👔 ciclo de vida de sesiones de foco y descansos
+- **Commit:** `feat(core): 👔 ciclo de vida de sesiones de foco y descansos`
 
-  - Iniciar, pausar, reanudar, detener y descartar con tiempo del servidor.
-  - Detener cuenta los minutos reales; descartar no suma tiempo dedicado.
-
-  Tests: adv.pomodoro.concurrent-start, adv.pomodoro.negative-duration,
-    adv.pomodoro.pause-without-session, adv.pomodoro.task-without-access,
-    pomodoro.stop-counts-discard-does-not
-  Revisión: Codex (…)
-  Refs: F2-T02
-  ```
-
-### F2-T03 · Autocompletado y ciclo automático
+#### F2-T03 · Autocompletado y ciclo automático
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** job `pomodoro.complete` en pg-boss reprogramado al pausar y reanudar (verifica H9 y anota el resultado en el TRD), inicio automático de descanso y de foco según ajustes.
+- **Hace:** job `pomodoro.complete` en pg-boss reprogramado al pausar y reanudar (verifica H9 y anota el resultado en el TRD), inicio automático de descanso y de foco según ajustes. Un job por tramo: pausar lo cancela y reanudar crea otro.
 - **Tests primero:** `pomodoro.autocomplete.survives-pause-resume`.
-- **Commit:**
-  ```
-  feat(worker): 🧵 autocompletar sesiones de foco con jobs reprogramables
+- **Commit:** `feat(worker): 🧵 autocompletar sesiones de foco con jobs reprogramables`
 
-  - Un job por tramo: pausar lo cancela y reanudar crea otro (H9 resuelta en TRD).
-  - Inicio automático de descanso y de foco según los ajustes de la cuenta.
-
-  Tests: pomodoro.autocomplete.survives-pause-resume
-  Revisión: Codex (…)
-  Refs: F2-T03
-  ```
-
-### F2-T04 · Ajustes, estadísticas, CSV y tiempo dedicado
+#### F2-T04 · Ajustes, estadísticas, CSV y tiempo dedicado
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** ajustes con límites, estadísticas de la cuenta en todos sus workspaces (días en la zona de la cuenta), tareas sin acceso ocultas, CSV con fórmulas neutralizadas y tiempo dedicado por tarea.
+- **Hace:** ajustes con límites, estadísticas de la cuenta en todos sus workspaces (días en la zona de la cuenta), tareas sin acceso ocultas, CSV con fórmulas neutralizadas y tiempo dedicado por tarea. Una tarea sin acceso aparece como "Tarea sin acceso" y sus minutos se conservan.
 - **Tests primero:** `adv.pomodoro.settings-tampering`, `adv.token.stats-other-user`, `adv.pomodoro.stats-hide-lost-access`, `adv.csv.formula-injection`.
-- **Commit:**
-  ```
-  feat(core): ✨ ajustes, estadísticas, CSV y tiempo dedicado de foco
+- **Commit:** `feat(core): ✨ ajustes, estadísticas, CSV y tiempo dedicado de foco`
 
-  - Estadísticas solo de la propia cuenta, por día en su zona horaria.
-  - Tareas sin acceso aparecen como "Tarea sin acceso"; los minutos se conservan.
-  - CSV con celdas peligrosas neutralizadas.
-
-  Tests: adv.pomodoro.settings-tampering, adv.token.stats-other-user,
-    adv.pomodoro.stats-hide-lost-access, adv.csv.formula-injection
-  Revisión: Codex (…)
-  Refs: F2-T04
-  ```
-
-### F2-T05 · Foco en la web
+#### F2-T05 · Foco en la web
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** `/foco`, widget en la barra lateral, chip "En foco" en la tarjeta, sonido y notificación del navegador, `/foco/estadisticas` con chart.js y `/ajustes/foco` ([FLUJO §12](../FLUJO.md#12-foco-en-la-web)); sesión compartida en vivo por el canal `user:`.
+- **Hace:** `/foco`, widget en la barra lateral, chip "En foco" en la tarjeta, sonido y notificación del navegador, `/foco/estadisticas` con chart.js y `/ajustes/foco` ([FLUJO §12](../FLUJO.md#12-foco-en-la-web)); sesión compartida en vivo por el canal `user:`. El contador solo muestra el tiempo del servidor corregido por desfase; botón Detener, opción Descartar, propuesta de descanso al terminar y exportación CSV desde las estadísticas. Grupo "Foco de hoy" al final de `/me` ([FLUJO §6](../FLUJO.md#6-mis-tareas), [PRD §7](../PRD.md#7-proyectos-carpetas-y-tableros)), oculto si está vacío.
 - **Tests primero:** `adv.pomodoro.clock-skew-client`, `pomodoro.drift-under-1s`.
-- **Commit:**
-  ```
-  feat(web): ✨ pantalla de foco, widget, estadísticas y ajustes
+- **Commit:** `feat(web): ✨ pantalla de foco, widget, estadísticas y ajustes`
 
-  - Contador que solo muestra el tiempo del servidor corregido por desfase.
-  - Botón Detener y opción Descartar; propuesta de descanso al terminar.
-  - Estadísticas con chart.js y exportación CSV.
-
-  Tests: adv.pomodoro.clock-skew-client, pomodoro.drift-under-1s
-  Revisión: Codex (…)
-  Refs: F2-T05
-  ```
+**Listo cuando:** T01–T05 marcadas; los tests de foco de [TESTING-ADVERSARIAL §4.8](../TESTING-ADVERSARIAL.md#48-foco) en verde, incluido `pomodoro.drift-under-1s` (C6); H9 anotada como resuelta en [TRD §16](../TRD.md#16-hipótesis-por-verificar).
 
 ---
 
-## Hito 2 · Tokens y API para clientes
+### Hito 2 · Tokens y API para clientes
 
-### F2-T06 · Tokens personales en el núcleo
+**Objetivo:** un token personal actúa por tRPC y por WebSocket sin poder nunca más que su cuenta ni administrar nada.
+
+#### F2-T06 · Tokens personales en el núcleo
 - [ ] Hecha
-- **Hito:** 2.
-- **Hace:** tabla `api_tokens`, crear (valor `foco_pat_` mostrado una vez), revocar y verificar por hash con comparación en tiempo constante; `last_used_at`.
+- **Hace:** tabla `api_tokens`, crear (valor `foco_pat_` mostrado una vez), revocar y verificar por hash con comparación en tiempo constante; `last_used_at`. El valor tiene 32 bytes y se guarda su SHA-256; los tokens revocados o caducados nunca autentican.
 - **Tests primero:** `adv.token.timing-safe`, `adv.token.revoked-reuse`, `adv.token.expired-reuse`, `adv.token.malformed-header`.
-- **Commit:**
-  ```
-  feat(core): 🛂 tokens personales con hash, caducidad y revocación
+- **Commit:** `feat(core): 🛂 tokens personales con hash, caducidad y revocación`
 
-  - Valor foco_pat_ de 32 bytes mostrado una sola vez; se guarda su SHA-256.
-  - Comparación en tiempo constante; revocados y caducados nunca autentican.
-
-  Tests: adv.token.timing-safe, adv.token.revoked-reuse, adv.token.expired-reuse,
-    adv.token.malformed-header
-  Revisión: Codex (…)
-  Refs: F2-T06
-  ```
-
-### F2-T07 · Actor de token en la API
+#### F2-T07 · Actor de token en la API
 - [ ] Hecha
-- **Hito:** 2.
-- **Hace:** contexto tRPC con `Authorization`, `X-Foco-Workspace`, `X-Foco-Client` y `X-Foco-Client-Label` ([TRD §9](../TRD.md#9-autenticación-por-cliente)); filtro por scopes; límites por token e IP.
+- **Hace:** contexto tRPC con `Authorization`, `X-Foco-Workspace`, `X-Foco-Client` y `X-Foco-Client-Label` ([TRD §9](../TRD.md#9-autenticación-por-cliente)); filtro por scopes; límites por token e IP. `X-Foco-Client` solo admite `cli` o `mcp` (otro valor responde 400); los scopes se comprueban antes que la membresía; ningún token administra, archiva ni purga; el límite por IP es para tokens inválidos.
 - **Tests primero:** `adv.token.bruteforce-ratelimit`, `adv.token.pomodoro-scope-task-mutation`, `adv.token.admin-via-token`, `adv.token.cross-workspace`, `idor.workspace-header-not-member`, `adv.token.actor-client-spoof`, `adv.token.pomodoro-start-with-task-needs-read`, `can.property-token-never-exceeds-session`, `can.token-cannot-archive-or-delete`.
-- **Commit:**
-  ```
-  feat(api): 🛂 autenticación por token con scopes y workspace por cabecera
+- **Commit:** `feat(api): 🛂 autenticación por token con scopes y workspace por cabecera`
 
-  - Actor de token con cliente cli o mcp; cualquier otro valor responde 400.
-  - Scopes antes que membresía; ningún token administra, archiva ni purga.
-  - Límite por token y por IP para tokens inválidos.
-
-  Tests: adv.token.bruteforce-ratelimit, adv.token.pomodoro-scope-task-mutation,
-    adv.token.admin-via-token, adv.token.cross-workspace, idor.workspace-header-not-member,
-    adv.token.actor-client-spoof, adv.token.pomodoro-start-with-task-needs-read,
-    can.property-token-never-exceeds-session, can.token-cannot-archive-or-delete
-  Revisión: Codex (…)
-  Refs: F2-T07
-  ```
-
-### F2-T08 · Tokens en la web
+#### F2-T08 · Tokens en la web
 - [ ] Hecha
-- **Hito:** 2.
-- **Hace:** `/ajustes/tokens` con alta (nombre, scopes, caducidad), valor visible una vez y revocación que cierra sus sockets ([FLUJO §13](../FLUJO.md#13-token-personal)).
+- **Hace:** `/ajustes/tokens` con alta (nombre, scopes, caducidad), valor visible una vez y revocación que cierra sus sockets ([FLUJO §13](../FLUJO.md#13-token-personal)). El valor se muestra con botón de copiar.
 - **Tests primero:** `adv.token.revoked-reuse` (E2E con socket abierto), `logs.redact-secrets` (creación de token).
-- **Commit:**
-  ```
-  feat(web): ✨ crear y revocar tokens personales desde ajustes
+- **Commit:** `feat(web): ✨ crear y revocar tokens personales desde ajustes`
 
-  - El valor se muestra una sola vez con botón de copiar.
-  - Revocar cierra al instante los sockets abiertos con ese token.
-
-  Tests: adv.token.revoked-reuse, logs.redact-secrets
-  Revisión: Codex (…)
-  Refs: F2-T08
-  ```
-
-### F2-T09 · WebSocket con token
+#### F2-T09 · WebSocket con token
 - [ ] Hecha
-- **Hito:** 2.
 - **Hace:** mensaje `auth` como primer mensaje para sockets sin cookie, con plazo de 5 s; canal `user:` con scope `read` o `pomodoro`.
 - **Tests primero:** `ws.token-auth-first-message`, `ws.user-channel-not-spoofable` (con token), `ws.token-pomodoro-scope-no-notifications`.
-- **Commit:**
-  ```
-  feat(worker): 🛂 autenticar sockets del CLI con token
+- **Commit:** `feat(worker): 🛂 autenticar sockets del CLI con token`
 
-  - Sin cookie, el socket debe enviar auth en 5 s o se cierra.
-  - Canal user accesible con scope read o pomodoro.
-
-  Tests: ws.token-auth-first-message, ws.user-channel-not-spoofable,
-    ws.token-pomodoro-scope-no-notifications
-  Revisión: Codex (…)
-  Refs: F2-T09
-  ```
+**Listo cuando:** T06–T09 marcadas; los tests de tokens y sockets de las tareas del hito en verde; un token revocado desde `/ajustes/tokens` deja de autenticar y pierde al instante sus sockets abiertos.
 
 ---
 
-## Hito 3 · Binario `foco`
+### Hito 3 · Binario `foco`
 
-### F2-T10 · Esqueleto del CLI, sesión y configuración
+**Objetivo:** el binario `foco` opera tareas, checklists y foco desde la terminal, y la CI lo compila para Linux, macOS y Windows.
+
+#### F2-T10 · Esqueleto del CLI, sesión y configuración
 - [ ] Hecha
-- **Hito:** 3.
-- **Hace:** `packages/cli` con commander, `auth login|logout|whoami`, `workspace list|use`, archivo de credenciales 0600 con `env-paths`, variables `FOCO_*`, `--json` por defecto fuera de terminal y códigos de salida de [TRD §10](../TRD.md#10-cli-y-mcp).
+- **Hace:** `packages/cli` con commander, `auth login|logout|whoami`, `workspace list|use`, archivo de credenciales 0600 con `env-paths`, variables `FOCO_*`, `--json` por defecto fuera de terminal y códigos de salida de [TRD §10](../TRD.md#10-cli-y-mcp). El token nunca aparece en ninguna salida.
 - **Tests primero:** `adv.cli.config-world-readable`, `adv.cli.token-never-in-output`, `adv.cli.args-injection`.
-- **Commit:**
-  ```
-  feat(cli): ✨ binario foco con login, workspaces y códigos de salida
+- **Commit:** `feat(cli): ✨ binario foco con login, workspaces y códigos de salida`
 
-  - Credencial en un archivo 0600 en la ruta de configuración del sistema.
-  - Salida legible o --json; códigos de salida 0 a 5.
-  - El token nunca aparece en ninguna salida.
-
-  Tests: adv.cli.config-world-readable, adv.cli.token-never-in-output, adv.cli.args-injection
-  Revisión: Codex (…)
-  Refs: F2-T10
-  ```
-
-### F2-T11 · Comandos de proyectos, tableros y tareas
+#### F2-T11 · Comandos de proyectos, tableros y tareas
 - [ ] Hecha
-- **Hito:** 3.
 - **Hace:** `project`, `folder`, `board list|show`, `task list|show|create|update|move|transfer|assign|unassign|done|tag|trash|restore` con clave o UUID; textos de terceros sin secuencias de control.
 - **Tests primero:** `adv.token.read-scope-writes-cli`, `adv.cli.terminal-escapes`.
-- **Commit:**
-  ```
-  feat(cli): ✨ comandos de proyectos, tableros y tareas por clave
+- **Commit:** `feat(cli): ✨ comandos de proyectos, tableros y tareas por clave`
 
-  - Toda tarea se referencia por FOC-N o UUID.
-  - Títulos de terceros impresos sin secuencias de control.
-
-  Tests: adv.token.read-scope-writes-cli, adv.cli.terminal-escapes
-  Revisión: Codex (…)
-  Refs: F2-T11
-  ```
-
-### F2-T12 · Checklists y foco en el CLI
+#### F2-T12 · Checklists y foco en el CLI
 - [ ] Hecha
-- **Hito:** 3.
-- **Hace:** `checklist`, `pomodoro start|pause|resume|stop [--discard]|status|stats|settings`; `--wait` con cuenta atrás en Ink, campana y notificación del sistema con el módulo propio (`notify-send`, `osascript`, PowerShell).
+- **Hace:** `checklist`, `pomodoro start|pause|resume|stop [--discard]|status|stats|settings`; `--wait` con cuenta atrás en Ink, campana y notificación del sistema con el módulo propio (`notify-send`, `osascript`, PowerShell). El aviso no empaqueta binarios externos.
 - **Tests primero:** `adv.pomodoro.concurrent-start` (web y CLI a la vez), `adv.token.pomodoro-start-with-task-needs-read` (salida 4).
-- **Commit:**
-  ```
-  feat(cli): ✨ gestionar checklists y sesiones de foco con aviso
+- **Commit:** `feat(cli): ✨ gestionar checklists y sesiones de foco con aviso`
 
-  - pomodoro start --wait muestra la cuenta atrás y avisa al terminar.
-  - Notificación propia por sistema operativo, sin binarios externos.
-
-  Tests: adv.pomodoro.concurrent-start, adv.token.pomodoro-start-with-task-needs-read
-  Revisión: Codex (…)
-  Refs: F2-T12
-  ```
-
-### F2-T13 · Tablero en vivo en la terminal
+#### F2-T13 · Tablero en vivo en la terminal
 - [ ] Hecha
-- **Hito:** 3.
-- **Hace:** `foco board watch` con Ink sobre el WebSocket autenticado por token, reconexión y salida con `q`.
+- **Hace:** `foco board watch` con Ink sobre el WebSocket autenticado por token, reconexión y salida con `q`. Las columnas se redibujan con cada evento y la reconexión se pone al día.
 - **Tests primero:** `ws.token-auth-first-message` (desde el binario), `adv.cli.terminal-escapes` (eventos en vivo).
-- **Commit:**
-  ```
-  feat(cli): ✨ foco board watch con el tablero en vivo
+- **Commit:** `feat(cli): ✨ foco board watch con el tablero en vivo`
 
-  - Columnas dibujadas con Ink y redibujadas con cada evento.
-  - Reconexión automática con puesta al día.
-
-  Tests: ws.token-auth-first-message, adv.cli.terminal-escapes
-  Revisión: Codex (…)
-  Refs: F2-T13
-  ```
-
-### F2-T14 · Binarios AOT por sistema operativo
+#### F2-T14 · Binarios AOT por sistema operativo
 - [ ] Hecha
-- **Hito:** 3.
-- **Hace:** `bun run cli:build` y job de CI en matriz Linux, macOS y Windows con `bun build --compile --aot` (S1), adjuntando los binarios a cada release.
+- **Hace:** `bun run cli:build` y job de CI en matriz Linux, macOS y Windows con `bun build --compile --aot` (S1), adjuntando los binarios a cada release. Un job por sistema operativo, porque el AOT no compila para otro.
 - **Tests primero:** `adv.cli.token-never-in-output` (contra cada binario compilado), `repo.no-secrets-in-history` (artefactos).
-- **Commit:**
-  ```
-  ci(cli): 👷 compilar foco con AOT en Linux, macOS y Windows
+- **Commit:** `ci(cli): 👷 compilar foco con AOT en Linux, macOS y Windows`
 
-  - Un job por sistema operativo, porque el AOT no compila para otro (S1).
-  - Los binarios se adjuntan a cada release.
-
-  Tests: adv.cli.token-never-in-output, repo.no-secrets-in-history
-  Revisión: Codex (…)
-  Refs: F2-T14
-  ```
+**Listo cuando:** T10–T14 marcadas; los tests de las tareas del hito en verde, también contra los binarios compilados; la CI produce el binario de Linux, macOS y Windows.
 
 ---
 
-## Hito 4 · Servidor MCP y cierre
+### Hito 4 · Servidor MCP y cierre
 
-### F2-T15 · Servidor MCP y tools de lectura
+**Objetivo:** Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
+
+#### F2-T15 · Servidor MCP y tools de lectura
 - [ ] Hecha
-- **Hito:** 4.
-- **Hace:** `foco mcp` por stdio con `McpServer`, reutilizando la credencial del CLI; tools de lectura de [TRD §10](../TRD.md#10-cli-y-mcp) con contenido de personas delimitado; logs a stderr.
+- **Hace:** `foco mcp` por stdio con `McpServer`, reutilizando la credencial del CLI; tools de lectura de [TRD §10](../TRD.md#10-cli-y-mcp) con contenido de personas delimitado; logs a stderr. Envía `X-Foco-Client: mcp` con su etiqueta; los delimitadores que aparezcan en el texto se escapan; stdout solo lleva JSON-RPC.
 - **Tests primero:** `adv.mcp.prompt-injection-title`, `adv.mcp.prompt-injection-description`, `adv.mcp.unknown-tool`, `adv.mcp.invalid-json-stdio`, `adv.mcp.oversized-input`, `mcp.logs-to-stderr`.
-- **Commit:**
-  ```
-  feat(mcp): ✨ servidor MCP por stdio con tools de lectura
+- **Commit:** `feat(mcp): ✨ servidor MCP por stdio con tools de lectura`
 
-  - Reutiliza la credencial del CLI y envía X-Foco-Client mcp con su etiqueta.
-  - Títulos y descripciones delimitados como datos con delimitadores escapados.
-  - stdout solo lleva JSON-RPC.
-
-  Tests: adv.mcp.prompt-injection-title, adv.mcp.prompt-injection-description,
-    adv.mcp.unknown-tool, adv.mcp.invalid-json-stdio, adv.mcp.oversized-input,
-    mcp.logs-to-stderr
-  Revisión: Codex (…)
-  Refs: F2-T15
-  ```
-
-### F2-T16 · Tools de escritura y de foco
+#### F2-T16 · Tools de escritura y de foco
 - [ ] Hecha
-- **Hito:** 4.
-- **Hace:** tools de escritura y de foco de F2, test que compara la lista de tools del servidor con la tabla del TRD.
+- **Hace:** tools de escritura y de foco de F2, test que compara la lista de tools del servidor con la tabla del TRD. 26 tools en F2; ninguna de purga, archivo ni administración.
 - **Tests primero:** `mcp.scope.read-token-write-tools-error`, `adv.mcp.trash-not-destructive`, `adv.mcp.injection-roundtrip`, `mcp.tools-scope-table`.
-- **Commit:**
-  ```
-  feat(mcp): ✨ tools de escritura y de foco con su scope
+- **Commit:** `feat(mcp): ✨ tools de escritura y de foco con su scope`
 
-  - 26 tools en F2, idénticas a la tabla de TRD §10.
-  - Sin tools de purga, archivo ni administración.
-
-  Tests: mcp.scope.read-token-write-tools-error, adv.mcp.trash-not-destructive,
-    adv.mcp.injection-roundtrip, mcp.tools-scope-table
-  Revisión: Codex (…)
-  Refs: F2-T16
-  ```
-
-### F2-T17 · Smoke del CLI y test del MCP real
+#### F2-T17 · Smoke del CLI y test del MCP real
 - [ ] Hecha
-- **Hito:** 4.
-- **Hace:** `scripts/smoke-cli.sh` en CI contra una instancia efímera con el binario compilado (criterio 3) y test con el cliente del SDK de MCP contra `foco mcp` (criterio 2).
+- **Hace:** `scripts/smoke-cli.sh` en CI contra una instancia efímera con el binario compilado (C3) y test con el cliente del SDK de MCP contra `foco mcp` (C2). El smoke hace login, crea y mueve una tarea e inicia y detiene una sesión de foco sin navegador; el cliente MCP lista, crea y mueve tareas por clave; los logs del servidor nunca contienen el token.
 - **Tests primero:** `adv.cli.token-never-in-server-logs`.
-- **Commit:**
-  ```
-  test(cli): ✅ smoke del binario y test del servidor MCP real en CI
+- **Commit:** `test(cli): ✅ smoke del binario y test del servidor MCP real en CI`
 
-  - Login, crear, mover y una sesión de foco sin navegador (criterio 3).
-  - Cliente MCP lista, crea y mueve tareas por clave (criterio 2).
-  - Los logs del servidor nunca contienen el token.
-
-  Tests: adv.cli.token-never-in-server-logs
-  Revisión: Codex (…)
-  Refs: F2-T17
-  ```
-
-### F2-T18 · Documentación del CLI y demo
+#### F2-T18 · Documentación del CLI y demo
 - [ ] Hecha
-- **Hito:** 4.
-- **Hace:** README con instalación de binarios, `claude mcp add foco -- foco mcp` y la grabación de demostración, revisada con gitleaks.
+- **Hace:** README con instalación de binarios, `claude mcp add foco -- foco mcp` y la grabación de demostración, revisada con gitleaks. La grabación no muestra ningún token.
 - **Tests primero:** `repo.no-secrets-in-history` (grabación incluida).
-- **Commit:**
-  ```
-  docs(docs): 📝 instalación del CLI, conexión MCP y demo grabada
+- **Commit:** `docs(docs): 📝 instalación del CLI, conexión MCP y demo grabada`
 
-  - Pasos para instalar foco y conectarlo a Claude Code.
-  - Grabación revisada con gitleaks: sin tokens visibles.
-
-  Tests: repo.no-secrets-in-history
-  Revisión: Codex (…)
-  Refs: F2-T18
-  ```
-
-### F2-T19 · Cierre de la fase 2
+#### F2-T19 · Cierre de la fase 2
 - [ ] Hecha
-- **Hito:** 4.
-- **Hace:** catálogo de F0 a F2 en verde; criterios 2, 3 y 6 verificados; sesión de ataque manual con tokens filtrados y contenido hostil por MCP.
+- **Hace:** catálogo de F0 a F2 en verde; C2, C3 y C6 verificados; sesión de ataque manual con tokens filtrados y contenido hostil por MCP. Cada hallazgo de la sesión entra en el catálogo como test.
 - **Tests primero:** los que salgan de la sesión manual.
-- **Commit:**
-  ```
-  test(mcp): ✅ cerrar F2 con criterios 2, 3 y 6 y el ataque manual
+- **Commit:** `test(mcp): ✅ cerrar F2 con criterios 2, 3 y 6 y el ataque manual`
 
-  - Catálogo de F0 a F2 en verde.
-  - Hallazgos con tokens filtrados y contenido hostil cubiertos por tests.
+**Listo cuando:** T15–T19 marcadas; `mcp.tools-scope-table` coincide con [TRD §10](../TRD.md#10-cli-y-mcp); `scripts/smoke-cli.sh` y el test del MCP real pasan en CI; la checklist de §5 está completa.
 
-  Tests: catálogo F0-F2 completo + nuevos de la sesión manual
-  Revisión: Codex (…)
-  Refs: F2-T19
-  ```
+---
+
+## §4. Hallazgos conocidos
+
+| # | Hallazgo | Cómo se verifica | Tarea |
+|---|---|---|---|
+| H9 | pg-boss descarta (no reemplaza) jobs con el mismo `singletonKey` ([TRD §16](../TRD.md#16-hipótesis-por-verificar)). El diseño de [TRD §11](../TRD.md#11-foco) ya no usa `singletonKey`: un job por tramo con `timer_generation`. | Test contra Postgres real que encola dos jobs con el mismo `singletonKey` y comprueba cuál sobrevive; `pomodoro.autocomplete.survives-pause-resume` cubre el diseño elegido. El resultado se anota en TRD §16. | F2-T03 |
+
+---
+
+## §5. Checklist de salida
+
+- [ ] C2, C3 y C6 de [PRD §19.1](../PRD.md#191-criterios-de-éxito) verificados.
+- [ ] Todos los tests del catálogo con fase F0, F1 o F2 en verde ([TESTING-ADVERSARIAL §5](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase)).
+- [ ] Hallazgos de §4 resueltos y anotados en el TRD.
+- [ ] Revisión de seguridad de §6 marcada como verificada.
+- [ ] Sesión de ataque manual hecha (tokens filtrados, contenido hostil por MCP) y sus hallazgos en el catálogo como tests.
+- [ ] Documentación sincronizada con el código (README, TRD, FLUJO y este plan).
+- [ ] Casilla F2 de [PRD §22](../PRD.md#22-checklist-de-salida) marcada en el commit de cierre; después, `develop` se fusiona a `main` ([cierre](./README.md#cierre-de-un-hito-y-de-una-fase)).
+
+---
+
+## §6. Revisión de seguridad (control → test)
+
+| Control | Norma | Test |
+|---|---|---|
+| Tokens guardados como hash y comparados en tiempo constante; cabeceras mal formadas rechazadas. | [PRD §18](../PRD.md#18-requisitos-no-funcionales), [TRD §9](../TRD.md#9-autenticación-por-cliente) | `adv.token.timing-safe`, `adv.token.malformed-header` |
+| Un token revocado o caducado no autentica, tampoco en sockets ya abiertos. | [PRD §6.5](../PRD.md#65-tokens-personales) | `adv.token.revoked-reuse`, `adv.token.expired-reuse` |
+| Límite de tasa por token y por IP para tokens inválidos. | [TRD §9](../TRD.md#9-autenticación-por-cliente) | `adv.token.bruteforce-ratelimit` |
+| Los scopes restringen y un token nunca puede más que la sesión de su cuenta. | [PRD §5.7](../PRD.md#57-tokens-personales) | `can.property-token-never-exceeds-session`, `adv.token.read-scope-writes-cli`, `adv.token.pomodoro-scope-task-mutation`, `adv.token.pomodoro-start-with-task-needs-read`, `mcp.scope.read-token-write-tools-error` |
+| Ningún token administra, archiva, borra estructura ni purga; no hay tool ni comando para ello. | [PRD §5.7](../PRD.md#57-tokens-personales), [PRD §14](../PRD.md#14-cli-y-mcp) | `adv.token.admin-via-token`, `can.token-cannot-archive-or-delete`, `adv.mcp.trash-not-destructive`, `mcp.tools-scope-table` |
+| El workspace de la cabecera se verifica: sin membresía no existe; como guest, solo sus grants. | [PRD §5.4](../PRD.md#54-verificación), [TRD §9](../TRD.md#9-autenticación-por-cliente) | `idor.workspace-header-not-member`, `adv.token.cross-workspace` |
+| El cliente de origen no se falsifica y su etiqueta es solo texto. | [TRD §9](../TRD.md#9-autenticación-por-cliente) | `adv.token.actor-client-spoof` |
+| Sockets con token: `auth` primero y canal `user:` según scope. | [TRD §8](../TRD.md#8-tiempo-real) | `ws.token-auth-first-message`, `ws.user-channel-not-spoofable`, `ws.token-pomodoro-scope-no-notifications` |
+| El token no aparece en salidas, logs, archivos legibles por otros ni en el repositorio. | [PRD §18](../PRD.md#18-requisitos-no-funcionales) | `adv.cli.token-never-in-output`, `adv.cli.token-never-in-server-logs`, `adv.cli.config-world-readable`, `logs.redact-secrets`, `repo.no-secrets-in-history` |
+| El contenido escrito por personas llega al asistente delimitado como datos (inyección de instrucciones). | [PRD §14](../PRD.md#14-cli-y-mcp) | `adv.mcp.prompt-injection-title`, `adv.mcp.prompt-injection-description`, `adv.mcp.injection-roundtrip` |
+| El servidor MCP resiste entradas inválidas y stdout solo lleva JSON-RPC. | [TRD §10](../TRD.md#10-cli-y-mcp) | `adv.mcp.unknown-tool`, `adv.mcp.invalid-json-stdio`, `adv.mcp.oversized-input`, `mcp.logs-to-stderr` |
+| El CLI trata argumentos como texto y no imprime secuencias de control de terceros. | [TRD §10](../TRD.md#10-cli-y-mcp) | `adv.cli.args-injection`, `adv.cli.terminal-escapes` |
+| Foco: una sola sesión activa, tiempo del servidor y límites en ajustes y pausas. | [PRD §10](../PRD.md#10-foco), [TRD §11](../TRD.md#11-foco) | `adv.pomodoro.concurrent-start`, `adv.pomodoro.clock-skew-client`, `adv.pomodoro.negative-duration`, `adv.pomodoro.pause-without-session`, `adv.pomodoro.tampered-pause-rows`, `adv.pomodoro.settings-tampering` |
+| Foco ligado solo a tareas accesibles; estadísticas solo propias y sin lo que ya no se ve; CSV sin fórmulas. | [PRD §10](../PRD.md#10-foco), [TRD §11](../TRD.md#11-foco) | `adv.pomodoro.task-without-access`, `adv.token.stats-other-user`, `adv.pomodoro.stats-hide-lost-access`, `adv.csv.formula-injection` |
+
+Se marca verificada en la tarea de cierre (F2-T19).
+
+---
+
+## §9. Desvíos
+
+| ID | Fecha | Documento y sección | Qué dice | Qué se hace | Por qué | Documento a corregir |
+|---|---|---|---|---|---|---|
+| — | — | — | Sin desvíos todavía. | — | — | — |
+
+Los desvíos de esta fase se numeran `DV-F2-01`, `DV-F2-02`…

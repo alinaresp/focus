@@ -1,25 +1,26 @@
 # Plan de implementación
 
-> Cómo se construye Foco tarea a tarea. Qué se construye está en el [PRD](../PRD.md); cómo, en el [TRD](../TRD.md); el formato de cada commit, en [ESTANDARES §9](../ESTANDARES.md#9-commits-ramas-y-pull-requests); los ataques, en [TESTING-ADVERSARIAL](../TESTING-ADVERSARIAL.md).
+> Cómo se construye Foco tarea a tarea. Qué se construye está en el [PRD](../PRD.md); cómo, en el [TRD](../TRD.md); el formato de cada commit, en [ESTANDARES §9](../ESTANDARES.md#9-commits-ramas-y-pull-requests); los ataques, en [TESTING-ADVERSARIAL](../TESTING-ADVERSARIAL.md). Un plan es ejecución, no norma: si contradice al PRD, gana el PRD; en lo técnico, el TRD.
 
 | Archivo | Fase | Cierra |
 |---|---|---|
 | [fase-0.md](./fase-0.md) | F0 · Fundaciones | Registro, invitación y despliegue |
-| [fase-1.md](./fase-1.md) | F1 · Tareas y Kanban en tiempo real | Criterios 1, 4 y 5 |
-| [fase-2.md](./fase-2.md) | F2 · Foco, CLI y MCP | Criterios 2, 3 y 6 |
+| [fase-1.md](./fase-1.md) | F1 · Tareas y Kanban en tiempo real | C1, C4 y C5 |
+| [fase-2.md](./fase-2.md) | F2 · Foco, CLI y MCP | C2, C3 y C6 |
 | [fase-3.md](./fase-3.md) | F3 · Colaboración | Historia H4 |
 | [fase-4.md](./fase-4.md) | F4 · Profundidad | Alcance completo |
 
-F5 no tiene plan: se decide al cerrar F4 ([PRD §8](../PRD.md#8-fases-de-entrega)).
+Los criterios `C1`–`C6` están en [PRD §19.1](../PRD.md#191-criterios-de-éxito). F5 no tiene plan: se decide al cerrar F4 ([PRD §4](../PRD.md#4-fases-de-entrega)).
 
 ## Reglas
 
-1. **Una tarea, un commit.** Cada tarea (`F1-T06`) termina en exactamente un commit con su código, sus tests y la marca ✅ en su plan. Si al hacerla crece, se parte en `F1-T06a` y `F1-T06b` **antes** de commitear, y se anota en el plan.
+1. **Una tarea, un commit.** Cada tarea (`F1-T06`) termina en exactamente un commit con su código, sus tests y la marca `[x]` en su plan. Si al hacerla crece, se parte en `F1-T06a` y `F1-T06b` **antes** de commitear, y se anota en el plan. Si falta una tarea, se añade con letra tras la que le precede (`F1-T18b`), sin renumerar las demás.
 2. **Tests adversariales primero.** Toda tarea lista los ids de [TESTING-ADVERSARIAL](../TESTING-ADVERSARIAL.md) que debe dejar en verde. Se escriben antes que el código y se ven fallar. Un id que no existe en el catálogo se añade allí en la misma tarea.
-3. **Revisión de Codex antes de cada commit.** Ningún commit sin pasar por `codex review --uncommitted` y resolver sus hallazgos (paso 5).
+3. **Revisión de Codex antes de cada commit.** Ningún commit sin pasar por `codex review --uncommitted` con el criterio del paso 5.
 4. **Orden.** Las tareas de una fase van en orden salvo que su campo *Depende de* permita otra cosa. No se empieza una fase sin cerrar la anterior ([TESTING-ADVERSARIAL §5](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase)).
-5. **Ramas por hito.** Cada hito se trabaja en `fase-N/hito-M` y se fusiona por PR con rebase (ESTANDARES §9).
+5. **Ramas.** `main` es lo desplegable y `develop` lo integrado. Cada hito se trabaja en `fase-N/hito-M`, creada desde `develop`; al cerrar el hito se fusiona a `develop` y la rama se borra. Al cerrar una fase, `develop` se fusiona a `main`. Detalle en [ESTANDARES §9](../ESTANDARES.md#ramas-y-pull-requests).
 6. **Push y PR solo con permiso del autor.** Pedir que se ejecute una tarea del plan autoriza su commit local; subirlo o abrir el PR se pide aparte.
+7. **Desvíos antes de implementarlos.** Si algo no puede hacerse como dicen el PRD, el TRD o el plan, se anota en el §9 del plan antes de hacerlo distinto. Si toca una regla de producto, se pregunta al autor.
 
 ## Preparación (una vez, en F0-T01)
 
@@ -33,7 +34,7 @@ F5 no tiene plan: se decide al cerrar F4 ([PRD §8](../PRD.md#8-fases-de-entrega
 
 Se ejecuta completo para cada tarea. Todos los comandos corren en el contenedor `dev`, desde `/workspace`, salvo la revisión de Codex (paso 5), que corre en el equipo del autor desde la raíz del repo.
 
-1. **Leer.** La tarea en su plan, las secciones del PRD, TRD y FLUJO que cita y los tests que lista.
+1. **Leer.** La tarea en su plan, las secciones del PRD, TRD y FLUJO que cita, los tests que lista y las filas de §4 de su plan que la nombran.
 2. **Rojo.** Escribir primero los tests adversariales de la tarea y los de comportamiento. Ejecutarlos y comprobar que fallan por la razón esperada:
    ```bash
    bun test --timeout 30000 <archivos de la tarea>
@@ -53,35 +54,48 @@ Se ejecuta completo para cada tarea. Todos los comandos corren en el contenedor 
    # Sin tubería: así el código de salida es el de Codex, y si falla no se sigue.
    mkdir -p .reviews && codex review --uncommitted > .reviews/<id-de-tarea>.md 2>&1 && tail -n 60 .reviews/<id-de-tarea>.md
    ```
-   (`.reviews/` está en `.gitignore`.) Cada hallazgo se clasifica:
-   - **Bloqueante:** fallo de seguridad o permisos, pérdida de datos, test que no prueba lo que dice, o una violación de ESTANDARES §1. Se corrige siempre.
-   - **A corregir:** un bug, una carrera, un caso límite o un error mal tratado. Se corrige, o se justifica en el cuerpo del commit por qué no aplica.
-   - **Opcional:** estilo o preferencia. Se decide en el momento.
-
-   Tras corregir se vuelve al paso 4 y se repite la revisión hasta que no queden bloqueantes ni hallazgos a corregir sin resolver. Si un hallazgo descubre un ataque que el catálogo no tenía, se añade como test (rojo, luego verde) antes de seguir. Si Codex no está disponible, **no se commitea**: la tarea espera.
+   (`.reviews/` está en `.gitignore`.) **Criterio de corte:**
+   - **P0 y P1** (bloqueante; seguridad o permisos, pérdida de datos, test que no prueba lo que dice, violación de ESTANDARES §1): se corrigen siempre, con su test, y se repite la revisión desde el paso 4.
+   - **P2 y P3**, en una ronda sin P0 ni P1: no bloquean. Se corrigen si es inmediato (y entonces hay otra ronda) o se anotan en el §4 del plan, en la fila de la tarea que toca esa zona, y se mencionan en el cuerpo del commit.
+   - Se commitea con la primera ronda que no trae P0 ni P1. Si un hallazgo descubre un ataque que el catálogo no tenía, se añade como test (rojo, luego verde) antes de seguir. Si Codex no está disponible, **no se commitea**: la tarea espera.
 6. **Marcar.** Cambiar `- [ ]` por `- [x]` en la tarea dentro de su plan.
-7. **Commit.** Con el formato de ESTANDARES §9, partiendo del mensaje propuesto en la tarea y ajustando el cuerpo a lo que de verdad se hizo:
+7. **Commit.** Con el formato de ESTANDARES §9. La cabecera es la que propone la tarea; el cuerpo se escribe con lo que de verdad se hizo:
    ```bash
    git add -A
-   git commit -F .git/COMMIT_EDITMSG_TAREA   # mensaje escrito en ese archivo
+   git commit -F .git/<id-de-tarea>.msg   # mensaje escrito en ese archivo, que luego se borra
    ```
-   El hook `commit-msg` valida tipo, ámbito, gitmoji, cuerpo y pies. El pie `Revisión` dice el resultado real, por ejemplo `Codex (sin hallazgos)` o `Codex (3 hallazgos: 2 corregidos, 1 justificado arriba)`.
+   El hook `commit-msg` valida tipo, ámbito, gitmoji, cuerpo y pies. El pie `Revisión` dice el resultado real, por ejemplo `Codex (sin hallazgos)` o `Codex (3 rondas; última sin P0 ni P1, 1 P2 anotado en el plan)`.
 
-## Formato de cada tarea en los planes
+## Formato de un plan
+
+Cada `fase-N.md` tiene estas secciones, en este orden:
+
+| Sección | Contiene |
+|---|---|
+| Cabecera | Frontmatter (`scope`, `tipo`, `prd`), fase, hitos, estado, fecha, fuente normativa (secciones del PRD) y documentos vinculantes. |
+| §0. Cómo se usa | Lo propio de la fase; el ciclo general está aquí. |
+| §1. Prerrequisitos | Lo que debe existir antes de la primera tarea, con su casilla. |
+| §2. Decisiones ya cerradas | Las decisiones del PRD (`DP`) y del TRD (`D`) que el plan aplica, con su referencia. |
+| §3. Hitos | Tabla de hitos con su rama; por hito, su objetivo, sus tareas y su «Listo cuando». |
+| §4. Hallazgos conocidos | Hipótesis del [TRD §16](../TRD.md#16-hipótesis-por-verificar) que se verifican en la fase y pendientes que dejaron las revisiones de Codex, cada uno con la tarea que lo resuelve. |
+| §5. Checklist de salida | Lo que debe estar hecho para cerrar la fase. |
+| §6. Revisión de seguridad | Cada control de la fase con la norma que lo exige y el test que lo sostiene. Se marca verificada en la tarea de cierre. |
+| §9. Desvíos | Lo que se hizo distinto de lo escrito, registrado antes de hacerlo. |
+
+Cada tarea:
 
 ```markdown
-### F1-T06 · Título corto
+#### F1-T06 · Título corto
 - [ ] Hecha
-- **Hito:** número y nombre.
 - **Depende de:** tareas previas, si no es la anterior.
 - **Hace:** qué se construye y dónde, con enlaces a la especificación.
 - **Tests primero:** ids del catálogo adversarial + tests de comportamiento.
-- **Commit:** mensaje propuesto (cabecera, cuerpo y pies).
+- **Commit:** `feat(core): ✨ título en imperativo`
 ```
 
-Los mensajes propuestos son el punto de partida: el pie `Revisión` siempre se rellena con el resultado real y el cuerpo se corrige si la implementación cambió algo.
+La cabecera del commit es la propuesta; el cuerpo y los pies se escriben al commitear (paso 7).
 
 ## Cierre de un hito y de una fase
 
-- **Hito:** todas sus tareas marcadas, CI en verde en la rama, PR con el resumen y fusión por rebase. Hasta que F0-T20 crea la CI, la sustituye el paso 4 completo ejecutado en el contenedor sobre la punta de la rama, con su salida pegada en el PR.
-- **Fase:** además, los criterios de éxito del PRD que cierra la fase verificados, todos los tests con fase igual o anterior en verde, y una sesión de ataque manual cuyos hallazgos entran al catálogo como tests. La última tarea de cada plan es ese cierre.
+- **Hito:** todas sus tareas marcadas y su «Listo cuando» cumplido; CI en verde en la rama (hasta que F0-T20 crea la CI, el paso 4 completo en el contenedor sobre la punta de la rama). Se fusiona a `develop` sin commit de fusión (avance rápido, rebasando antes si hace falta) para que cada tarea conserve su commit, y la rama se borra. Con remoto, la fusión va por PR y el PR se abre solo si el autor lo pide.
+- **Fase:** la última tarea de cada plan es el cierre: verifica los criterios del PRD que cierra la fase, todos los tests con fase igual o anterior en verde, la checklist de §5, la revisión de seguridad de §6 y una sesión de ataque manual cuyos hallazgos entran al catálogo como tests. En su mismo commit marca §5, §6 y la casilla de la fase en [PRD §22](../PRD.md#22-checklist-de-salida). Después, como cualquier hito, su rama se fusiona a `develop`, y entonces `develop` se fusiona a `main` por avance rápido, de modo que ese commit llega a las dos ramas sin commitear en ninguna directamente.

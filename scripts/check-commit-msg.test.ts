@@ -27,6 +27,13 @@ const valid: [string, string][] = [
     ),
   ],
   [
+    "tarea partida con letra en Refs",
+    msg(
+      "docs(docs): 📝 ordenar el plan",
+      `${body}\n\nTests: a.uno\nRevisión: Codex (1 ronda)\nRefs: F0-T04b`,
+    ),
+  ],
+  [
     "viñeta con continuación sangrada",
     msg(
       "fix(web): 🐛 corregir el contraste",
@@ -65,6 +72,11 @@ const invalid: [string, string, string][] = [
   [
     "Refs mal formado",
     msg("feat(core): ✨ algo", `${body}\n\nTests: a.b\nRevisión: Codex (ok)\nRefs: tarea 3`),
+    "Refs",
+  ],
+  [
+    "Refs con sufijo de más de una letra",
+    msg("feat(core): ✨ algo", `${body}\n\nTests: a.b\nRevisión: Codex (ok)\nRefs: F0-T04ab`),
     "Refs",
   ],
   [

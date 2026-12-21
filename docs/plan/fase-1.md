@@ -1,493 +1,300 @@
-# Plan F1 · Tareas y Kanban en tiempo real
+---
+scope: fase-1
+tipo: plan-de-implementacion
+prd: docs/PRD.md
+---
 
-> Objetivo ([PRD §8](../PRD.md#8-fases-de-entrega)): proyectos, carpetas, tableros, columnas, tareas con clave, subtareas, asignados, tags, checklists, mover, transferir y papelera; vistas de tablero, lista y "Mis tareas"; arrastre, "Mover a" y atajos; tiempo real con presencia y reconexión; móvil primero. Cierra los criterios 1, 4 y 5. Ciclo de cada tarea: [README del plan](./README.md).
+# Plan F1 — Tareas y Kanban en tiempo real
+
+**Fase:** F1 · **Hitos:** 4 · **Estado:** no empezado · **Última actualización:** 2026-12-21
+
+**Fuente normativa:** [PRD](../PRD.md) [§4 Fases de entrega](../PRD.md#4-fases-de-entrega) (fila F1), [§5 Modelo de acceso](../PRD.md#5-modelo-de-acceso), [§7 Proyectos, carpetas y tableros](../PRD.md#7-proyectos-carpetas-y-tableros), [§8 Tareas](../PRD.md#8-tareas) ([§8.1](../PRD.md#81-contenido), [§8.2](../PRD.md#82-mover-y-transferir), [§8.3](../PRD.md#83-papelera)), [§9 Tiempo real](../PRD.md#9-tiempo-real), [§16 Clientes y paridad](../PRD.md#16-clientes-y-paridad) (columna web), [§19.1 Criterios de éxito](../PRD.md#191-criterios-de-éxito) (C1, C4 y C5), [§22 Checklist de salida](../PRD.md#22-checklist-de-salida) y [§23 Decisiones de producto](../PRD.md#23-decisiones-de-producto).
+
+**Documentos vinculantes:** [AGENTS](../../AGENTS.md) · [TRD](../TRD.md) [§5](../TRD.md#5-modelo-de-datos), [§6](../TRD.md#6-permisos), [§7](../TRD.md#7-eventos-de-dominio), [§8](../TRD.md#8-tiempo-real), [§15](../TRD.md#15-decisiones) y [§16](../TRD.md#16-hipótesis-por-verificar) · [ESTANDARES](../ESTANDARES.md) · [FLUJO](../FLUJO.md) [§6 a §11](../FLUJO.md#f1--tareas-y-kanban-historia-h1) · [DESIGN-SYSTEM](../DESIGN-SYSTEM.md) · [TESTING-ADVERSARIAL](../TESTING-ADVERSARIAL.md) [§4.2](../TESTING-ADVERSARIAL.md#42-permisos-can-y-escalada), [§4.3](../TESTING-ADVERSARIAL.md#43-idor), [§4.4](../TESTING-ADVERSARIAL.md#44-carreras-y-orden), [§4.5](../TESTING-ADVERSARIAL.md#45-contenido-hostil), [§4.7](../TESTING-ADVERSARIAL.md#47-tiempo-real), [§4.11](../TESTING-ADVERSARIAL.md#411-papelera-automatizaciones-y-recurrencias), [§4.13](../TESTING-ADVERSARIAL.md#413-repositorio-entorno-e-interfaz) y [§5](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase).
+
+> Plan de ejecución, no fuente normativa. Si contradice el PRD, gana el PRD; en lo técnico, el TRD. Ciclo de cada tarea y reglas: [README del plan](./README.md).
+
+## §0. Cómo se usa
+
+- No se empieza la primera tarea sin F0 cerrada (§1).
+- Los hitos van en orden: el 1 deja el núcleo y la API; el 2, la web; el 3, el tiempo real; el 4, móvil, accesibilidad y el cierre. Dentro de un hito, las tareas van en orden salvo lo que permita su «Depende de».
+- Cada hito se trabaja en `fase-1/hito-M`, creada desde `develop`; al cumplir su «Listo cuando» se fusiona a `develop` y la rama se borra.
+- El «Commit» de cada tarea es la cabecera propuesta; el cuerpo y los pies se escriben al commitear, con lo que de verdad se hizo.
+- Lo que no pueda hacerse como dicen el PRD, el TRD o este plan se anota en §9 antes de implementarlo.
+
+## §1. Prerrequisitos
+
+- [ ] F0 cerrada: F0-T23 hecha, `develop` fusionada a `main` y casilla F0 de [PRD §22](../PRD.md#22-checklist-de-salida) marcada.
+- [ ] Todos los tests con fase F0 en verde sobre `develop`, en el contenedor y en la CI.
+- [ ] Existen de F0 y este plan los amplía: el mundo de pruebas `core/test/fixtures/world.ts` con `FOC` y `OTR`, `can()` con grants, el outbox de eventos, el router tRPC, el worker con canales `ws:` y `user:`, `/me` y «Compartido conmigo» mínimos (DP-14), la web base con `messages/es.json` y los tokens de color, los E2E con Playwright y axe y la semilla.
+- [ ] Codex disponible en el equipo del autor con sesión iniciada.
+
+## §2. Decisiones ya cerradas que el plan aplica
+
+| Decisión | Referencia |
+|---|---|
+| Owner, admin y member crean y renombran estructura; columnas, archivar y borrar son de owner y admin; los proyectos no se borran y tableros y carpetas solo se borran vacíos. | [DP-02, DP-17](../PRD.md#23-decisiones-de-producto) · [D27](../TRD.md#15-decisiones) |
+| Fechas con hora opcional y sin zona; «hoy» según la zona horaria de la cuenta, calculado en el servidor. | [DP-03](../PRD.md#23-decisiones-de-producto) · [D25](../TRD.md#15-decisiones) |
+| Subtareas de un solo nivel, vistas dentro del padre. | [DP-04](../PRD.md#23-decisiones-de-producto) · [D26](../TRD.md#15-decisiones) |
+| Enlace canónico `/t/<clave>`; UUID v7 interno y clave pública por workspace, estable al transferir. | [DP-09](../PRD.md#23-decisiones-de-producto) · [D11](../TRD.md#15-decisiones) |
+| Los grants de un guest se suman: basta que uno autorice la acción; membresía con un rol y grants solo para guests. | [DP-12](../PRD.md#23-decisiones-de-producto) · [D9](../TRD.md#15-decisiones) |
+| `/me` mínima existe desde F0; F1 la completa. | [DP-14](../PRD.md#23-decisiones-de-producto) |
+| Interfaz en español primero con `next-intl`. | [DP-15](../PRD.md#23-decisiones-de-producto) · [D14](../TRD.md#15-decisiones) |
+| Vista de papelera mínima en F1 (lista y «Restaurar»); purga y «Eliminar para siempre» en F3. Papelera con `deleted_at`. | [DP-18](../PRD.md#23-decisiones-de-producto) · [D12](../TRD.md#15-decisiones) |
+| tRPC como única API. | [D7](../TRD.md#15-decisiones) |
+| Cada mutación emite su evento por el outbox. | [D8](../TRD.md#15-decisiones) |
+| `pragmatic-drag-and-drop` y menú «Mover a» para teclado. | [D13](../TRD.md#15-decisiones) |
+| `Temporal` nativo para fechas y zonas. | [D15](../TRD.md#15-decisiones) |
+| Tests con PGlite en `core` y API; Postgres de compose con base efímera para el worker. | [D17, D29](../TRD.md#15-decisiones) |
+| Límite de tasa en memoria con `rate-limiter-flexible` por sesión y socket. | [D19](../TRD.md#15-decisiones) |
+| Reconexión por `since` con ventana por `created_at` y deduplicación en el cliente; `resync` como salida. | [D23](../TRD.md#15-decisiones) |
+
+## §3. Hitos
 
 | Hito | Tareas | Rama |
 |---|---|---|
 | 1 · Estructura y tareas en el núcleo | T01–T10 | `fase-1/hito-1` |
-| 2 · Tablero, lista y Mis tareas en la web | T11–T18 | `fase-1/hito-2` |
+| 2 · Tablero, lista y Mis tareas en la web | T11–T18b | `fase-1/hito-2` |
 | 3 · Tiempo real | T19–T22 | `fase-1/hito-3` |
 | 4 · Móvil, accesibilidad y cierre | T23–T26 | `fase-1/hito-4` |
 
----
+### Hito 1 · Estructura y tareas en el núcleo
 
-## Hito 1 · Estructura y tareas en el núcleo
+**Objetivo:** que `core` y el router tRPC creen, editen, muevan, transfieran y envíen a la papelera estructura y tareas con los permisos de rol y de grant.
 
-### F1-T01 · Esquema de trabajo
+#### F1-T01 · Esquema de trabajo
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** tablas `projects`, `folders`, `boards`, `columns`, `tasks` (fechas `date` + `time` opcional, `parent_id` con trigger de un solo nivel), `task_assignees`, `tags`, `task_tags`, `checklists`, `checklist_items` ([TRD §5](../TRD.md#5-modelo-de-datos)). Amplía el mundo de pruebas con proyectos, tableros y tareas en `FOC` y `OTR`.
+- **Hace:** tablas `projects`, `folders`, `boards`, `columns`, `tasks` (fechas `date` + `time` opcional, `parent_id` con trigger de un solo nivel), `task_assignees`, `tags`, `task_tags`, `checklists`, `checklist_items` ([TRD §5](../TRD.md#5-modelo-de-datos)). Amplía el mundo de pruebas con proyectos, tableros y tareas en `FOC` y `OTR`. Fechas sin zona (D25) y trigger de un solo nivel (D26).
 - **Tests primero:** `tasks.subtask-single-level` (nivel de base).
-- **Commit:**
-  ```
-  feat(db): 🗃️ esquema de proyectos, carpetas, tableros, columnas y tareas
+- **Commit:** `feat(db): 🗃️ esquema de proyectos, carpetas, tableros, columnas y tareas`
 
-  - Fechas como date más time opcional, sin zona (TRD D25).
-  - Trigger que impide subtareas de subtareas (D26).
-  - Mundo de pruebas ampliado con estructura y tareas en dos workspaces.
-
-  Tests: tasks.subtask-single-level
-  Revisión: Codex (…)
-  Refs: F1-T01
-  ```
-
-### F1-T02 · Casos de uso de estructura
+#### F1-T02 · Casos de uso de estructura
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** crear y renombrar proyectos, carpetas, tableros y tags (owner, admin y member); archivar y desarchivar proyectos y borrar tableros o carpetas vacíos (owner y admin); un tablero nuevo nace con columnas por defecto de cada categoría.
+- **Hace:** crear y renombrar proyectos, carpetas, tableros y tags (owner, admin y member); archivar y desarchivar proyectos y borrar tableros o carpetas vacíos (owner y admin); un tablero nuevo nace con columnas por defecto de cada categoría. Reparto de roles según D27.
 - **Tests primero:** `can.member-creates-structure-not-manages`, `can.guest-edit-cannot-create-structure`, `idor.board-in-folder-of-other-project`.
-- **Commit:**
-  ```
-  feat(core): 👔 crear, archivar y borrar estructura según rol
+- **Commit:** `feat(core): 👔 crear, archivar y borrar estructura según rol`
 
-  - Member crea y renombra proyectos, carpetas, tableros y tags (D27).
-  - Archivar y borrar vacíos queda para owner y admin.
-  - Un tablero nuevo trae columnas de las cuatro categorías.
-
-  Tests: can.member-creates-structure-not-manages, can.guest-edit-cannot-create-structure,
-    idor.board-in-folder-of-other-project
-  Revisión: Codex (…)
-  Refs: F1-T02
-  ```
-
-### F1-T03 · Columnas
+#### F1-T03 · Columnas
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** crear, renombrar, reordenar, cambiar categoría y borrar columnas; borrar una con tareas exige columna destino ([FLUJO §7](../FLUJO.md#7-tablero)).
+- **Hace:** crear, renombrar, reordenar, cambiar categoría y borrar columnas; borrar una con tareas exige columna destino ([FLUJO §7](../FLUJO.md#7-tablero)). Orden de columnas por `fractional-indexing`.
 - **Tests primero:** `race.move-and-delete-column-concurrently`, `can.system-bypasses` (mover las tareas de la columna borrada como actor `system` deja `actor_client = 'system'`).
-- **Commit:**
-  ```
-  feat(core): ✨ gestionar columnas con destino obligatorio al borrar
+- **Commit:** `feat(core): ✨ gestionar columnas con destino obligatorio al borrar`
 
-  - Orden por fractional-indexing y categoría en cada columna.
-  - Borrar una columna con tareas las mueve a la columna destino elegida.
-
-  Tests: race.move-and-delete-column-concurrently, can.system-bypasses
-  Revisión: Codex (…)
-  Refs: F1-T03
-  ```
-
-### F1-T04 · Crear y editar tareas y subtareas
+#### F1-T04 · Crear y editar tareas y subtareas
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** crear con clave correlativa (`next_task_number` con bloqueo de fila), editar título, descripción, prioridad, fechas y estimación, crear subtareas; límites de longitud por grafema.
+- **Hace:** crear con clave correlativa (`next_task_number` con bloqueo de fila), editar título, descripción, prioridad, fechas y estimación, crear subtareas; límites de longitud por grafema. La subtarea queda en el mismo tablero que su padre.
 - **Tests primero:** `race.concurrent-create-numbers-unique`, `idor.subtask-parent-from-other-board`, `tasks.subtask-single-level` (caso de uso), `adv.unicode.titles` (límites).
-- **Commit:**
-  ```
-  feat(core): ✨ crear y editar tareas con clave correlativa y subtareas
+- **Commit:** `feat(core): ✨ crear y editar tareas con clave correlativa y subtareas`
 
-  - Clave FOC-N única por workspace aun con creaciones concurrentes.
-  - Subtareas de un nivel en el mismo tablero que el padre.
-  - Límites de longitud medidos en grafemas.
-
-  Tests: race.concurrent-create-numbers-unique, idor.subtask-parent-from-other-board,
-    tasks.subtask-single-level, adv.unicode.titles
-  Revisión: Codex (…)
-  Refs: F1-T04
-  ```
-
-### F1-T05 · Asignados, tags y checklists
+#### F1-T05 · Asignados, tags y checklists
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** asignar y desasignar (solo personas con acceso a la tarea), añadir y quitar tags, checklists e ítems.
+- **Hace:** asignar y desasignar (solo personas con acceso a la tarea), añadir y quitar tags, checklists e ítems. Los ítems de checklist se resuelven siempre desde su tarea.
 - **Tests primero:** `idor.set-assignees-non-member`, `idor.checklist-item-of-other-task`.
-- **Commit:**
-  ```
-  feat(core): ✨ asignados, tags y checklists de tareas
+- **Commit:** `feat(core): ✨ asignados, tags y checklists de tareas`
 
-  - Solo se asigna a personas que pueden leer la tarea.
-  - Ítems de checklist resueltos siempre desde su tarea.
-
-  Tests: idor.set-assignees-non-member, idor.checklist-item-of-other-task
-  Revisión: Codex (…)
-  Refs: F1-T05
-  ```
-
-### F1-T06 · Mover y transferir
+#### F1-T06 · Mover y transferir
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** mover dentro del tablero con `fractional-indexing` (una sola fila escrita) y transferir a otro tablero o proyecto conservando clave, subtareas, asignados, tags, checklists y comentarios; transferir exige escritura en origen y destino.
+- **Hace:** mover dentro del tablero con `fractional-indexing` (una sola fila escrita) y transferir a otro tablero o proyecto conservando clave, subtareas, asignados, tags, checklists y comentarios; transferir exige escritura en origen y destino. Un destino ajeno responde `NotFound`, igual que uno inexistente.
 - **Tests primero:** `idor.move-task-of-other-workspace-by-key-and-uuid`, `idor.move-to-column-of-other-board`, `idor.transfer-to-board-of-other-workspace`, `race.concurrent-moves-same-slot`, `race.transfer-and-move-concurrently`, `race.property-random-interleaving`.
-- **Commit:**
-  ```
-  feat(core): ✨ mover tareas por posición y transferirlas entre tableros
+- **Commit:** `feat(core): ✨ mover tareas por posición y transferirlas entre tableros`
 
-  - Mover escribe una sola fila con fractional-indexing.
-  - Transferir conserva clave y contenido y exige escritura en origen y destino.
-  - Un destino ajeno responde NotFound, igual que uno inexistente.
-
-  Tests: idor.move-task-of-other-workspace-by-key-and-uuid, idor.move-to-column-of-other-board,
-    idor.transfer-to-board-of-other-workspace, race.concurrent-moves-same-slot,
-    race.transfer-and-move-concurrently, race.property-random-interleaving
-  Revisión: Codex (…)
-  Refs: F1-T06
-  ```
-
-### F1-T07 · Papelera: enviar y restaurar
+#### F1-T07 · Papelera: enviar y restaurar
 - [ ] Hecha
-- **Hito:** 1.
 - **Hace:** `deleted_at` en tarea y subtareas, restaurar juntas (a la primera columna si la original ya no existe), y exclusión de la papelera en toda consulta de listado.
 - **Tests primero:** `idor.restore-task-of-other-workspace`, `race.trash-and-restore-concurrently`, `trash.hidden-everywhere` (núcleo y API).
-- **Commit:**
-  ```
-  feat(core): ✨ enviar tareas a la papelera y restaurarlas
+- **Commit:** `feat(core): ✨ enviar tareas a la papelera y restaurarlas`
 
-  - Papelera con deleted_at; restaurar vuelve a la columna original o a la primera.
-  - Ninguna consulta de listado devuelve tareas en la papelera.
-
-  Tests: idor.restore-task-of-other-workspace, race.trash-and-restore-concurrently,
-    trash.hidden-everywhere
-  Revisión: Codex (…)
-  Refs: F1-T07
-  ```
-
-### F1-T08 · Grants sobre tareas reales
+#### F1-T08 · Grants sobre tareas reales
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** aplica `can()` con grants de proyecto y de tarea a todos los casos de uso de F1; operaciones por clave en el workspace del recurso aunque el activo sea otro ([PRD §6](../PRD.md#6-modelo-de-acceso)).
+- **Hace:** aplica `can()` con grants de proyecto y de tarea a todos los casos de uso de F1; operaciones por clave en el workspace del recurso aunque el activo sea otro ([PRD §5](../PRD.md#5-modelo-de-acceso)).
 - **Tests primero:** `can.guest-project-view-grant-reads-tasks`, `can.guest-project-edit-grant-creates-tasks`, `can.guest-task-grant-covers-subtasks`, `can.guest-task-grant-does-not-read-board`, `can.guest-grants-accumulate`, `can.grant-on-foreign-workspace-resource-ignored`, `can.property-grant-monotonic`, `can.resource-workspace-not-active`, `escalation.guest-comment-grant-cannot-edit-title`, `escalation.guest-view-cannot-trash-or-transfer`, `escalation.guest-task-grant-cannot-list-board`, `escalation.key-enumeration-no-leak`.
-- **Commit:**
-  ```
-  feat(core): 🛂 aplicar grants de proyecto y tarea a cada operación
+- **Commit:** `feat(core): 🛂 aplicar grants de proyecto y tarea a cada operación`
 
-  - Guests leen y escriben según su grant; un grant de tarea no abre el tablero.
-  - Las claves se resuelven en el workspace del recurso, no en el activo.
-  - Enumerar claves ajenas responde igual que claves inexistentes.
-
-  Tests: can.guest-project-view-grant-reads-tasks, can.guest-project-edit-grant-creates-tasks,
-    can.guest-task-grant-covers-subtasks, can.guest-task-grant-does-not-read-board,
-    can.guest-grants-accumulate, can.grant-on-foreign-workspace-resource-ignored,
-    can.property-grant-monotonic, can.resource-workspace-not-active,
-    escalation.guest-comment-grant-cannot-edit-title, escalation.guest-view-cannot-trash-or-transfer,
-    escalation.guest-task-grant-cannot-list-board, escalation.key-enumeration-no-leak
-  Revisión: Codex (…)
-  Refs: F1-T08
-  ```
-
-### F1-T09 · Consultas de lista y Mis tareas con zona horaria
+#### F1-T09 · Consultas de lista y Mis tareas con zona horaria
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** listados de tablero y lista con filtros y orden; "Mis tareas" agrupada en Vencidas, Hoy, Esta semana y Sin fecha con la zona de la cuenta y la semana de lunes a domingo, incluyendo subtareas y excluyendo proyectos archivados.
+- **Hace:** listados de tablero y lista con filtros y orden; "Mis tareas" agrupada en Vencidas, Hoy, Esta semana y Sin fecha con la zona de la cuenta y la semana de lunes a domingo, incluyendo subtareas y excluyendo proyectos archivados. Hoy y esta semana se calculan en el servidor.
 - **Tests primero:** `dates.today-uses-account-timezone`, `trash.hidden-everywhere` (casos de listado).
-- **Commit:**
-  ```
-  feat(core): ✨ listar tareas con filtros y zona horaria de la cuenta
+- **Commit:** `feat(core): ✨ listar tareas con filtros y zona horaria de la cuenta`
 
-  - Hoy y esta semana calculados en el servidor con la zona de la cuenta.
-  - Mis tareas incluye subtareas asignadas y excluye proyectos archivados.
-
-  Tests: dates.today-uses-account-timezone, trash.hidden-everywhere
-  Revisión: Codex (…)
-  Refs: F1-T09
-  ```
-
-### F1-T10 · Router tRPC de trabajo y límite por sesión
+#### F1-T10 · Router tRPC de trabajo y límite por sesión
 - [ ] Hecha
-- **Hito:** 1.
-- **Hace:** procedimientos de estructura, columnas y tareas; limitador por sesión; el servidor revalida todo id que llega de un arrastre.
+- **Hace:** procedimientos de estructura, columnas y tareas; limitador por sesión; el servidor revalida todo id que llega de un arrastre. Procedimientos delgados sobre los casos de uso; el limitador es `rate-limiter-flexible` (D19).
 - **Tests primero:** `api.rate-limit-per-session`, `dnd.drag-data-not-trusted` (por API).
-- **Commit:**
-  ```
-  feat(api): ✨ router tRPC de estructura y tareas con límite por sesión
+- **Commit:** `feat(api): ✨ router tRPC de estructura y tareas con límite por sesión`
 
-  - Procedimientos delgados sobre los casos de uso de F1.
-  - rate-limiter-flexible por sesión en tRPC (D19).
+**Listo cuando:** F1-T01 a F1-T10 marcadas; en verde los tests de §4.2, §4.3 y §4.4 del catálogo con fase F1 más `tasks.subtask-single-level`, `adv.unicode.titles`, `dates.today-uses-account-timezone`, `trash.hidden-everywhere` (núcleo y API), `api.rate-limit-per-session` y `dnd.drag-data-not-trusted` (API); por el router tRPC se crea, mueve, transfiere, envía a la papelera y restaura una tarea, y cada mutación deja su evento.
 
-  Tests: api.rate-limit-per-session, dnd.drag-data-not-trusted
-  Revisión: Codex (…)
-  Refs: F1-T10
-  ```
+### Hito 2 · Tablero, lista y Mis tareas en la web
 
----
+**Objetivo:** que en la web se navegue la estructura y se trabajen las tareas en tablero, lista, «Mis tareas», panel de tarea y papelera.
 
-## Hito 2 · Tablero, lista y Mis tareas en la web
-
-### F1-T11 · Navegación y estructura en la web
+#### F1-T11 · Navegación y estructura en la web
 - [ ] Hecha
-- **Hito:** 2.
-- **Hace:** barra lateral de escritorio y tablet con selector de workspace y árbol Proyecto → Carpeta → Tablero; crear, renombrar, archivar y borrar según rol ([DESIGN-SYSTEM §5](../DESIGN-SYSTEM.md#5-puntos-de-corte-y-estructura-de-la-app)).
+- **Hace:** barra lateral de escritorio y tablet con selector de workspace y árbol Proyecto → Carpeta → Tablero; crear, renombrar, archivar y borrar según rol ([DESIGN-SYSTEM §5](../DESIGN-SYSTEM.md#5-puntos-de-corte-y-estructura-de-la-app)). Árbol navegable por teclado; en tablet, barra reducida a iconos con nombre accesible.
 - **Tests primero:** `can.member-creates-structure-not-manages` (E2E: controles visibles según rol), `a11y.axe-pages`.
-- **Commit:**
-  ```
-  feat(web): ✨ añadir barra lateral con workspaces y proyectos
+- **Commit:** `feat(web): ✨ añadir barra lateral con workspaces y proyectos`
 
-  - Árbol navegable por teclado con acciones según rol.
-  - Barra reducida a iconos con nombre accesible en tablet.
-
-  Tests: can.member-creates-structure-not-manages, a11y.axe-pages
-  Revisión: Codex (…)
-  Refs: F1-T11
-  ```
-
-### F1-T12 · Vista de tablero
+#### F1-T12 · Vista de tablero
 - [ ] Hecha
-- **Hito:** 2.
-- **Hace:** columnas con cabecera, contador y "+ Tarea"; tarjeta según [DESIGN-SYSTEM §6](../DESIGN-SYSTEM.md#6-componentes) con huecos reservados y contador de subtareas; gestión de columnas para owner y admin.
+- **Hace:** columnas con cabecera, contador y "+ Tarea"; tarjeta según [DESIGN-SYSTEM §6](../DESIGN-SYSTEM.md#6-componentes) con huecos reservados y contador de subtareas; gestión de columnas para owner y admin. Los huecos reservados mantienen CLS < 0,1; los títulos se pintan como texto y aislados en bidi.
 - **Tests primero:** `xss.title-rendered-as-text`, `adv.unicode.titles` (render aislado).
-- **Commit:**
-  ```
-  feat(web): 💄 vista de tablero con columnas, tarjetas y alta rápida
+- **Commit:** `feat(web): 💄 vista de tablero con columnas, tarjetas y alta rápida`
 
-  - Tarjeta con clave, título, metadatos y huecos reservados (CLS < 0,1).
-  - Títulos como texto y aislados en bidi.
-
-  Tests: xss.title-rendered-as-text, adv.unicode.titles
-  Revisión: Codex (…)
-  Refs: F1-T12
-  ```
-
-### F1-T13 · Arrastrar y soltar
+#### F1-T13 · Arrastrar y soltar
 - [ ] Hecha
-- **Hito:** 2.
 - **Hace:** `pragmatic-drag-and-drop` con auto-scroll, indicador de destino y movimiento optimista con reversión y toast ([DESIGN-SYSTEM §7](../DESIGN-SYSTEM.md#7-arrastre-y-teclado)).
 - **Tests primero:** `dnd.drop-from-foreign-source-ignored`, `dnd.drag-data-not-trusted` (E2E).
-- **Commit:**
-  ```
-  feat(web): 🚸 arrastrar tarjetas entre columnas con movimiento optimista
+- **Commit:** `feat(web): 🚸 arrastrar tarjetas entre columnas con movimiento optimista`
 
-  - Arrastre nativo con auto-scroll e indicador de destino.
-  - Si el servidor rechaza, la tarjeta vuelve y se explica con un toast.
-
-  Tests: dnd.drop-from-foreign-source-ignored, dnd.drag-data-not-trusted
-  Revisión: Codex (…)
-  Refs: F1-T13
-  ```
-
-### F1-T14 · Mover a y atajos de teclado
+#### F1-T14 · Mover a y atajos de teclado
 - [ ] Hecha
-- **Hito:** 2.
-- **Hace:** menú "Mover a" (botón `⋯`, `Shift+F10`, `M`), atajos con modificador y de una tecla desactivables en `/ajustes/atajos`, anuncios en la región `role="status"`.
+- **Hace:** menú "Mover a" (botón `⋯`, `Shift+F10`, `M`), atajos con modificador y de una tecla desactivables en `/ajustes/atajos`, anuncios en la región `role="status"`. «Mover a» elige columna y posición desde ratón, táctil y teclado; los atajos de una tecla cumplen WCAG 2.1.4.
 - **Tests primero:** `a11y.shortcuts-ignored-in-inputs`, `a11y.axe-pages`.
-- **Commit:**
-  ```
-  feat(web): ♿️ menú Mover a, atajos desactivables y anuncios accesibles
+- **Commit:** `feat(web): ♿️ menú Mover a, atajos desactivables y anuncios accesibles`
 
-  - Mover a con columna y posición desde ratón, táctil y teclado.
-  - Atajos de una tecla desactivables y nunca activos dentro de un input (WCAG 2.1.4).
-  - Cada movimiento se anuncia en la región de estado.
-
-  Tests: a11y.shortcuts-ignored-in-inputs, a11y.axe-pages
-  Revisión: Codex (…)
-  Refs: F1-T14
-  ```
-
-### F1-T15 · Tarea: panel y página
+#### F1-T15 · Tarea: panel y página
 - [ ] Hecha
-- **Hito:** 2.
-- **Hace:** `/t/<clave>` como panel lateral en escritorio y página completa en móvil o por enlace ([FLUJO §9](../FLUJO.md#9-tarea)); edición de campos, fechas con hora opcional, descripción Markdown con vista previa sanitizada, subtareas, checklists, asignados y tags; cambio automático del workspace activo al abrir una tarea de otro.
+- **Hace:** `/t/<clave>` como panel lateral en escritorio y página completa en móvil o por enlace ([FLUJO §9](../FLUJO.md#9-tarea)); edición de campos, fechas con hora opcional, descripción Markdown con vista previa sanitizada, subtareas, checklists, asignados y tags; cambio automático del workspace activo al abrir una tarea de otro. Markdown con `react-markdown` y `rehype-sanitize`.
 - **Tests primero:** `xss.markdown-fixtures`, `can.resource-workspace-not-active` (E2E).
-- **Commit:**
-  ```
-  feat(web): ✨ panel y página de tarea con Markdown sanitizado
+- **Commit:** `feat(web): ✨ panel y página de tarea con Markdown sanitizado`
 
-  - /t/<clave> como panel en escritorio y página completa en móvil.
-  - Descripción con react-markdown y rehype-sanitize.
-  - Abrir una tarea de otro workspace con acceso cambia el activo.
-
-  Tests: xss.markdown-fixtures, can.resource-workspace-not-active
-  Revisión: Codex (…)
-  Refs: F1-T15
-  ```
-
-### F1-T16 · Vista de lista
+#### F1-T16 · Vista de lista
 - [ ] Hecha
-- **Hito:** 2.
-- **Hace:** lista virtualizada con TanStack Table, filtros y orden en la URL con `nuqs`.
+- **Hace:** lista virtualizada con TanStack Table, filtros y orden en la URL con `nuqs`. Virtualización con TanStack Virtual; los parámetros de la URL se validan y los inválidos se ignoran.
 - **Tests primero:** `adv.url-filters-tampering`.
-- **Commit:**
-  ```
-  feat(web): ✨ vista de lista con filtros y orden compartibles por URL
+- **Commit:** `feat(web): ✨ vista de lista con filtros y orden compartibles por URL`
 
-  - TanStack Table y Virtual para listas largas.
-  - Parámetros de la URL validados; los inválidos se ignoran.
-
-  Tests: adv.url-filters-tampering
-  Revisión: Codex (…)
-  Refs: F1-T16
-  ```
-
-### F1-T17 · Mis tareas
+#### F1-T17 · Mis tareas
 - [ ] Hecha
-- **Hito:** 2.
-- **Hace:** `/me` como inicio, con grupos plegables y estado vacío ([FLUJO §6](../FLUJO.md#6-mis-tareas)).
+- **Hace:** `/me` como inicio, con grupos plegables y estado vacío ([FLUJO §6](../FLUJO.md#6-mis-tareas)). Las subtareas muestran el título del padre y los grupos vacíos se ocultan.
 - **Tests primero:** `dates.today-uses-account-timezone` (E2E con dos zonas), `trash.hidden-everywhere` (web).
-- **Commit:**
-  ```
-  feat(web): ✨ convertir Mis tareas en la pantalla de inicio
+- **Commit:** `feat(web): ✨ convertir Mis tareas en la pantalla de inicio`
 
-  - Vencidas, Hoy, Esta semana y Sin fecha según la zona de la cuenta.
-  - Subtareas con el título del padre; grupos vacíos ocultos.
-
-  Tests: dates.today-uses-account-timezone, trash.hidden-everywhere
-  Revisión: Codex (…)
-  Refs: F1-T17
-  ```
-
-### F1-T18 · Transferir y papelera en la web
+#### F1-T18 · Transferir y papelera en la web
 - [ ] Hecha
-- **Hito:** 2.
 - **Hace:** diálogo de transferencia ([FLUJO §10](../FLUJO.md#10-transferir)) con destinos filtrados por permiso; enviar a la papelera con toast "Deshacer" y aviso en `/t/<clave>` de una tarea en la papelera.
 - **Tests primero:** `escalation.guest-view-cannot-trash-or-transfer` (E2E: controles ocultos y llamada directa rechazada), `trash.hidden-everywhere`.
-- **Commit:**
-  ```
-  feat(web): ✨ transferir tareas y enviarlas a la papelera con deshacer
+- **Commit:** `feat(web): ✨ transferir tareas y enviarlas a la papelera con deshacer`
 
-  - Solo aparecen destinos donde el actor puede escribir.
-  - Toast con Deshacer y aviso al abrir una tarea en la papelera.
-
-  Tests: escalation.guest-view-cannot-trash-or-transfer, trash.hidden-everywhere
-  Revisión: Codex (…)
-  Refs: F1-T18
-  ```
-
----
-
-## Hito 3 · Tiempo real
-
-### F1-T19 · Canales de proyecto, tablero y tarea
+#### F1-T18b · Vista de papelera mínima
 - [ ] Hecha
-- **Hito:** 3.
-- **Hace:** canales `project:`, `board:` y `task:` autorizados por `core`; `recheckSubscriptions` ante pérdida de acceso con `unsubscribed`; límites de canales, tamaño, frecuencia e inactividad ([TRD §8](../TRD.md#8-tiempo-real)).
+- **Depende de:** F1-T07, F1-T18.
+- **Hace:** `/w/<slug>/papelera` en la web según [FLUJO §11](../FLUJO.md#11-papelera) y [PRD §8.3](../PRD.md#83-papelera) (DP-18): lista de las tareas del workspace activo en la papelera que el actor puede leer hoy (permiso actual, sin contar el borrado), con clave, título, proyecto (solo si el actor puede leer el proyecto) y cuándo se envió, más recientes primero, y «Restaurar» donde puede escribir; estado vacío «La papelera está vacía». Consulta `trash.list` en `core` filtrada por `can()` y su procedimiento tRPC; textos en `messages/es.json`. Sin purga ni «Eliminar para siempre» (F3-T14).
+- **Tests primero:** `trash.view-lists-only-readable`, `trash.hidden-everywhere` (la vista es el único listado que la muestra), `a11y.axe-pages` (la página nueva).
+- **Commit:** `feat(web): ✨ mostrar la papelera con restaurar`
+
+**Listo cuando:** F1-T11 a F1-T18b marcadas; los E2E en verde, entre ellos `a11y.axe-pages` en todas las páginas de F1 existentes, `xss.title-rendered-as-text`, `xss.markdown-fixtures`, `dnd.drop-from-foreign-source-ignored`, `dnd.drag-data-not-trusted`, `a11y.shortcuts-ignored-in-inputs`, `adv.url-filters-tampering`, `dates.today-uses-account-timezone`, `escalation.guest-view-cannot-trash-or-transfer`, `trash.hidden-everywhere` y `trash.view-lists-only-readable`; en el navegador se crea una tarea, se mueve por arrastre y por «Mover a», se transfiere, se envía a la papelera y se restaura desde `/w/<slug>/papelera`.
+
+### Hito 3 · Tiempo real
+
+**Objetivo:** que tablero y tarea se actualicen en vivo entre sesiones, con presencia, reconexión sin pérdidas y C1 medido.
+
+#### F1-T19 · Canales de proyecto, tablero y tarea
+- [ ] Hecha
+- **Hace:** canales `project:`, `board:` y `task:` autorizados por `core`; `recheckSubscriptions` ante pérdida de acceso con `unsubscribed`; límites de canales, tamaño, frecuencia e inactividad ([TRD §8](../TRD.md#8-tiempo-real)). Límites concretos: 50 canales por socket, 64 KB por mensaje y cierre tras 60 s sin ping.
 - **Tests primero:** `ws.sub-unauthorized-channel-not-found`, `ws.sub-flood-limited-to-50`, `ws.message-over-64kb-closed`, `ws.binary-frame-closed`, `ws.unknown-message-type-closed`, `ws.idle-socket-closed-at-60s`, `realtime.revoke-closes-subscriptions`, `escalation.revoked-grant-mid-session`, `realtime.transfer-reaches-both-boards`.
-- **Commit:**
-  ```
-  feat(worker): 🛂 canales de proyecto, tablero y tarea con recomprobación
+- **Commit:** `feat(worker): 🛂 canales de proyecto, tablero y tarea con recomprobación`
 
-  - Cada suscripción la autoriza core; perder el acceso envía unsubscribed.
-  - Límites de 50 canales, 64 KB por mensaje y 60 s sin ping.
-
-  Tests: ws.sub-unauthorized-channel-not-found, ws.sub-flood-limited-to-50,
-    ws.message-over-64kb-closed, ws.binary-frame-closed, ws.unknown-message-type-closed,
-    ws.idle-socket-closed-at-60s, realtime.revoke-closes-subscriptions,
-    escalation.revoked-grant-mid-session, realtime.transfer-reaches-both-boards
-  Revisión: Codex (…)
-  Refs: F1-T19
-  ```
-
-### F1-T20 · Presencia
+#### F1-T20 · Presencia
 - [ ] Hecha
-- **Hito:** 3.
-- **Hace:** presencia por canal en el worker y avatares "+N" en tablero y tarea, con un solo anuncio agrupado ([DESIGN-SYSTEM §9](../DESIGN-SYSTEM.md#9-tiempo-real-en-la-interfaz)).
+- **Hace:** presencia por canal en el worker y avatares "+N" en tablero y tarea, con un solo anuncio agrupado ([DESIGN-SYSTEM §9](../DESIGN-SYSTEM.md#9-tiempo-real-en-la-interfaz)). Mapa en memoria canal → personas; el `userId` sale del socket, nunca del mensaje.
 - **Tests primero:** `ws.presence-spoof-user-id-ignored`.
-- **Commit:**
-  ```
-  feat(worker): ✨ presencia por canal con identidad tomada del socket
+- **Commit:** `feat(worker): ✨ presencia por canal con identidad tomada del socket`
 
-  - Mapa en memoria canal → personas; el userId nunca sale del mensaje.
-  - Avatares con +N y anuncios agrupados en la web.
-
-  Tests: ws.presence-spoof-user-id-ignored
-  Revisión: Codex (…)
-  Refs: F1-T20
-  ```
-
-### F1-T21 · Cliente de tiempo real: reconexión y reconciliación
+#### F1-T21 · Cliente de tiempo real: reconexión y reconciliación
 - [ ] Hecha
-- **Hito:** 3.
-- **Hace:** hook de WebSocket con reconexión exponencial, `since` con el id del último evento recibido, ventana por `created_at` y deduplicación (TRD §8, D23), `resync` (con `WS_PUBLIC_URL` en local, comprobado con dos ventanas sobre compose), invalidación de TanStack Query, reconciliación de cambios optimistas, chip "Reconectando…" y animación de recolocación.
+- **Hace:** hook de WebSocket con reconexión exponencial, `since` con el id del último evento recibido, ventana por `created_at` y deduplicación (TRD §8, D23), `resync` (con `WS_PUBLIC_URL` en local, comprobado con dos ventanas sobre compose), invalidación de TanStack Query, reconciliación de cambios optimistas, chip "Reconectando…" y animación de recolocación. Los eventos se validan con Zod antes de aplicarse.
 - **Tests primero:** `ws.since-with-foreign-event-id`, `ws.since-replay-abuse`, `ws.reconnect-out-of-order-commit`, `ws.event-payload-not-trusted-by-client`, `ws.reconnect-without-cursor-resyncs`, `realtime.workspace-deleted-replayed-on-reconnect`.
-- **Commit:**
-  ```
-  feat(web): 🧵 tiempo real con reconexión, puesta al día y deduplicación
+- **Commit:** `feat(web): 🧵 tiempo real con reconexión, puesta al día y deduplicación`
 
-  - since con el id del último evento; los ids repetidos se descartan (D23).
-  - resync recarga el canal; los eventos se validan con Zod antes de aplicarse.
-  - Chip Reconectando… y recolocación animada de tarjetas.
-
-  Tests: ws.since-with-foreign-event-id, ws.since-replay-abuse,
-    ws.reconnect-out-of-order-commit, ws.event-payload-not-trusted-by-client,
-    ws.reconnect-without-cursor-resyncs, realtime.workspace-deleted-replayed-on-reconnect
-  Revisión: Codex (…)
-  Refs: F1-T21
-  ```
-
-### F1-T22 · Medición del criterio 1
+#### F1-T22 · Medición de C1
 - [ ] Hecha
-- **Hito:** 3.
-- **Hace:** test de extremo a extremo con dos clientes reales y 100 operaciones que mide p95 de mutación a evento ([PRD §9](../PRD.md#9-criterios-de-éxito)).
+- **Hace:** test de extremo a extremo con dos clientes reales y 100 operaciones que mide p95 de mutación a evento ([PRD §19.1](../PRD.md#191-criterios-de-éxito)). Un cliente es HTTP y el otro WebSocket; el test falla si el p95 supera 500 ms.
 - **Tests primero:** `ws.latency-p95-under-500ms`.
-- **Commit:**
-  ```
-  test(worker): ✅ medir latencia p95 de mutación a evento
+- **Commit:** `test(worker): ✅ medir latencia p95 de mutación a evento`
 
-  - 100 operaciones con un cliente HTTP y otro WebSocket reales.
-  - Falla si el p95 supera 500 ms (criterio 1).
+**Listo cuando:** F1-T19 a F1-T22 marcadas; en verde todos los tests de §4.7 del catálogo con fase F1, `escalation.revoked-grant-mid-session` y `ws.latency-p95-under-500ms` (C1, p95 < 500 ms); con dos ventanas sobre compose, un movimiento en una aparece en la otra sin recargar, y tras cortar y recuperar la red la segunda se pone al día sola.
 
-  Tests: ws.latency-p95-under-500ms
-  Revisión: Codex (…)
-  Refs: F1-T22
-  ```
+### Hito 4 · Móvil, accesibilidad y cierre
 
----
+**Objetivo:** que F1 funcione en móvil y con tema oscuro, con C4 y C5 verificados y la fase cerrada.
 
-## Hito 4 · Móvil, accesibilidad y cierre
-
-### F1-T23 · Diseño móvil
+#### F1-T23 · Diseño móvil
 - [ ] Hecha
-- **Hito:** 4.
-- **Hace:** a menos de 768 px, una columna por pantalla con `scroll-snap`, navegación inferior (Tablero, Lista, Yo), hojas inferiores y arrastre táctil; sin scroll horizontal de página ([DESIGN-SYSTEM §5](../DESIGN-SYSTEM.md#5-puntos-de-corte-y-estructura-de-la-app)).
+- **Hace:** a menos de 768 px, una columna por pantalla con `scroll-snap`, navegación inferior (Tablero, Lista, Yo), hojas inferiores y arrastre táctil; sin scroll horizontal de página ([DESIGN-SYSTEM §5](../DESIGN-SYSTEM.md#5-puntos-de-corte-y-estructura-de-la-app)). La siguiente columna asoma y hay puntos de paginación; la navegación inferior respeta la safe-area.
 - **Tests primero:** `mobile.touch-targets-min-size`, `a11y.axe-pages` (375, 412 y 768 px).
-- **Commit:**
-  ```
-  feat(web): 📱 mostrar una columna por pantalla en móvil
+- **Commit:** `feat(web): 📱 mostrar una columna por pantalla en móvil`
 
-  - scroll-snap con la siguiente columna asomando y puntos de paginación.
-  - Navegación inferior con los destinos de F1 y safe-area respetada.
-  - Objetivos táctiles al mínimo del sistema de diseño.
-
-  Tests: mobile.touch-targets-min-size, a11y.axe-pages
-  Revisión: Codex (…)
-  Refs: F1-T23
-  ```
-
-### F1-T24 · Tema oscuro y movimiento reducido
+#### F1-T24 · Tema oscuro y movimiento reducido
 - [ ] Hecha
-- **Hito:** 4.
-- **Hace:** tema oscuro completo y la regla única de `prefers-reduced-motion` ([DESIGN-SYSTEM §8](../DESIGN-SYSTEM.md#8-movimiento)).
+- **Hace:** tema oscuro completo y la regla única de `prefers-reduced-motion` ([DESIGN-SYSTEM §8](../DESIGN-SYSTEM.md#8-movimiento)). Con movimiento reducido solo quedan cambios de opacidad breves.
 - **Tests primero:** `a11y.contrast-tokens` (pares oscuros en pantalla), `a11y.axe-pages` (oscuro).
-- **Commit:**
-  ```
-  feat(web): 💫 tema oscuro y respeto a prefers-reduced-motion
+- **Commit:** `feat(web): 💫 tema oscuro y respeto a prefers-reduced-motion`
 
-  - Todas las pantallas de F1 en claro y oscuro sin violaciones de axe.
-  - Con movimiento reducido solo hay cambios de opacidad breves.
-
-  Tests: a11y.contrast-tokens, a11y.axe-pages
-  Revisión: Codex (…)
-  Refs: F1-T24
-  ```
-
-### F1-T25 · Semilla con tareas, Lighthouse y criterio 5
+#### F1-T25 · Semilla con tareas, Lighthouse y C5
 - [ ] Hecha
-- **Hito:** 4.
-- **Hace:** semilla con proyectos y tareas de ejemplo, Lighthouse CI con accesibilidad ≥ 95, y lista de comprobación del criterio 5 del README probada con una persona externa.
+- **Hace:** semilla con proyectos y tareas de ejemplo, Lighthouse CI con accesibilidad ≥ 95, y lista de comprobación de C5 del README probada con una persona externa.
 - **Tests primero:** `seed.refuses-production` (con los datos nuevos).
-- **Commit:**
-  ```
-  chore(db): 🌱 semilla con tareas de ejemplo y Lighthouse en CI
+- **Commit:** `chore(db): 🌱 semilla con tareas de ejemplo y Lighthouse en CI`
 
-  - Proyectos, tableros y tareas de ejemplo para la demo local.
-  - Lighthouse CI exige accesibilidad de 95 o más.
-
-  Tests: seed.refuses-production
-  Revisión: Codex (…)
-  Refs: F1-T25
-  ```
-
-### F1-T26 · Cierre de la fase 1
+#### F1-T26 · Cierre de la fase 1
 - [ ] Hecha
-- **Hito:** 4.
-- **Hace:** todos los tests de F0 y F1 en verde; criterios 1, 4 y 5 verificados (incluida la prueba en un teléfono real); sesión de ataque manual con sus hallazgos como tests.
+- **Hace:** todos los tests de F0 y F1 en verde; C1, C4 y C5 verificados (incluida la prueba en un teléfono real); sesión de ataque manual con sus hallazgos como tests. C4 se comprueba también en emulación de Pixel 7 e iPhone SE.
 - **Tests primero:** los que salgan de la sesión manual.
-- **Commit:**
-  ```
-  test(web): ✅ cerrar F1 con criterios 1, 4 y 5 y el ataque manual
+- **Commit:** `test(web): ✅ cerrar F1 con criterios 1, 4 y 5 y el ataque manual`
 
-  - Catálogo de F0 y F1 en verde y criterios del PRD verificados.
-  - Prueba en teléfono real y en emulación de Pixel 7 e iPhone SE.
-  - Hallazgos de la sesión manual cubiertos por tests.
+**Listo cuando:** F1-T23 a F1-T26 marcadas; `mobile.touch-targets-min-size` y `a11y.axe-pages` en verde a 375, 412 y 768 px en claro y oscuro, `a11y.contrast-tokens` y `seed.refuses-production` en verde; Lighthouse CI con accesibilidad ≥ 95; la checklist de §5 completa.
 
-  Tests: catálogo F0-F1 completo + nuevos de la sesión manual
-  Revisión: Codex (…)
-  Refs: F1-T26
-  ```
+## §4. Hallazgos conocidos
+
+Ninguna hipótesis del [TRD §16](../TRD.md#16-hipótesis-por-verificar) se verifica en F1.
+
+| # | Hallazgo | Cómo se verifica | Tarea |
+|---|---|---|---|
+| 1 | Revisión de F0-T04b: la vista de papelera necesita una entrada visible desde la navegación del workspace; si no, quien perdió el «Deshacer» y no recuerda la clave sigue sin llegar a ella (motivo de DP-18). | Entrada en la navegación del workspace en [FLUJO §11](../FLUJO.md#11-papelera) y un E2E que recupera una tarea sin conocer la URL ni la clave. | F1-T18b |
+
+## §5. Checklist de salida
+
+- [ ] C1 verificado: `ws.latency-p95-under-500ms` en verde ([PRD §19.1](../PRD.md#191-criterios-de-éxito)).
+- [ ] C4 verificado: Playwright con Pixel 7 e iPhone SE, Lighthouse CI con accesibilidad ≥ 95, cero violaciones de axe y prueba manual en un teléfono real.
+- [ ] C5 verificado: una persona externa levanta el proyecto con Docker en menos de 10 minutos siguiendo la lista de comprobación del README.
+- [ ] Todos los tests con fase F0 y F1 del [catálogo](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase) en verde, sin ninguno desactivado ni pendiente.
+- [ ] Hallazgos de §4 resueltos.
+- [ ] Revisión de seguridad de §6 marcada.
+- [ ] Sesión de ataque manual hecha y sus hallazgos en el catálogo como tests.
+- [ ] Documentación sincronizada con lo construido (PRD, TRD, FLUJO, DESIGN-SYSTEM, README y este plan).
+- [ ] Casilla F1 de [PRD §22](../PRD.md#22-checklist-de-salida) marcada en el commit de cierre; después, `develop` se fusiona a `main` ([cierre](./README.md#cierre-de-un-hito-y-de-una-fase)).
+
+## §6. Revisión de seguridad (control → test)
+
+| Control | Norma | Test |
+|---|---|---|
+| Sin acceso, el recurso no existe: `NOT_FOUND` igual que uno inexistente, también por clave o UUID | [PRD §5.4](../PRD.md#54-verificación), [TRD §6](../TRD.md#6-permisos) | `escalation.key-enumeration-no-leak`, `idor.move-task-of-other-workspace-by-key-and-uuid`, `idor.restore-task-of-other-workspace` |
+| Member crea y renombra estructura pero no la gestiona; un guest nunca crea estructura | [PRD §5.1](../PRD.md#51-membresía-cuenta--workspace-un-rol), [§5.2](../PRD.md#52-grant-guest--recurso--nivel) | `can.member-creates-structure-not-manages`, `can.guest-edit-cannot-create-structure` |
+| Alcance de los grants de proyecto y tarea, y suma de grants | [PRD §5.2–§5.4](../PRD.md#53-alcance-de-un-grant) | `can.guest-project-view-grant-reads-tasks`, `can.guest-project-edit-grant-creates-tasks`, `can.guest-task-grant-covers-subtasks`, `can.guest-task-grant-does-not-read-board`, `can.guest-grants-accumulate`, `can.property-grant-monotonic` |
+| Un grant sobre un recurso de otro workspace no da acceso | [PRD §5.4](../PRD.md#54-verificación) | `can.grant-on-foreign-workspace-resource-ignored` |
+| Un guest no sube de nivel: comentar no edita, ver no envía a la papelera ni transfiere, un grant de tarea no lista el tablero | [PRD §5.2](../PRD.md#52-grant-guest--recurso--nivel), [§5.3](../PRD.md#53-alcance-de-un-grant) | `escalation.guest-comment-grant-cannot-edit-title`, `escalation.guest-view-cannot-trash-or-transfer`, `escalation.guest-task-grant-cannot-list-board` |
+| Permisos en el workspace del recurso, no en el activo | [PRD §5.5](../PRD.md#55-workspace-del-recurso-y-workspace-activo) | `can.resource-workspace-not-active` |
+| Ids anidados y destinos resueltos desde la base; un destino ajeno es `NotFound` | [TRD §6](../TRD.md#6-permisos) | `idor.move-to-column-of-other-board`, `idor.transfer-to-board-of-other-workspace`, `idor.set-assignees-non-member`, `idor.subtask-parent-from-other-board`, `idor.board-in-folder-of-other-project`, `idor.checklist-item-of-other-task` |
+| `system` salta `can()` pero queda registrado | [TRD §6](../TRD.md#6-permisos) | `can.system-bypasses` |
+| Operaciones concurrentes sin claves repetidas ni estados inválidos | [TRD §5](../TRD.md#5-modelo-de-datos) | `race.concurrent-create-numbers-unique`, `race.concurrent-moves-same-slot`, `race.move-and-delete-column-concurrently`, `race.transfer-and-move-concurrently`, `race.trash-and-restore-concurrently`, `race.property-random-interleaving` |
+| La papelera no aparece en ningún listado; su vista solo muestra lo legible y «Restaurar» donde se escribe | [PRD §8.3](../PRD.md#83-papelera) | `trash.hidden-everywhere`, `trash.view-lists-only-readable` |
+| Títulos como texto y Markdown sanitizado | [PRD §18](../PRD.md#18-requisitos-no-funcionales) | `xss.title-rendered-as-text`, `xss.markdown-fixtures`, `adv.unicode.titles` |
+| Datos del cliente no fiables: arrastre y filtros de la URL se revalidan | [TRD §6](../TRD.md#6-permisos) | `dnd.drag-data-not-trusted`, `dnd.drop-from-foreign-source-ignored`, `adv.url-filters-tampering` |
+| Límite de tasa por sesión en tRPC | [TRD §15 D19](../TRD.md#15-decisiones) | `api.rate-limit-per-session` |
+| Handshake del WebSocket: origen, ruta y sesión leída de la base (de F0, que F1 amplía con los canales nuevos) | [TRD §8](../TRD.md#8-tiempo-real) | `ws.cross-origin-upgrade-rejected`, `ws.upgrade-on-wrong-path-rejected`, `ws.cookie-stolen-but-session-revoked` |
+| Cada suscripción la autoriza `core`; canales ajenos responden `not_found` | [TRD §8](../TRD.md#8-tiempo-real) | `ws.sub-unauthorized-channel-not-found`, `ws.user-channel-not-spoofable`, `ws.guest-cannot-sub-workspace-channel` |
+| Límites del socket: canales, tamaño, tipo de trama, mensajes desconocidos e inactividad | [TRD §8](../TRD.md#8-tiempo-real) | `ws.sub-flood-limited-to-50`, `ws.message-over-64kb-closed`, `ws.binary-frame-closed`, `ws.unknown-message-type-closed`, `ws.idle-socket-closed-at-60s` |
+| Perder el acceso corta las suscripciones en el acto | [PRD §9](../PRD.md#9-tiempo-real), [TRD §8](../TRD.md#8-tiempo-real) | `realtime.revoke-closes-subscriptions`, `escalation.revoked-grant-mid-session`, `realtime.transfer-reaches-both-boards`, `realtime.workspace-deleted-replayed-on-reconnect` |
+| Presencia con la identidad del socket | [TRD §8](../TRD.md#8-tiempo-real) | `ws.presence-spoof-user-id-ignored` |
+| Reconexión sin eventos de otros canales ni pérdidas | [TRD §8](../TRD.md#8-tiempo-real), [D23](../TRD.md#15-decisiones) | `ws.since-with-foreign-event-id`, `ws.since-replay-abuse`, `ws.reconnect-out-of-order-commit`, `ws.reconnect-without-cursor-resyncs` |
+| El cliente valida los eventos antes de aplicarlos | [TRD §8](../TRD.md#8-tiempo-real) | `ws.event-payload-not-trusted-by-client` |
+
+Se marca verificada en la tarea de cierre (F1-T26).
+
+
+## §9. Desvíos
+
+| ID | Fecha | Documento y sección | Qué dice | Qué se hace | Por qué | Documento a corregir |
+|---|---|---|---|---|---|---|
+| — | — | — | Sin desvíos todavía. | — | — | — |
