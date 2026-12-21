@@ -119,7 +119,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): 🛂 función can() con roles, grants y scopes de token`
 
 #### F0-T08 · Errores de dominio y su traducción
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** errores tipados de [ESTANDARES §5](../ESTANDARES.md#5-errores-y-logs) en `core`; traductor a `TRPCError` en `packages/api` con mensajes en español sin detalles internos; el detalle va al log con `requestId`. Al terminar: NotFound, Forbidden, Conflict, Invalid y RateLimited en core.
 - **Tests primero:** `api.errors-no-internals`.
 - **Commit:** `feat(api): 🥅 traducir errores de dominio sin filtrar detalles internos`
@@ -266,6 +266,8 @@ prd: docs/PRD.md
 | 24 | Revisión de F0-T06: `registry.test.ts` solo busca casos de uso en `src/usecases/*/*.ts`; uno fuera de esa profundidad no se comprobaría. | Búsqueda recursiva que rechaza los mal ubicados. | F0-T11 |
 | 25 | Revisión de F0-T06: `TRUNCATE events` se salta el trigger que impide borrar eventos; los tests lo usan para limpiar. | Bloquear `TRUNCATE` en la base de la aplicación y limpiar los tests con bases aisladas. | F0-T19 |
 | 26 | Revisión de F0-T07: `authorize()` responde `Forbidden` a un guest que pide `workspace.subscribe` o `workspace.activity`, porque sí puede leer el workspace; esos canales le son invisibles y deben dar `NotFound` (`ws.guest-cannot-sub-workspace-channel`). | Caso en los tests de `can` y en el del canal. | F0-T17 |
+| 27 | Revisión de F0-T08: si `createContext()` falla (por ejemplo, `getSession()` sin base), tRPC formatea el error sin pasar por el middleware y no queda log de la petición. | `onError` del adaptador con un `requestId` generado antes del contexto; test con un contexto que falla. | F0-T13 |
+| 28 | Revisión de F0-T08: `errorDiagnostics` registra el mensaje de un `ZodError` de salida (5xx), que puede citar claves o valores del objeto rechazado. | Describir los `ZodError` solo por ruta y código de cada issue; caso en `api.errors-no-internals`. | F0-T13 |
 
 ## §5. Checklist de salida
 
