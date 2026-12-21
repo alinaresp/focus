@@ -113,7 +113,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): ✨ eventos de dominio con outbox y NOTIFY tras el commit`
 
 #### F0-T07 · Función de permisos `can()`
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `core/src/auth/can.ts` con la unión `Action`, el `Actor` y el filtro por scopes de [TRD §6](../TRD.md#6-permisos); resolución del recurso desde la base; errores de dominio `NotFound`/`Forbidden`. Grants de proyecto y tarea ya evaluados (sin tareas reales: recursos de prueba). Al terminar: acciones y actores de TRD §6; la membresía se busca en el workspace del recurso; sin acceso lanza NotFound; Forbidden solo si el actor ya puede leer el recurso; propiedad con fast-check: ninguna acción sin membresía.
 - **Tests primero:** `can.owner-allows-everything`, `can.admin-cannot-delete-workspace`, `can.member-reads-and-writes-but-not-manages`, `can.member-sees-handles-not-emails`, `can.guest-without-grant-denied`, `can.no-membership-denied-even-with-grant`, `can.deleted-membership-revokes-immediately`, `can.property-no-action-without-membership`.
 - **Commit:** `feat(core): 🛂 función can() con roles, grants y scopes de token`
@@ -265,6 +265,7 @@ prd: docs/PRD.md
 | 23 | Revisión de F0-T06: TRD §7 fija `transaction_timeout = 30s` en las conexiones de `core`; aún no hay fábrica de conexiones (solo `migrate` y PGlite). | La conexión de web y worker fija el ajuste; test de una transacción que lo supera y se aborta. | F0-T09 |
 | 24 | Revisión de F0-T06: `registry.test.ts` solo busca casos de uso en `src/usecases/*/*.ts`; uno fuera de esa profundidad no se comprobaría. | Búsqueda recursiva que rechaza los mal ubicados. | F0-T11 |
 | 25 | Revisión de F0-T06: `TRUNCATE events` se salta el trigger que impide borrar eventos; los tests lo usan para limpiar. | Bloquear `TRUNCATE` en la base de la aplicación y limpiar los tests con bases aisladas. | F0-T19 |
+| 26 | Revisión de F0-T07: `authorize()` responde `Forbidden` a un guest que pide `workspace.subscribe` o `workspace.activity`, porque sí puede leer el workspace; esos canales le son invisibles y deben dar `NotFound` (`ws.guest-cannot-sub-workspace-channel`). | Caso en los tests de `can` y en el del canal. | F0-T17 |
 
 ## §5. Checklist de salida
 

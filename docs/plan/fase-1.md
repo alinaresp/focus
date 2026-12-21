@@ -252,6 +252,7 @@ Ninguna hipótesis del [TRD §16](../TRD.md#16-hipótesis-por-verificar) se veri
 | # | Hallazgo | Cómo se verifica | Tarea |
 |---|---|---|---|
 | 1 | Revisión de F0-T04b: la vista de papelera necesita una entrada visible desde la navegación del workspace; si no, quien perdió el «Deshacer» y no recuerda la clave sigue sin llegar a ella (motivo de DP-18). | Entrada en la navegación del workspace en [FLUJO §11](../FLUJO.md#11-papelera) y un E2E que recupera una tarea sin conocer la URL ni la clave. | F1-T18b |
+| 2 | Revisión de F0-T07: el TRD §6 no define `project.write`, y `can()` hoy se lo da a un guest con grant `edit` de proyecto. PRD §5.2 le deja crear tareas, pero no tocar ajustes del proyecto. Hay que fijar qué acción exige crear una tarea y qué cubre `project.write` (anotarlo en TRD §6). | `can.guest-project-edit-grant-creates-tasks` y un caso de que el guest no cambia el proyecto. | F1-T04 |
 
 ## §5. Checklist de salida
 
