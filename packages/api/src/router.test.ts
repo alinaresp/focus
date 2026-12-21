@@ -233,7 +233,7 @@ describe("workspaces por la API", () => {
           name: "admin",
           previousOwnerName: "owner",
           workspaceName: "Foco",
-          url: "http://foco.test/w/foco",
+          url: "http://foco.test/w/foco/ajustes/general",
         },
       },
     ]);

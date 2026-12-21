@@ -7,6 +7,7 @@ import { resolveWorkspace } from "../../auth/resolve";
 import { member, organization, user } from "../../db/schema/auth";
 import { Forbidden, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
+import { uuidOrNull } from "../../schemas/id";
 import { writeUseCase } from "../define";
 
 export const transferOwnership = writeUseCase(
@@ -31,13 +32,16 @@ export const transferOwnership = writeUseCase(
     if (input.confirmKey.trim().toUpperCase() !== row.key) {
       throw new Invalid("key_mismatch", ["confirmKey"]);
     }
+    // Un id mal formado o de alguien que no es del workspace: 404, como si no existiera. Solo a
+    // un miembro que sí está se le dice que no es admin.
+    const toUserId = uuidOrNull(input.toUserId);
+    if (toUserId === null) throw new NotFound("member");
     const [target] = await tx
       .select({ role: member.role })
       .from(member)
-      .where(
-        and(eq(member.organizationId, workspace.workspaceId), eq(member.userId, input.toUserId)),
-      );
-    if (target?.role !== "admin" || input.toUserId === actor.userId) {
+      .where(and(eq(member.organizationId, workspace.workspaceId), eq(member.userId, toUserId)));
+    if (target === undefined) throw new NotFound("member");
+    if (target.role !== "admin" || toUserId === actor.userId) {
       throw new Invalid("target_not_admin", ["toUserId"]);
     }
     await tx
@@ -49,14 +53,12 @@ export const transferOwnership = writeUseCase(
     await tx
       .update(member)
       .set({ role: "owner" })
-      .where(
-        and(eq(member.organizationId, workspace.workspaceId), eq(member.userId, input.toUserId)),
-      );
+      .where(and(eq(member.organizationId, workspace.workspaceId), eq(member.userId, toUserId)));
     await emit({
       type: "workspace.ownership_transferred",
       workspaceId: workspace.workspaceId,
       actor: eventActor(actor),
-      payload: { fromUserId: actor.userId, toUserId: input.toUserId },
+      payload: { fromUserId: actor.userId, toUserId },
     });
     // Datos del email de cuenta al nuevo owner (PRD §6.1.6), leídos ya con el cambio hecho.
     const [mail] = await tx
@@ -68,13 +70,13 @@ export const transferOwnership = writeUseCase(
       })
       .from(user)
       .innerJoin(organization, eq(organization.id, workspace.workspaceId))
-      .where(eq(user.id, input.toUserId));
+      .where(eq(user.id, toUserId));
     const [previous] = await tx
       .select({ name: user.name })
       .from(user)
       .where(eq(user.id, actor.userId));
     return {
-      ownerId: input.toUserId,
+      ownerId: toUserId,
       email: { ...mail!, previousOwnerName: previous?.name ?? "" },
     };
   },

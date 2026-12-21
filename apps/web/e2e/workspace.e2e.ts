@@ -58,6 +58,13 @@ test.describe("workspace.create-and-land", () => {
       page.getByText("El workspace está creado, pero no se ha podido abrir. Vuelve a intentarlo."),
     ).toBeVisible();
     await page.getByRole("button", { name: "Abrir el workspace" }).click();
+    // Tras crear, el paso de invitar personas (ahora o más tarde), y de ahí al inicio.
+    await page.waitForURL("**/w/estudio-yago/ajustes/personas?nuevo=1");
+    await expect(
+      page.getByText("Workspace creado. Invita a tu equipo ahora o hazlo más tarde."),
+    ).toBeVisible();
+    expect(await textOutsideCatalog(page)).toEqual([]);
+    await page.getByRole("main").getByRole("link", { name: "Ir a Mis tareas" }).first().click();
     await page.waitForURL("**/me");
     await expect(page.getByRole("heading", { name: "Mis tareas" })).toBeVisible();
     await expect(page.getByText("Estudio Yago", { exact: true })).toBeVisible();
@@ -85,7 +92,8 @@ test.describe("workspace.create-and-land", () => {
     await expect(page.getByLabel("Clave")).toHaveValue("");
     await page.getByLabel("Clave").fill("ss");
     await page.getByRole("button", { name: "Crear workspace" }).click();
-    await page.waitForURL("**/me");
+    await page.waitForURL("**/ajustes/personas?nuevo=1");
+    await page.goto("/me");
     await expect(page.getByText("Sin Sugerencia", { exact: true })).toBeVisible();
     await page.unroute("**/api/trpc/workspaces.suggestKey**");
 

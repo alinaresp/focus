@@ -33,6 +33,8 @@ export { listWorkspaces } from "./usecases/workspaces/list";
 export { suggestWorkspaceKey } from "./usecases/workspaces/suggest-key";
 export { canCreateWorkspace } from "./usecases/workspaces/can-create";
 export { resolveHome } from "./usecases/workspaces/home";
+export { workspaceSettings } from "./usecases/workspaces/settings";
+export type { WorkspaceSettings } from "./usecases/workspaces/settings";
 export type { Home } from "./usecases/workspaces/home";
 export { createWorkspace } from "./usecases/workspaces/create";
 export { renameWorkspace } from "./usecases/workspaces/rename";

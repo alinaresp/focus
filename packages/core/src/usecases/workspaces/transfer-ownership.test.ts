@@ -61,14 +61,8 @@ describe("transferir la propiedad", () => {
 });
 
 describe("auth.transfer-only-to-admin", () => {
-  test("a un member, a un guest, a alguien de otro workspace o a sí mismo: rechazado", async () => {
-    for (const to of [
-      world.people.member,
-      world.people.guestView,
-      world.people.outsider,
-      world.people.owner,
-      crypto.randomUUID(),
-    ]) {
+  test("a un member, a un guest o a sí mismo: rechazado (no es admin)", async () => {
+    for (const to of [world.people.member, world.people.guestView, world.people.owner]) {
       await expect(
         transferOwnership(db, {
           actor: session(world.people.owner),
@@ -77,6 +71,20 @@ describe("auth.transfer-only-to-admin", () => {
           confirmKey: "FOC",
         }),
       ).rejects.toBeInstanceOf(Invalid);
+    }
+    expect(await roleOf(world.people.owner)).toBe("owner");
+  });
+
+  test("a quien no es del workspace o a un id mal formado: 404, como si no existiera", async () => {
+    for (const to of [world.people.outsider, crypto.randomUUID(), "no-es-un-uuid", ""]) {
+      await expect(
+        transferOwnership(db, {
+          actor: session(world.people.owner),
+          workspaceId: world.workspaces.foc,
+          toUserId: to,
+          confirmKey: "FOC",
+        }),
+      ).rejects.toBeInstanceOf(NotFound);
     }
     expect(await roleOf(world.people.owner)).toBe("owner");
   });

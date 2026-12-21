@@ -2,12 +2,14 @@
 // baja de 44 px), radio de control, peso 700 y transición de color de 150 ms.
 import type { ButtonHTMLAttributes } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: "bg-primary text-on-primary hover:bg-primary-hover",
   secondary: "border border-input bg-card text-link hover:bg-muted",
   ghost: "text-link hover:bg-muted",
+  // DESIGN-SYSTEM §6: «Quitar del workspace», «Borrar workspace». Sin color de hover propio.
+  destructive: "bg-destructive text-on-destructive hover:opacity-90",
 };
 
 /** Clases de botón, también para un enlace que se ve como botón. */

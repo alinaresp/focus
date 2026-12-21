@@ -8,6 +8,7 @@ import {
   renameWorkspace,
   resolveHome,
   suggestWorkspaceKey,
+  workspaceSettings,
   transferOwnership,
 } from "@foco/core";
 import { z } from "zod";
@@ -23,6 +24,14 @@ export const workspacesRouter = router({
   home: freshSessionProcedure.query(({ ctx }) =>
     resolveHome(ctx.services.db, { actor: ctx.actor, signupEmails: ctx.services.signupEmails }),
   ),
+
+  /** Ajustes de un workspace por su dirección: datos, rol y acciones permitidas. Con la sesión de
+   * la base, como toda gestión de personas. */
+  settings: freshSessionProcedure
+    .input(z.strictObject({ slug: z.string().max(64) }))
+    .query(({ ctx, input }) =>
+      workspaceSettings(ctx.services.db, { actor: ctx.actor, slug: input.slug }),
+    ),
 
   canCreate: sessionProcedure.query(({ ctx }) =>
     canCreateWorkspace(ctx.services.db, {
@@ -71,7 +80,8 @@ export const workspacesRouter = router({
       const emailSent = await deliver(ctx, "ownership-transfer", () =>
         ctx.services.mailer.ownershipTransfer({
           ...params,
-          url: `${ctx.services.appUrl}/w/${encodeURIComponent(workspaceSlug)}`,
+          // Lleva a los ajustes que ahora administra (una ruta del mapa de FLUJO).
+          url: `${ctx.services.appUrl}/w/${encodeURIComponent(workspaceSlug)}/ajustes/general`,
         }),
       );
       return { ownerId, emailSent };

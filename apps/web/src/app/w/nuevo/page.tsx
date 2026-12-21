@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewWorkspacePage() {
-  const { allowed, home } = await loadFromApi("/w/nuevo", async (api) => ({
+  const { allowed, home } = await loadFromApi(async (api) => ({
     ...(await api.workspaces.canCreate()),
     home: await api.workspaces.home(),
   }));

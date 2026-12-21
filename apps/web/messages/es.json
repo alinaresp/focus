@@ -117,10 +117,88 @@
   },
   "myTasks": {
     "title": "Mis tareas",
-    "empty": "Aún no tienes tareas."
+    "empty": "Aún no tienes tareas.",
+    "settings": "Ajustes del workspace"
   },
   "shared": {
     "title": "Compartido conmigo",
     "empty": "Aún no te han compartido nada."
+  },
+  "roles": {
+    "owner": "Propietario",
+    "admin": "Administrador",
+    "member": "Miembro",
+    "guest": "Invitado"
+  },
+  "settings": {
+    "title": "Ajustes del workspace",
+    "nav": {
+      "label": "Secciones de los ajustes",
+      "general": "General",
+      "people": "Personas",
+      "ownership": "Propiedad"
+    },
+    "toMyTasks": "Ir a Mis tareas",
+    "failed": "No se ha podido completar. Inténtalo otra vez.",
+    "general": {
+      "name": "Nombre",
+      "nameInvalid": "Escribe un nombre de 1 a 80 caracteres, en una línea.",
+      "save": "Guardar nombre",
+      "saving": "Guardando…",
+      "saved": "Nombre guardado.",
+      "key": "Clave",
+      "keyFixed": "La clave no se puede cambiar.",
+      "address": "Dirección",
+      "deleteTitle": "Borrar workspace",
+      "deleteIntro": "Se borran el workspace, sus personas y todos sus datos. No se puede deshacer.",
+      "confirmKey": "Escribe la clave del workspace para confirmar",
+      "keyMismatch": "La clave no coincide.",
+      "delete": "Borrar workspace",
+      "deleting": "Borrando…"
+    },
+    "people": {
+      "created": "Workspace creado. Invita a tu equipo ahora o hazlo más tarde.",
+      "listTitle": "Personas",
+      "you": "(tú)",
+      "role": "Rol de {name}",
+      "grant": "{type, select, project {Proyecto} task {Tarea} other {Recurso}}: {level, select, view {Ver} comment {Comentar} edit {Editar} other {—}}",
+      "remove": "Quitar del workspace",
+      "removeConfirm": "¿Quitar a {name} del workspace? Pierde el acceso al momento.",
+      "removeYes": "Sí, quitar",
+      "cancel": "No, mantener",
+      "removed": "{name} ya no está en el workspace.",
+      "roleChanged": "Rol de {name} cambiado.",
+      "inviteTitle": "Invitar",
+      "email": "Email",
+      "emailInvalid": "Escribe un email válido.",
+      "inviteRole": "Rol",
+      "invite": "Enviar invitación",
+      "inviting": "Enviando…",
+      "invited": "Invitación enviada a {email}.",
+      "invitedNoEmail": "Invitación creada para {email}, pero el email no se ha podido enviar. Usa «Reenviar».",
+      "alreadyMember": "Esa persona ya está en el workspace.",
+      "pendingTitle": "Pendientes · {count}",
+      "noPending": "No hay invitaciones pendientes.",
+      "expires": "Caduca el {date}",
+      "expired": "Vencida",
+      "resend": "Reenviar",
+      "resent": "Invitación reenviada a {email}.",
+      "cancelInvitation": "Cancelar invitación",
+      "canceled": "Invitación a {email} cancelada.",
+      "resentNoEmail": "Invitación a {email} renovada, pero el email no se ha podido enviar. Vuelve a intentarlo.",
+      "changeRole": "Cambiar rol",
+      "grantsLost": "Al dejar de ser invitado pierde sus grants, y no vuelven si vuelve a serlo."
+    },
+    "ownership": {
+      "intro": "La propiedad pasa a un administrador; tú pasas a ser administrador.",
+      "noAdmins": "Para transferir la propiedad, primero nombra administrador a alguien en Personas.",
+      "toPeople": "Ir a Personas",
+      "target": "Nuevo propietario",
+      "confirmKey": "Escribe la clave del workspace para confirmar",
+      "keyMismatch": "La clave no coincide.",
+      "targetGone": "Esa persona ya no es administradora. Elige otra.",
+      "transfer": "Transferir la propiedad",
+      "transferring": "Transfiriendo…"
+    }
   }
 }

@@ -3,13 +3,14 @@
 import { isPublicError } from "@foco/api";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { LOGIN_PATH, RETURN_PARAM } from "../proxy";
+import { LOGIN_PATH, PATH_HEADER, RETURN_PARAM } from "../proxy";
 import { server } from "./services";
 
 type Api = ReturnType<ReturnType<typeof server>["callApi"]>;
 
-/** Ejecuta `read` con la sesión de la petición; `path` es la ruta a la que volver tras entrar. */
-export async function loadFromApi<T>(path: string, read: (api: Api) => Promise<T>): Promise<T> {
+/** Ejecuta `read` con la sesión de la petición. Sin sesión, vuelve tras entrar a la ruta pedida
+ * con su consulta (la pone el proxy). */
+export async function loadFromApi<T>(read: (api: Api) => Promise<T>): Promise<T> {
   // Primero las cabeceras: hacen la página dinámica antes de crear los servicios, que en
   // `next build` no tienen variables de entorno.
   const requestHeaders = await headers();
@@ -25,5 +26,6 @@ export async function loadFromApi<T>(path: string, read: (api: Api) => Promise<T
   }
   // Fuera del try: `redirect` y `notFound` se señalan lanzando.
   if (outcome === "missing") notFound();
+  const path = requestHeaders.get(PATH_HEADER) ?? "/";
   redirect(`${LOGIN_PATH}?${new URLSearchParams({ [RETURN_PARAM]: path })}`);
 }

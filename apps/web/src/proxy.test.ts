@@ -22,6 +22,15 @@ describe("auth.protected-route-redirects", () => {
     },
   );
 
+  test("con sesión, la página recibe la ruta pedida con su consulta; la del cliente no cuenta", () => {
+    const response = proxy(
+      new NextRequest(`${ORIGIN}/me?origen=correo`, {
+        headers: { cookie: "better-auth.session_token=x.y", "x-foco-path": "//malo.test" },
+      }),
+    );
+    expect(response.headers.get("x-middleware-request-x-foco-path")).toBe("/me?origen=correo");
+  });
+
   test("la consulta de la ruta viaja en volver, codificada", () => {
     const response = proxy(request("/w/estudio/p/web/b/tablero?vista=lista&orden=fecha"));
     const location = new URL(response.headers.get("location") ?? "");

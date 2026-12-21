@@ -1,17 +1,18 @@
 "use client";
 
 // Crear workspace (FLUJO §2): nombre, clave sugerida desde el nombre (editable hasta crear) y la
-// dirección que tendrá. Al crear, el workspace pasa a ser el activo y se va a su inicio.
+// dirección que tendrá. Al crear, el workspace pasa a ser el activo y se ofrece invitar personas
+// (ahora o más tarde) antes de su inicio.
 import { zodResolver } from "@hookform/resolvers/zod";
 import { newWorkspaceInput, type NewWorkspaceInput } from "@foco/core/workspace-forms";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { TRPCClientError } from "@trpc/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { FormMessage } from "../../../components/account/account-shell";
 import { authPost } from "../../../components/account/auth-api";
 import { useHydrated } from "../../../components/account/use-hydrated";
+import { apiError } from "../../../components/api/errors";
 import { useTRPC } from "../../../components/api/trpc";
 import { Button } from "../../../components/ui/button";
 import { TextField } from "../../../components/ui/text-field";
@@ -22,14 +23,6 @@ const DEBOUNCE_MS = 400;
 /** Lo más largo que acepta la API al sugerir (`shortText`). */
 const SUGGEST_MAX = 200;
 
-function errorData(error: unknown): { code?: string; reason?: string } {
-  if (!(error instanceof TRPCClientError)) return {};
-  const data: unknown = error.data;
-  return typeof data === "object" && data !== null
-    ? (data as { code?: string; reason?: string })
-    : {};
-}
-
 export function NewWorkspaceForm({ host }: { host: string }) {
   const t = useTranslations("newWorkspace");
   const te = useTranslations("account.errors");
@@ -37,7 +30,8 @@ export function NewWorkspaceForm({ host }: { host: string }) {
   const hydrated = useHydrated();
   const [leaving, setLeaving] = useState(false);
   /** Workspace creado que no se pudo activar: se reintenta sin volver a crearlo. */
-  const [unopened, setUnopened] = useState<string | null>(null);
+  const [unopened, setUnopened] = useState<{ workspaceId: string; slug: string } | null>(null);
+  const queryClient = useQueryClient();
   const {
     register,
     handleSubmit,
@@ -90,24 +84,30 @@ export function NewWorkspaceForm({ host }: { host: string }) {
 
   const create = useMutation(trpc.workspaces.create.mutationOptions());
 
-  async function open(workspaceId: string) {
+  async function open(created: { workspaceId: string; slug: string }) {
     setLeaving(true);
-    const result = await authPost("/organization/set-active", { organizationId: workspaceId });
+    const result = await authPost("/organization/set-active", {
+      organizationId: created.workspaceId,
+    });
     if (result.status === 200) {
-      window.location.assign("/me");
+      window.location.assign(`/w/${encodeURIComponent(created.slug)}/ajustes/personas?nuevo=1`);
       return;
     }
     setLeaving(false);
-    setUnopened(workspaceId);
+    setUnopened(created);
   }
 
   async function onSubmit(values: NewWorkspaceInput) {
     if (suggesting) return;
     try {
       const created = await create.mutateAsync(values);
-      await open(created.workspaceId);
+      await open(created);
     } catch (error) {
-      const { code, reason } = errorData(error);
+      const { code, reason } = apiError(error);
+      // La sugerencia en caché pudo quedar ocupada: se vuelve a pedir (sin pisar una clave escrita).
+      if (reason === "key_taken" || reason === "slug_taken") {
+        void queryClient.invalidateQueries(trpc.workspaces.suggestKey.pathFilter());
+      }
       if (reason === "key_taken" || reason === "key_invalid") {
         // Si la clave cambió mientras se enviaba, el error era de la anterior.
         if (getValues("key").trim().toUpperCase() !== values.key) return;

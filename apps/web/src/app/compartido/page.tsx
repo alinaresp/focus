@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SharedPage() {
   // Solo comprueba la sesión: sin ella, a entrar y volver aquí.
-  await loadFromApi("/compartido", (api) => api.workspaces.home());
+  await loadFromApi((api) => api.workspaces.home());
   const t = await getTranslations("shared");
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 p-4 md:p-8">

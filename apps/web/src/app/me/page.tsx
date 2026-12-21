@@ -2,7 +2,9 @@
 // activo. Quien no tiene workspace propio va a crear uno o a lo compartido, según `core`.
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { buttonClass } from "../../components/ui/button";
 import { ActivateWorkspace } from "../../components/api/activate-workspace";
 import { loadFromApi } from "../../server/api";
 
@@ -12,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MyTasksPage() {
-  const home = await loadFromApi("/me", (api) => api.workspaces.home());
+  const home = await loadFromApi((api) => api.workspaces.home());
   if (home.to === "create") redirect("/w/nuevo");
   if (home.to === "shared") redirect("/compartido");
   const t = await getTranslations("myTasks");
@@ -26,6 +28,12 @@ export default async function MyTasksPage() {
       </p>
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
       <p className="text-muted-foreground">{t("empty")}</p>
+      <Link
+        href={`/w/${encodeURIComponent(home.workspace.slug)}/ajustes/general`}
+        className={buttonClass("secondary", "self-start")}
+      >
+        {t("settings")}
+      </Link>
     </main>
   );
 }

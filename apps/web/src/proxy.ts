@@ -6,6 +6,9 @@ import { type NextRequest, NextResponse } from "next/server";
 
 export const LOGIN_PATH = "/entrar";
 export const RETURN_PARAM = "volver";
+/** Cabecera con la ruta pedida y su consulta, para que una página sepa adónde volver tras entrar
+ * (`loadFromApi`). La pone siempre este proxy: lo que mande el cliente se sustituye. */
+export const PATH_HEADER = "x-foco-path";
 
 /** Páginas abiertas sin sesión, con sus subrutas. */
 const PUBLIC_PAGES = ["/registro", "/entrar", "/verificar", "/recuperar", "/invitacion"];
@@ -16,7 +19,11 @@ export function isPublicPage(pathname: string): boolean {
 
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
-  if (isPublicPage(pathname) || getSessionCookie(request) !== null) return NextResponse.next();
+  if (isPublicPage(pathname) || getSessionCookie(request) !== null) {
+    const headers = new Headers(request.headers);
+    headers.set(PATH_HEADER, `${pathname}${search}`);
+    return NextResponse.next({ request: { headers } });
+  }
   const login = new URL(LOGIN_PATH, request.nextUrl.origin);
   login.searchParams.set(RETURN_PARAM, `${pathname}${search}`);
   return NextResponse.redirect(login);

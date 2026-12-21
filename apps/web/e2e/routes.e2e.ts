@@ -21,7 +21,7 @@ test("con una cookie de sesión que ya no vale, una página lleva a /entrar (no 
   await context.addCookies([
     { name: "better-auth.session_token", value: "caducada.firma", url: "http://localhost:3100" },
   ]);
-  for (const path of ["/me", "/w/nuevo", "/compartido"]) {
+  for (const path of ["/me?origen=correo", "/w/nuevo", "/compartido"]) {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
     const url = new URL(page.url());
