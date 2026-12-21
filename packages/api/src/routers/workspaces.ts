@@ -1,0 +1,64 @@
+// Workspaces (PRD §6.2–§6.3, FLUJO §2 y §5): listar, sugerir clave, crear, renombrar, borrar y
+// transferir la propiedad. Solo validan la entrada y llaman a `core`.
+import {
+  createWorkspace,
+  deleteWorkspace,
+  listWorkspaces,
+  renameWorkspace,
+  suggestWorkspaceKey,
+  transferOwnership,
+} from "@foco/core";
+import { z } from "zod";
+import { deliver } from "../deliver";
+import { freshSessionProcedure, router, sessionProcedure } from "../trpc";
+import { id, keyText, shortText, workspaceRef } from "./inputs";
+
+export const workspacesRouter = router({
+  list: sessionProcedure.query(({ ctx }) => listWorkspaces(ctx.services.db, { actor: ctx.actor })),
+
+  suggestKey: sessionProcedure.input(z.strictObject({ name: shortText })).query(({ ctx, input }) =>
+    suggestWorkspaceKey(ctx.services.db, {
+      actor: ctx.actor,
+      signupEmails: ctx.services.signupEmails,
+      name: input.name,
+    }),
+  ),
+
+  create: freshSessionProcedure
+    .input(z.strictObject({ name: shortText, key: keyText }))
+    .mutation(({ ctx, input }) =>
+      createWorkspace(ctx.services.db, {
+        actor: ctx.actor,
+        signupEmails: ctx.services.signupEmails,
+        ...input,
+      }),
+    ),
+
+  rename: freshSessionProcedure
+    .input(workspaceRef.extend({ name: shortText }))
+    .mutation(({ ctx, input }) => renameWorkspace(ctx.services.db, { actor: ctx.actor, ...input })),
+
+  delete: freshSessionProcedure
+    .input(workspaceRef.extend({ confirmKey: keyText }))
+    .mutation(async ({ ctx, input }) => {
+      await deleteWorkspace(ctx.services.db, { actor: ctx.actor, ...input });
+      return { deleted: true as const };
+    }),
+
+  transferOwnership: freshSessionProcedure
+    .input(workspaceRef.extend({ toUserId: id, confirmKey: keyText }))
+    .mutation(async ({ ctx, input }) => {
+      const { ownerId, email } = await transferOwnership(ctx.services.db, {
+        actor: ctx.actor,
+        ...input,
+      });
+      const { workspaceSlug, ...params } = email;
+      const emailSent = await deliver(ctx, "ownership-transfer", () =>
+        ctx.services.mailer.ownershipTransfer({
+          ...params,
+          url: `${ctx.services.appUrl}/w/${encodeURIComponent(workspaceSlug)}`,
+        }),
+      );
+      return { ownerId, emailSent };
+    }),
+});

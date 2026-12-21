@@ -4,7 +4,7 @@
 import { and, eq } from "drizzle-orm";
 import { type Actor, authorize } from "../../auth/can";
 import { resolveWorkspace } from "../../auth/resolve";
-import { member, organization } from "../../db/schema/auth";
+import { member, organization, user } from "../../db/schema/auth";
 import { Forbidden, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { writeUseCase } from "../define";
@@ -58,6 +58,24 @@ export const transferOwnership = writeUseCase(
       actor: eventActor(actor),
       payload: { fromUserId: actor.userId, toUserId: input.toUserId },
     });
-    return { ownerId: input.toUserId };
+    // Datos del email de cuenta al nuevo owner (PRD §6.1.6), leídos ya con el cambio hecho.
+    const [mail] = await tx
+      .select({
+        to: user.email,
+        name: user.name,
+        workspaceName: organization.name,
+        workspaceSlug: organization.slug,
+      })
+      .from(user)
+      .innerJoin(organization, eq(organization.id, workspace.workspaceId))
+      .where(eq(user.id, input.toUserId));
+    const [previous] = await tx
+      .select({ name: user.name })
+      .from(user)
+      .where(eq(user.id, actor.userId));
+    return {
+      ownerId: input.toUserId,
+      email: { ...mail!, previousOwnerName: previous?.name ?? "" },
+    };
   },
 );

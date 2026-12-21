@@ -38,8 +38,13 @@ export interface AuthDeps {
   signupEmails: readonly string[];
   mailer: AccountMailer;
   log: Logger;
-  /** Solo tests: se llama entre la comprobación de membresía de Foco y la del plugin en `set-active`. */
-  testHooks?: { afterSetActiveCheck?: () => Promise<void> };
+  /** Solo tests: pausas en puntos de carrera. `afterSetActiveCheck`, entre la comprobación de
+   * membresía de Foco y la del plugin en `set-active`; `beforeSessionCreate`, al crear una sesión,
+   * después de comprobar la contraseña y antes de escribir la fila. */
+  testHooks?: {
+    afterSetActiveCheck?: () => Promise<void>;
+    beforeSessionCreate?: () => Promise<void>;
+  };
 }
 
 export const AUTH_BASE_PATH = "/api/auth";
@@ -162,17 +167,34 @@ const identityOf = (account: { email: string } & Record<string, unknown>) => ({
 /** Longitudes máximas de lo que va en la cookie de sesión cacheada (y en la base). */
 const PROFILE_LIMITS = { name: 100, image: 2048 } as const;
 
+/** Avatar: solo una URL `https:` en ASCII imprimible, que JSON no escapa (la cookie cacheada no
+ * crece más allá de su longitud) y sin credenciales. */
+function isAvatarUrl(value: string): boolean {
+  if (!/^[\x21-\x7e]+$/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
+}
+
 /** Handle, zona horaria, nombre e imagen del cuerpo, al registrarse o al editar la cuenta. */
 function checkProfile(body: Record<string, unknown>, required: boolean) {
+  const reject400 = (field: string) =>
+    reject("BAD_REQUEST", `INVALID_${field.toUpperCase()}`, `Invalid ${field}`);
+  // El nombre nunca se borra: `null` llegaría a la base como error.
+  if ("name" in body && body["name"] === null) throw reject400("name");
   for (const [field, max] of Object.entries(PROFILE_LIMITS)) {
     const value = body[field];
     if (value === undefined || value === null) continue;
     if (
       typeof value !== "string" ||
       [...value].length > max ||
-      (field === "name" && value.trim() === "")
+      (field === "name" && value.trim() === "") ||
+      (field === "image" && !isAvatarUrl(value))
     ) {
-      throw reject("BAD_REQUEST", `INVALID_${field.toUpperCase()}`, `Invalid ${field}`);
+      throw reject400(field);
     }
   }
   if ((required || "handle" in body) && !handleSchema.safeParse(body["handle"]).success) {
@@ -452,6 +474,7 @@ export function createAuth(deps: AuthDeps) {
       session: {
         create: {
           before: async (created, context) => {
+            await deps.testHooks?.beforeSessionCreate?.();
             const startedAt = context?.request && authenticatedAtByRequest.get(context.request);
             if (startedAt === undefined) return;
             return { data: { ...created, authenticatedAt: startedAt } };

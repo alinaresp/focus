@@ -1,12 +1,13 @@
 // Crear un workspace (PRD §6.2, FLUJO §2): solo con sesión y solo cuentas verificadas de la lista
 // permitida. El creador queda como owner. No toca la sesión: la web fija el activo con `set-active`
 // (TRD H4), que reescribe la cookie cacheada.
-import { eq, like } from "drizzle-orm";
+import { like } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
-import { member, organization, user } from "../../db/schema/auth";
-import { Conflict, Invalid, NotFound } from "../../errors";
+import { member, organization } from "../../db/schema/auth";
+import { Conflict, Invalid } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { workspaceKey, workspaceName } from "../../schemas/workspace";
+import { assertCanCreateWorkspaces } from "../../workspaces/creators";
 import { baseSlug, freeSlug, slugPrefix } from "../../workspaces/naming";
 import { writeUseCase } from "../define";
 
@@ -30,15 +31,7 @@ export const createWorkspace = writeUseCase(
   ): Promise<{ workspaceId: string; key: string; slug: string }> => {
     const { actor } = input;
     // Para quien no puede crear, la opción no existe: 404, como la ruta /w/nuevo (PRD §6.2).
-    if (actor.via !== "session") throw new NotFound("workspace.create");
-    const [account] = await tx
-      .select({ email: user.email, verified: user.emailVerified })
-      .from(user)
-      .where(eq(user.id, actor.userId));
-    const allowed = new Set(input.signupEmails.map((email) => email.trim().toLowerCase()));
-    if (account === undefined || !account.verified || !allowed.has(account.email.toLowerCase())) {
-      throw new NotFound("workspace.create");
-    }
+    const creatorId = await assertCanCreateWorkspaces(tx, actor, input.signupEmails);
 
     const name = workspaceName.safeParse(input.name);
     if (!name.success) throw new Invalid("name_invalid", ["name"]);
@@ -74,7 +67,7 @@ export const createWorkspace = writeUseCase(
     }
     await tx
       .insert(member)
-      .values({ organizationId: workspaceId, userId: actor.userId, role: "owner" });
+      .values({ organizationId: workspaceId, userId: creatorId, role: "owner" });
     await emit({
       type: "workspace.created",
       workspaceId,

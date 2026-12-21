@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
-import { Forbidden } from "../../errors";
+import { NotFound } from "../../errors";
 import { keyCandidates } from "../../workspaces/naming";
 import { suggestWorkspaceKey } from "./suggest-key";
 
@@ -31,10 +31,22 @@ describe("clave sugerida", () => {
     // FOC y OTR existen en el mundo: «Foco» sugiere la siguiente libre.
     const { key } = await suggestWorkspaceKey(db, {
       actor: session(world.people.owner),
+      signupEmails: ["owner@foco.test"],
       name: "Foco",
     });
     expect(key).not.toBe("FOC");
     expect(key).toMatch(/^[A-Z]{2,5}$/);
+  });
+
+  test("fuera de la lista permitida o sin verificar, 404: no se sondean las claves", async () => {
+    for (const [userId, emails] of [
+      [world.people.member, ["owner@foco.test"]],
+      [world.people.owner, []],
+    ] as const) {
+      await expect(
+        suggestWorkspaceKey(db, { actor: session(userId), signupEmails: emails, name: "Foco" }),
+      ).rejects.toBeInstanceOf(NotFound);
+    }
   });
 
   test("solo con sesión", async () => {
@@ -46,8 +58,8 @@ describe("clave sugerida", () => {
       tokenId: crypto.randomUUID(),
       client: "cli" as const,
     };
-    await expect(suggestWorkspaceKey(db, { actor: token, name: "X" })).rejects.toBeInstanceOf(
-      Forbidden,
-    );
+    await expect(
+      suggestWorkspaceKey(db, { actor: token, signupEmails: ["owner@foco.test"], name: "X" }),
+    ).rejects.toBeInstanceOf(NotFound);
   });
 });

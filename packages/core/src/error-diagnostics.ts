@@ -13,6 +13,13 @@ function isQueryError(error: Error): error is Error & { query: string; params: u
   return typeof candidate.query === "string" && Array.isArray(candidate.params);
 }
 
+function isZodError(
+  error: Error,
+): error is Error & { issues: { path: PropertyKey[]; code: string }[] } {
+  const issues = (error as { issues?: unknown }).issues;
+  return error.name === "ZodError" && Array.isArray(issues);
+}
+
 function sqlState(error: Error): string | undefined {
   const code = (error as { code?: unknown }).code;
   return typeof code === "string" && SQLSTATE.test(code) ? code : undefined;
@@ -30,6 +37,16 @@ export interface DiagnosticOptions {
 
 function describe(error: Error, options: DiagnosticOptions): Diagnostic {
   if (isWrapper(error)) return { name: error.name, code: (error as { code?: unknown }).code };
+  // Un ZodError cita en su mensaje los valores rechazados: solo la ruta y el código de cada fallo.
+  if (isZodError(error)) {
+    return {
+      name: error.name,
+      issues: error.issues.slice(0, 20).map((issue) => ({
+        path: issue.path.map((part) => (/^[A-Za-z0-9_]{1,64}$/.test(String(part)) ? part : "?")),
+        code: issue.code,
+      })),
+    };
+  }
   // El parser de JSON puede citar la entrada rechazada en su mensaje y su traza.
   if (error.name === "SyntaxError" || options.messages === false) return { name: error.name };
   if (isQueryError(error)) {

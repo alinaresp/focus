@@ -80,6 +80,23 @@ describe("auth.invite-resend-uses-current-data", () => {
   });
 });
 
+describe("reenviar una manipulada", () => {
+  test("con el grant fuera de esquema, de otro workspace o ausente en un guest: 404", async () => {
+    const valid = { resourceType: "project", resourceId: world.resources.project, level: "view" };
+    for (const tampered of [
+      { ...valid, level: "owner" },
+      { ...valid, resourceId: world.spare.otrProject },
+      null,
+    ]) {
+      const id = await invited({ email: "trampa@foco.test", role: "guest", grant: valid });
+      await db.update(invitation).set({ grant: tampered }).where(eq(invitation.id, id));
+      await expect(resendInvitation(db, { ...asAdmin(), invitationId: id })).rejects.toBeInstanceOf(
+        NotFound,
+      );
+    }
+  });
+});
+
 describe("quién reenvía", () => {
   test("member, ajenos y tokens no; ids ajenos o inventados, 404", async () => {
     const id = world.invitations.outsiderToFoc;

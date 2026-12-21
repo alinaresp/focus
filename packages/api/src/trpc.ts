@@ -1,14 +1,19 @@
 // Instancia de tRPC de Foco. Todo procedimiento parte de `procedure`, cuyo primer middleware traduce
 // los errores (errors.ts) y registra el detalle; el formateador solo deja salir lo público.
-import { errorDiagnostics, type createLogger } from "@foco/core";
-import { initTRPC } from "@trpc/server";
+import { type Actor, errorDiagnostics, type createLogger } from "@foco/core";
+import { initTRPC, TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import { TRPC_ERROR_CODES_BY_KEY } from "@trpc/server/rpc";
 import { PublicError, toPublicError, type PublicErrorData } from "./errors";
+import type { Services, SessionInfo } from "./services";
 
 export interface Context {
   requestId: string;
   log: ReturnType<typeof createLogger>;
+  services: Services;
+  /** La sesión se lee al usarla, dentro de los middlewares: si falla, el error pasa por
+   * `translateErrors` y queda en el log con el `requestId`. */
+  session: (fresh: boolean) => Promise<SessionInfo | null>;
 }
 
 const t = initTRPC.context<Context>().create({
@@ -57,3 +62,22 @@ const translateErrors = t.middleware(async ({ ctx, next, path }) => {
 
 export const router = t.router;
 export const procedure = t.procedure.use(translateErrors);
+
+/** Actor de sesión (TRD §9): sin sesión, UNAUTHORIZED. */
+function withSession(fresh: boolean) {
+  return procedure.use(async ({ ctx, next }) => {
+    const session = await ctx.session(fresh);
+    if (session === null) throw new TRPCError({ code: "UNAUTHORIZED" });
+    const actor: Actor = {
+      via: "session",
+      userId: session.userId,
+      activeWorkspaceId: session.activeWorkspaceId,
+    };
+    return next({ ctx: { actor } });
+  });
+}
+
+/** Lecturas: la sesión puede venir de la cookie cacheada (60 s). */
+export const sessionProcedure = withSession(false);
+/** Gestión de cuenta, workspace y personas: sesión leída de la base (una revocada no administra). */
+export const freshSessionProcedure = withSession(true);

@@ -615,6 +615,25 @@ describe("auth.password-change-closes-sessions", () => {
     expect(update.status).toBe(400);
   });
 
+  test("nombre nulo o avatar que no es una URL https ASCII: 400; uno válido o quitarlo, sí", async () => {
+    const cookies = (await t.signIn("quique@foco.test", NEW_STRONG_PASSWORD)).cookies;
+    const update = (body: unknown) => t.call("/update-user", { body, cookies });
+    for (const body of [
+      { name: null },
+      { image: "http://foco.test/a.png" },
+      { image: "javascript:alert(1)" },
+      { image: "https://ejemplo.com/ñandú.png" },
+      { image: `https://ejemplo.com/${"\u00e9".repeat(10)}` },
+      { image: "https://user:pass@ejemplo.com/a.png" },
+      { image: "https://ejemplo.com/a b.png" },
+      { image: 42 },
+    ]) {
+      expect((await update(body)).status).toBe(400);
+    }
+    expect((await update({ image: "https://ejemplo.com/avatar.png?v=2" })).status).toBe(200);
+    expect((await update({ image: null })).status).toBe(200);
+  });
+
   test("un cambio de contraseña que leyó una credencial ya superada no se escribe", async () => {
     const id = await quiqueId();
     const [before] = await db

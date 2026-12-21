@@ -8,6 +8,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Writable } from "node:stream";
 import { z } from "zod";
 import { ERROR_MESSAGES, PublicError } from "./errors";
+import type { Services } from "./services";
 import { procedure, router } from "./trpc";
 
 const INTERNAL_ID = "0190a000-0000-7000-8000-00000000abcd";
@@ -113,7 +114,13 @@ async function call(
       headers: { "content-type": "application/json" },
       ...(method === "POST" ? { body: raw ?? JSON.stringify(input ?? null) } : {}),
     }),
-    createContext: () => ({ requestId: "req-1234", log }),
+    createContext: () => ({
+      requestId: "req-1234",
+      log,
+      // Estos procedimientos no usan la base ni la sesión.
+      services: {} as Services,
+      session: async () => null,
+    }),
   });
   const text = await response.text();
   return { status: response.status, text, body: JSON.parse(text), logs: lines.join("") };
@@ -226,6 +233,10 @@ describe("api.errors-no-internals", () => {
     expect(result.body.error.message).toBe(ERROR_MESSAGES.INTERNAL_SERVER_ERROR);
     expect(result.body.error.data["fields"]).toBeUndefined();
     expect(result.logs).toContain('"level":50');
+    // El ZodError de salida queda en el log por ruta y código, sin el valor rechazado.
+    expect(result.logs).toContain('"code":"invalid_type"');
+    expect(result.logs).toContain("secretColumn");
+    expect(result.logs).not.toContain("no es un número");
     expectNoLeaks(result);
   });
 

@@ -7,7 +7,7 @@ import {
   type AccountMailer,
   type AuthDeps,
 } from "../src/auth/better-auth";
-import type { TestDb } from "./db";
+import type { Db } from "../src/db/client";
 
 export const APP_URL = "http://foco.test";
 export const SIGNUP_EMAILS = [
@@ -57,7 +57,7 @@ export interface Call {
 }
 
 export function createTestAuth(
-  db: TestDb,
+  db: Db,
   signupEmails: readonly string[] = SIGNUP_EMAILS,
   overrides: {
     mailer?: Partial<AccountMailer>;

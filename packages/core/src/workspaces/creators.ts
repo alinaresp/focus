@@ -1,0 +1,25 @@
+// Quién puede crear workspaces (PRD §6.2, DP-01): una persona con sesión, verificada y de la lista
+// permitida de la instancia. Para el resto la opción no existe: 404, también al sugerir clave, que
+// si no diría qué claves están ocupadas.
+import { eq } from "drizzle-orm";
+import type { Actor } from "../auth/can";
+import type { Tx } from "../db/client";
+import { user } from "../db/schema/auth";
+import { NotFound } from "../errors";
+
+export async function assertCanCreateWorkspaces(
+  tx: Tx,
+  actor: Actor,
+  signupEmails: readonly string[],
+): Promise<string> {
+  if (actor.via !== "session") throw new NotFound("workspace.create");
+  const [account] = await tx
+    .select({ email: user.email, verified: user.emailVerified })
+    .from(user)
+    .where(eq(user.id, actor.userId));
+  const allowed = new Set(signupEmails.map((email) => email.trim().toLowerCase()));
+  if (account === undefined || !account.verified || !allowed.has(account.email.toLowerCase())) {
+    throw new NotFound("workspace.create");
+  }
+  return actor.userId;
+}

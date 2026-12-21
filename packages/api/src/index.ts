@@ -1,6 +1,11 @@
-// Punto de entrada de @foco/api: el router tRPC y su contexto. Los routers de dominio llegan en
-// F0-T13.
+// Punto de entrada de @foco/api: el router tRPC, su contexto y el manejador HTTP.
 export { ERROR_MESSAGES, PublicError, toPublicError } from "./errors";
 export type { PublicErrorData } from "./errors";
-export { procedure, router } from "./trpc";
+export { API_ENDPOINT, createApiHandler } from "./handler";
+export type { ApiHandlerOptions } from "./handler";
+export { appRouter } from "./router";
+export type { AppRouter } from "./router";
+export { sessionReaderFrom } from "./services";
+export type { ApiMailer, Services, SessionInfo, SessionReader } from "./services";
+export { freshSessionProcedure, procedure, router, sessionProcedure } from "./trpc";
 export type { Context } from "./trpc";

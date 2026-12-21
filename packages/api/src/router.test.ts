@@ -1,0 +1,249 @@
+// El router por el adaptador HTTP real: sesión, permisos que vienen de `core`, la lista de personas
+// según el rol (can.member-sees-handles-not-emails) y los errores sin detalles internos
+// (api.errors-no-internals, casos de los routers de dominio).
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createLogger } from "@foco/core";
+import { Writable } from "node:stream";
+import { createTestDb, type TestDb } from "../../core/test/db";
+import { createWorld, type World } from "../../core/test/fixtures/world";
+import { createApiHandler } from "./handler";
+import type { ApiMailer, SessionReader } from "./services";
+
+let db: TestDb;
+let world: World;
+beforeAll(async () => {
+  db = await createTestDb();
+  world = await createWorld(db);
+});
+afterAll(async () => {
+  await db.close();
+});
+
+interface Sent {
+  kind: string;
+  params: Record<string, unknown>;
+}
+
+interface Setup {
+  readSession?: SessionReader;
+  failMail?: boolean;
+}
+
+/** Sesión de test: la cabecera `x-test-user` dice quién llama. */
+const headerSession: SessionReader = async (headers) => {
+  const userId = headers.get("x-test-user");
+  return userId === null ? null : { userId, activeWorkspaceId: null };
+};
+
+async function call(
+  path: string,
+  options: { as?: string; input?: unknown; method?: "GET" | "POST" } & Setup = {},
+) {
+  const lines: string[] = [];
+  const sent: Sent[] = [];
+  const sink = new Writable({
+    write(chunk, _encoding, done) {
+      lines.push(String(chunk));
+      done();
+    },
+  });
+  const record = (kind: string) => async (params: Record<string, unknown>) => {
+    if (options.failMail === true) throw new Error(`smtp rechazó ${String(params["to"])}`);
+    sent.push({ kind, params });
+  };
+  const mailer: ApiMailer = {
+    invitation: record("invitation"),
+    ownershipTransfer: record("ownership-transfer"),
+  };
+  const handler = createApiHandler({
+    services: { db, appUrl: "http://foco.test", signupEmails: ["owner@foco.test"], mailer },
+    readSession: options.readSession ?? headerSession,
+    log: createLogger({ service: "test", level: "debug" }, sink),
+  });
+  const method = options.method ?? "POST";
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (options.as !== undefined) headers["x-test-user"] = options.as;
+  const query =
+    method === "GET" && options.input !== undefined
+      ? `?input=${encodeURIComponent(JSON.stringify(options.input))}`
+      : "";
+  const response = await handler(
+    new Request(`http://foco.test/api/trpc/${path}${query}`, {
+      method,
+      headers,
+      ...(method === "POST" ? { body: JSON.stringify(options.input ?? null) } : {}),
+    }),
+  );
+  const text = await response.text();
+  const body = JSON.parse(text) as {
+    result?: { data: unknown };
+    error?: { message: string; data: Record<string, unknown> };
+  };
+  return { status: response.status, text, body, logs: lines.join(""), sent };
+}
+
+describe("can.member-sees-handles-not-emails (por API)", () => {
+  test("un member recibe nombre, handle y avatar; nunca emails ni roles", async () => {
+    const res = await call("people.list", {
+      as: world.people.member,
+      method: "GET",
+      input: { workspaceId: world.workspaces.foc },
+    });
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain("@foco.test");
+    expect(res.text).not.toContain('"role"');
+    expect(res.text).not.toContain("invitations");
+    const data = res.body.result?.data as { view: string; people: Record<string, unknown>[] };
+    expect(data.view).toBe("basic");
+    expect(Object.keys(data.people[0]!).sort()).toEqual(["handle", "image", "name", "userId"]);
+  });
+
+  test("el admin recibe emails, roles e invitaciones; un guest, 403", async () => {
+    const admin = await call("people.list", {
+      as: world.people.admin,
+      method: "GET",
+      input: { workspaceId: world.workspaces.foc },
+    });
+    expect(admin.text).toContain("guest_view@foco.test");
+    expect(admin.text).toContain("outsider@foco.test");
+    const guest = await call("people.list", {
+      as: world.people.guestView,
+      method: "GET",
+      input: { workspaceId: world.workspaces.foc },
+    });
+    expect(guest.status).toBe(403);
+  });
+});
+
+describe("api.errors-no-internals (routers de dominio)", () => {
+  test("sin sesión: 401 con mensaje fijo", async () => {
+    const res = await call("workspaces.list", { method: "GET" });
+    expect(res.status).toBe(401);
+    expect(res.body.error?.message).toBe("Inicia sesión para continuar.");
+  });
+
+  test("si leer la sesión falla: 500 genérico con requestId, y el log lo tiene con ese id", async () => {
+    const res = await call("workspaces.list", {
+      method: "GET",
+      readSession: async () => {
+        throw new Error("connect ECONNREFUSED 10.0.0.5:5432 (base foco_prod)");
+      },
+    });
+    expect(res.status).toBe(500);
+    expect(res.text).not.toContain("ECONNREFUSED");
+    const requestId = res.body.error?.data["requestId"];
+    expect(typeof requestId).toBe("string");
+    expect(res.logs).toContain(String(requestId));
+    expect(res.logs).toContain("error interno en tRPC");
+  });
+
+  test("un id de workspace ajeno o mal formado: 404 sin detalles", async () => {
+    for (const workspaceId of [world.workspaces.otr, "no-es-un-uuid' OR 1=1"]) {
+      const res = await call("people.list", {
+        as: world.people.member,
+        method: "GET",
+        input: { workspaceId },
+      });
+      expect(res.status).toBe(404);
+      expect(res.text).not.toContain(world.workspaces.otr);
+      expect(res.text).not.toContain("OR 1=1");
+    }
+  });
+
+  test("entrada de más (campos extra o cadenas enormes): 400 sin citar valores", async () => {
+    const res = await call("workspaces.rename", {
+      as: world.people.owner,
+      input: { workspaceId: world.workspaces.foc, name: "x".repeat(5000), extra: "<script>" },
+    });
+    expect(res.status).toBe(400);
+    expect(res.text).not.toContain("xxxxx");
+    expect(res.text).not.toContain("<script>");
+    expect(res.logs).not.toContain("xxxxx");
+  });
+});
+
+describe("invitaciones por la API", () => {
+  test("invitar envía el email tras confirmar, con el enlace de la invitación", async () => {
+    const res = await call("invitations.create", {
+      as: world.people.admin,
+      input: { workspaceId: world.workspaces.foc, email: "nueva@foco.test", role: "member" },
+    });
+    expect(res.status).toBe(200);
+    const data = res.body.result?.data as { invitationId: string; emailSent: boolean };
+    expect(data.emailSent).toBe(true);
+    expect(res.sent).toEqual([
+      {
+        kind: "invitation",
+        params: {
+          to: "nueva@foco.test",
+          inviterName: "admin",
+          workspaceName: "Foco",
+          access: { kind: "role", role: "member" },
+          expiresInDays: 7,
+          url: `http://foco.test/invitacion/${data.invitationId}`,
+        },
+      },
+    ]);
+  });
+
+  test("si el email falla, la invitación queda y el log no lleva el destinatario", async () => {
+    const res = await call("invitations.create", {
+      as: world.people.admin,
+      input: { workspaceId: world.workspaces.foc, email: "fallo@foco.test", role: "member" },
+      failMail: true,
+    });
+    expect(res.status).toBe(200);
+    expect((res.body.result?.data as { emailSent: boolean }).emailSent).toBe(false);
+    expect(res.logs).toContain("no se pudo enviar el email");
+    expect(res.logs).not.toContain("fallo@foco.test");
+  });
+
+  test("aceptar por la API crea la membresía; otra cuenta recibe 403", async () => {
+    const id = world.invitations.outsiderToFoc;
+    const other = await call("invitations.accept", {
+      as: world.people.member,
+      input: { invitationId: id },
+    });
+    expect(other.status).toBe(403);
+    const res = await call("invitations.accept", {
+      as: world.people.outsider,
+      input: { invitationId: id },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.result?.data).toMatchObject({
+      workspaceId: world.workspaces.foc,
+      role: "member",
+    });
+  });
+});
+
+describe("workspaces por la API", () => {
+  test("transferir la propiedad envía el email al nuevo owner", async () => {
+    const res = await call("workspaces.transferOwnership", {
+      as: world.people.owner,
+      input: { workspaceId: world.workspaces.foc, toUserId: world.people.admin, confirmKey: "FOC" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.sent).toEqual([
+      {
+        kind: "ownership-transfer",
+        params: {
+          to: "admin@foco.test",
+          name: "admin",
+          previousOwnerName: "owner",
+          workspaceName: "Foco",
+          url: "http://foco.test/w/foco",
+        },
+      },
+    ]);
+  });
+
+  test("sugerir clave fuera de la lista permitida: 404", async () => {
+    const res = await call("workspaces.suggestKey", {
+      as: world.people.member,
+      method: "GET",
+      input: { name: "Foco" },
+    });
+    expect(res.status).toBe(404);
+  });
+});

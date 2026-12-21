@@ -282,7 +282,7 @@ Un evento solo se reenvía por los canales que lo contienen (por sus `workspace_
 
 | Cliente | Mecanismo | Actor resultante |
 |---|---|---|
-| Web | Cookie de sesión de Better Auth con `cookieCache` (`maxAge` 60 s); `auth.api.getSession` en el contexto de tRPC. El handshake del socket y los casos de uso de cuenta y de workspace (sesiones, contraseña, roles, propiedad) usan `getSession` con `query: { disableCookieCache: true }`, que lee la sesión de la base: una sesión revocada no abre sockets ni administra nada. | `{ via: 'session', userId, activeWorkspaceId: session.activeOrganizationId }` |
+| Web | Cookie de sesión de Better Auth con `cookieCache` (`maxAge` 60 s); `auth.api.getSession` en el contexto de tRPC, leída al usarla (un fallo queda en el log con el `requestId`): las consultas aceptan la cookie cacheada y toda mutación de cuenta, workspace y personas la lee de la base. El handshake del socket y los casos de uso de cuenta y de workspace (sesiones, contraseña, roles, propiedad) usan `getSession` con `query: { disableCookieCache: true }`, que lee la sesión de la base: una sesión revocada no abre sockets ni administra nada. | `{ via: 'session', userId, activeWorkspaceId: session.activeOrganizationId }` |
 | CLI | `Authorization: Bearer foco_pat_…`, `X-Foco-Workspace: <clave>` y `X-Foco-Client: cli` | `{ via: 'token', …, client: 'cli' }` |
 | MCP | Igual que el CLI (reusa su credencial) con `X-Foco-Client: mcp` y `X-Foco-Client-Label: <clientInfo.name del cliente MCP>` | `{ via: 'token', …, client: 'mcp', clientLabel }` |
 
