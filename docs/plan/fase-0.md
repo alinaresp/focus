@@ -53,7 +53,7 @@
   ```
 
 ### F0-T03 · Validación de mensajes de commit y hooks
-- [ ] Hecha
+- [x] Hecha
 - **Hito:** 1.
 - **Hace:** `scripts/check-commit-msg.ts` con las listas de tipos, ámbitos y gitmoji de [ESTANDARES §9](../ESTANDARES.md#9-commits-ramas-y-pull-requests) (ignorando U+FE0F), y comprobación de cuerpo, pies y `!`/💥/`BREAKING CHANGE`. `lefthook.yml` con `pre-commit` (lint, fmt, gitleaks sobre lo preparado), `commit-msg` y `pre-push`.
 - **Tests primero:** `repo.commit-msg-rejects-invalid` (tabla de mensajes válidos e inválidos).
@@ -398,7 +398,7 @@
 ### F0-T20 · Integración continua
 - [ ] Hecha
 - **Hito:** 5.
-- **Hace:** workflow de GitHub Actions: formato, lint, typecheck, tests, E2E, `scripts/check-secrets.sh` con clon completo (`fetch-depth: 0`), los tests de los scripts (`scripts/*.test.sh`) y validación de todos los mensajes de commit del PR. Pendiente de la revisión de F0-T01: `scripts/check-secrets.sh` guarda la ruta absoluta de su carpeta temporal (un `TMPDIR` relativo lo rompe al cambiar de directorio), con su escenario en el `.test.sh`.
+- **Hace:** workflow de GitHub Actions: formato, lint, typecheck, tests, E2E, `scripts/check-secrets.sh` con clon completo (`fetch-depth: 0`), los tests de los scripts (`scripts/*.test.sh`) y validación de todos los mensajes de commit del PR. Pendiente de la revisión de F0-T01: `scripts/check-secrets.sh` guarda la ruta absoluta de su carpeta temporal (un `TMPDIR` relativo lo rompe al cambiar de directorio), con su escenario en el `.test.sh`. Pendiente de F0-T03: `check-commit-msg.ts` quita solo comentarios con `#`; debe respetar `core.commentChar` si alguien lo configura.
 - **Tests primero:** `ci.blocks-on-failure` (rama de prueba con un fallo de cada tipo).
 - **Commit:**
   ```

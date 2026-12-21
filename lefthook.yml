@@ -1,0 +1,25 @@
+# Hooks de git (ESTANDARES §7). Se instalan con `bunx lefthook install` dentro del contenedor dev,
+# y los commits se hacen allí: los hooks usan el Bun y el gitleaks de la imagen.
+pre-commit:
+  parallel: false
+  commands:
+    lint:
+      run: bun lint --staged
+    format:
+      # Formatea lo preparado y lo vuelve a preparar.
+      run: bun fmt --staged
+    secrets:
+      run: gitleaks git --pre-commit --staged --config .gitleaks.toml --redact --no-banner
+
+commit-msg:
+  commands:
+    message:
+      run: bun scripts/check-commit-msg.ts {1}
+
+pre-push:
+  commands:
+    typecheck:
+      run: bun run typecheck
+    core-tests:
+      # Sin tests todavía (hasta F0-T04) no bloquea; un test que falla, sí.
+      run: bun test --timeout 30000 --pass-with-no-tests packages/core

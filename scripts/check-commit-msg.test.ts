@@ -1,0 +1,120 @@
+// repo.commit-msg-rejects-invalid: tabla de mensajes válidos e inválidos (ESTANDARES §9).
+import { describe, expect, test } from "bun:test";
+import { checkCommitMessage } from "./check-commit-msg";
+
+const body = "- Qué cambia y por qué.";
+const footers =
+  "Tests: repo.commit-msg-rejects-invalid\nRevisión: Codex (sin hallazgos)\nRefs: F0-T03";
+const msg = (header: string, rest = `${body}\n\n${footers}`) => `${header}\n\n${rest}\n`;
+
+const valid: [string, string][] = [
+  ["mensaje completo", msg("chore(repo): 🔨 validar mensajes de commit")],
+  ["gitmoji sin selector de variación", msg("perf(core): \u26A1 acelerar la consulta")],
+  ["gitmoji con selector de variación", msg("perf(core): \u26A1\uFE0F acelerar la consulta")],
+  ["gitmoji con ZWJ", msg("chore(repo): 🧑‍💻 mejorar el entorno")],
+  [
+    "cambio incompatible completo",
+    msg(
+      "feat(core)!: 💥 cursor de reconexión por seq",
+      `${body}\n\nBREAKING CHANGE: el mensaje sub recibe since como seq;\nlos clientes viejos reciben resync.\n${footers}`,
+    ),
+  ],
+  [
+    "pies con continuación sangrada",
+    msg(
+      "fix(web): 🐛 corregir el contraste",
+      `${body}\n\nTests: a.uno, b.dos,\n  c.tres\nRevisión: Codex (1 ronda)\nRefs: F1-T02`,
+    ),
+  ],
+  [
+    "viñeta con continuación sangrada",
+    msg(
+      "fix(web): 🐛 corregir el contraste",
+      `- Primera viñeta larga\n  que sigue aquí.\n- Otra.\n\n${footers}`,
+    ),
+  ],
+  [
+    "comentarios de git ignorados",
+    `${msg("docs(docs): 📝 aclarar el flujo")}# Comentario de git\n`,
+  ],
+];
+
+const invalid: [string, string, string][] = [
+  ["sin gitmoji", msg("chore(repo): validar mensajes"), "gitmoji"],
+  ["gitmoji de otro tipo", msg("feat(core): 🔧 algo nuevo"), "gitmoji"],
+  ["tipo inventado", msg("feature(core): ✨ algo nuevo"), "tipo"],
+  ["ámbito inventado", msg("feat(backend): ✨ algo nuevo"), "ámbito"],
+  ["sin ámbito", msg("feat: ✨ algo nuevo"), "cabecera"],
+  ["título con mayúscula", msg("feat(core): ✨ Algo nuevo"), "minúscula"],
+  ["título con punto final", msg("feat(core): ✨ algo nuevo."), "punto"],
+  ["cabecera de más de 72", msg(`feat(core): ✨ ${"a".repeat(70)}`), "72"],
+  ["sin cuerpo", msg("feat(core): ✨ algo nuevo", footers), "cuerpo"],
+  [
+    "sin línea en blanco tras la cabecera",
+    `feat(core): ✨ algo nuevo\n${body}\n\n${footers}\n`,
+    "blanco",
+  ],
+  [
+    "línea de cuerpo de más de 100",
+    msg("feat(core): ✨ algo nuevo", `- ${"x".repeat(100)}\n\n${footers}`),
+    "100",
+  ],
+  ["sin pies", msg("feat(core): ✨ algo nuevo", body), "Tests"],
+  ["sin Revisión", msg("feat(core): ✨ algo", `${body}\n\nTests: a.b\nRefs: F0-T03`), "Revisión"],
+  ["sin Refs", msg("feat(core): ✨ algo", `${body}\n\nTests: a.b\nRevisión: Codex (ok)`), "Refs"],
+  [
+    "Refs mal formado",
+    msg("feat(core): ✨ algo", `${body}\n\nTests: a.b\nRevisión: Codex (ok)\nRefs: tarea 3`),
+    "Refs",
+  ],
+  [
+    "Revisión sin rellenar",
+    msg("feat(core): ✨ algo", `${body}\n\nTests: a.b\nRevisión: Codex (…)\nRefs: F0-T03`),
+    "Revisión",
+  ],
+  ["! sin 💥 ni BREAKING CHANGE", msg("feat(core)!: ✨ algo"), "💥"],
+  ["! con 💥 sin BREAKING CHANGE", msg("feat(core)!: 💥 algo"), "BREAKING CHANGE"],
+  [
+    "BREAKING CHANGE sin !",
+    msg("feat(core): ✨ algo", `${body}\n\nBREAKING CHANGE: rompe algo.\n${footers}`),
+    "!",
+  ],
+  ["💥 sin !", msg("feat(core): 💥 algo"), "!"],
+  ["mensaje vacío", "\n# solo comentarios\n", "vacío"],
+  [
+    "cuerpo en prosa",
+    msg("feat(core): ✨ algo", `Cambia algo porque sí.\n\n${footers}`),
+    "viñetas",
+  ],
+  [
+    "Revisión sin Codex",
+    msg("feat(core): ✨ algo", `${body}\n\nTests: a.b\nRevisión: pendiente\nRefs: F0-T03`),
+    "Codex (",
+  ],
+];
+
+describe("repo.commit-msg-rejects-invalid", () => {
+  for (const [name, text] of valid) {
+    test(`acepta: ${name}`, () => {
+      expect(checkCommitMessage(text)).toEqual([]);
+    });
+  }
+  for (const [name, text, hint] of invalid) {
+    test(`rechaza: ${name}`, () => {
+      const errors = checkCommitMessage(text);
+      expect(errors.length).toBeGreaterThan(0);
+      expect(errors.join("\n")).toContain(hint);
+    });
+  }
+  test("acepta los commits ya hechos en el repo", () => {
+    const log = Bun.spawnSync(["git", "log", "--format=%B%x00"], { cwd: import.meta.dir });
+    const messages = log.stdout
+      .toString()
+      .split("\0")
+      .map((m) => m.trim())
+      .filter(Boolean);
+    expect(messages.length).toBeGreaterThan(0);
+    for (const m of messages)
+      expect({ m, errors: checkCommitMessage(`${m}\n`) }).toEqual({ m, errors: [] });
+  });
+});
