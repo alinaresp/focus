@@ -2,6 +2,7 @@
 // oscuro, también con errores a la vista.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { linkFromMailbox, signUp } from "./support/account";
 import { expect, test } from "./support/test";
 
 async function violations(page: Page) {
@@ -54,6 +55,42 @@ for (const scheme of ["light", "dark"] as const) {
         expect(await violations(page)).toEqual([]);
       });
     }
+  });
+}
+
+/** Mismas comprobaciones en las pantallas con sesión: una cuenta nueva por tema. */
+const SIGNED_IN = { light: "luz@foco.test", dark: "noche@foco.test" } as const;
+
+for (const scheme of ["light", "dark"] as const) {
+  test.describe(`a11y.axe-pages con sesión (${scheme})`, () => {
+    test.use({ colorScheme: scheme });
+    test("crear workspace, Mis tareas y Compartido conmigo", async ({ page }) => {
+      const check = async (where: string) => {
+        await expect(page.locator("html")).toHaveClass(new RegExp(scheme));
+        expect(await violations(page), where).toEqual([]);
+      };
+      const email = SIGNED_IN[scheme];
+      await signUp(page, email);
+      await page.goto(await linkFromMailbox(page, email, "/verificar?token="));
+      await page.getByRole("button", { name: "Confirmar mi email" }).click();
+      await page.waitForURL("**/w/nuevo");
+      await check("/w/nuevo");
+      await page.getByRole("button", { name: "Crear workspace" }).click();
+      await expect(
+        page.getByText("Escribe un nombre de 1 a 80 caracteres, en una línea."),
+      ).toBeVisible();
+      await check("/w/nuevo con errores");
+      await page.getByLabel("Nombre").fill(scheme === "light" ? "Taller Luz" : "Taller Noche");
+      await expect(page.getByRole("status").filter({ hasText: "/w/taller" })).toBeVisible();
+      await check("/w/nuevo con sugerencia");
+      await page.getByRole("button", { name: "Crear workspace" }).click();
+      await page.waitForURL("**/me");
+      await check("/me");
+      await page.goto("/compartido");
+      await check("/compartido");
+      await page.goto("/w/nuevo");
+      await check("/w/nuevo con vuelta");
+    });
   });
 }
 

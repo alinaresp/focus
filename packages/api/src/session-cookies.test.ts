@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createLogger } from "@foco/core";
 import { createTestAuth } from "../../core/test/auth";
 import { createTestDb, type TestDb } from "../../core/test/db";
-import { createApiHandler } from "./handler";
+import { createApiCaller, createApiHandler } from "./handler";
 import { type Services, sessionReaderFrom } from "./services";
 
 let db: TestDb;
@@ -126,4 +126,33 @@ test("pedir streaming responde 406 sin ejecutar nada; toda respuesta lleva no-st
   const anonymous = await handler(new Request(url));
   expect(anonymous.status).toBe(401);
   expect(anonymous.headers.get("cache-control")).toBe("private, no-store");
+});
+
+test("una página del servidor no alarga la sesión: no podría entregar la cookie renovada", async () => {
+  const t = createTestAuth(db, ["vito@foco.test"]);
+  const cookies = await t.signedIn("vito@foco.test");
+  const sessionOnly = cookies.filter((cookie) => name(cookie).endsWith("session_token"));
+  // Una sesión a una hora de caducar: cualquier lectura que pueda renovarla, la renovaría.
+  // La sesión de esa cookie (verificar abrió otra): el token va antes de la firma.
+  const token = decodeURIComponent(sessionOnly[0]!.split(";")[0]!.split("=")[1]!).split(".")[0];
+  const expiry = async () =>
+    (
+      await db.client.query<{ expires_at: string }>(
+        "SELECT expires_at::text FROM session WHERE token = $1",
+        [token],
+      )
+    ).rows[0]?.expires_at;
+  await db.client.query(
+    "UPDATE session SET expires_at = now() + interval '1 hour' WHERE token = $1",
+    [token],
+  );
+  const before = await expiry();
+  expect(before).toBeDefined();
+  const api = createApiCaller({
+    services: { db, appUrl: "http://foco.test", signupEmails: [] } as unknown as Services,
+    readSession: sessionReaderFrom(t.auth),
+    log: createLogger({ service: "web", level: "silent" }),
+  })(new Headers({ cookie: sessionOnly.join("; ") }));
+  expect(await api.workspaces.list()).toEqual([]);
+  expect(await expiry()).toBe(before);
 });

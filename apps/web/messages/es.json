@@ -95,5 +95,32 @@
     "to": "Para",
     "date": "Fecha",
     "preview": "Contenido del email"
+  },
+  "newWorkspace": {
+    "title": "Nuevo workspace",
+    "name": "Nombre",
+    "nameInvalid": "Escribe un nombre de 1 a 80 caracteres, en una línea.",
+    "key": "Clave",
+    "keyHint": "De 2 a 5 letras. No se puede cambiar después.",
+    "keyPreview": "Las tareas se verán como {key}-1, {key}-2.",
+    "keyInvalid": "Usa de 2 a 5 letras, sin acentos ni números.",
+    "keyTaken": "Esa clave ya la usa otro workspace. Elige otra.",
+    "address": "Dirección",
+    "addressPending": "Se calcula al escribir el nombre.",
+    "submit": "Crear workspace",
+    "submitting": "Creando…",
+    "slugTaken": "Otro workspace acaba de quedarse con esa dirección. Vuelve a intentarlo.",
+    "back": "Volver a Mis tareas",
+    "openFailed": "El workspace está creado, pero no se ha podido abrir. Vuelve a intentarlo.",
+    "open": "Abrir el workspace",
+    "suggestFailed": "No se ha podido sugerir la clave ni calcular la dirección. Escribe la clave tú; la dirección se elige al crear."
+  },
+  "myTasks": {
+    "title": "Mis tareas",
+    "empty": "Aún no tienes tareas."
+  },
+  "shared": {
+    "title": "Compartido conmigo",
+    "empty": "Aún no te han compartido nada."
   }
 }

@@ -9,11 +9,13 @@ export interface SessionInfo {
 
 /** Sesión de la petición. Con `fresh`, leída de la base y no de la cookie cacheada (TRD §9): así
  * se lee en toda gestión de cuenta, workspace y personas. Las cookies que la lectura renueve
- * (la cacheada al caducar, la de sesión al extenderse) se añaden a `responseHeaders`. */
+ * (la cacheada al caducar, la de sesión al extenderse) se añaden a `responseHeaders`; con `null`
+ * nadie las entregaría (una página del servidor) y la sesión no se alarga: si se alargara en la
+ * base sin cookie nueva, la siguiente respuesta que sí puede entregarla ya no la renovaría. */
 export type SessionReader = (
   headers: Headers,
   fresh: boolean,
-  responseHeaders: Headers,
+  responseHeaders: Headers | null,
 ) => Promise<SessionInfo | null>;
 
 type InvitationParams = Omit<InvitationEmail, "invitationId"> & { url: string };
@@ -44,10 +46,10 @@ export function sessionReaderFrom(auth: Auth): SessionReader {
   return async (headers, fresh, responseHeaders) => {
     const { headers: set, response: found } = await auth.api.getSession({
       headers,
-      query: { disableCookieCache: fresh },
+      query: { disableCookieCache: fresh, disableRefresh: responseHeaders === null },
       returnHeaders: true,
     });
-    for (const cookie of set?.getSetCookie() ?? []) responseHeaders.append("set-cookie", cookie);
+    for (const cookie of set?.getSetCookie() ?? []) responseHeaders?.append("set-cookie", cookie);
     if (found === null) return null;
     return { userId: found.user.id, activeWorkspaceId: found.session.activeOrganizationId ?? null };
   };

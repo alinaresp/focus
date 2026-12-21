@@ -1,7 +1,7 @@
 // Servicios del proceso web. Se crean al arrancar el servidor (instrumentation.ts) y no al compilar:
 // `next build` importa las rutas sin variables de entorno. Si la configuración no vale, el proceso
 // sale con 1 antes de aceptar peticiones.
-import { createApiHandler, sessionReaderFrom } from "@foco/api";
+import { createApiCaller, createApiHandler, sessionReaderFrom } from "@foco/api";
 import { connectDb, createAuth, createDevMailbox, createLogger, loadEnvOrExit } from "@foco/core";
 import { chooseTransport, createMailer } from "@foco/email";
 
@@ -29,12 +29,15 @@ function build() {
     mailer,
     log,
   });
-  const api = createApiHandler({
+  const apiOptions = {
     services: { db, appUrl: env.APP_URL, signupEmails: env.FOCO_SIGNUP_EMAILS, mailer },
     readSession: sessionReaderFrom(auth),
     log,
-  });
-  return { env, log, auth, api, mailbox };
+  };
+  const api = createApiHandler(apiOptions);
+  /** El router llamado desde una página, con la sesión de sus cabeceras. */
+  const callApi = createApiCaller(apiOptions);
+  return { env, log, auth, api, callApi, mailbox };
 }
 
 type Server = ReturnType<typeof build>;

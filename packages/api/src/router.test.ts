@@ -6,7 +6,8 @@ import { createLogger } from "@foco/core";
 import { Writable } from "node:stream";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createWorld, type World } from "../../core/test/fixtures/world";
-import { createApiHandler } from "./handler";
+import { isPublicError, PublicError } from "./errors";
+import { createApiCaller, createApiHandler } from "./handler";
 import type { ApiMailer, SessionReader } from "./services";
 
 let db: TestDb;
@@ -245,5 +246,58 @@ describe("workspaces por la API", () => {
       input: { name: "Foco" },
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("llamadas desde el servidor de la web", () => {
+  const caller = (readSession: SessionReader) =>
+    createApiCaller({
+      services: {
+        db,
+        appUrl: "http://foco.test",
+        signupEmails: [],
+        mailer: { invitation: async () => {}, ownershipTransfer: async () => {} },
+      },
+      readSession,
+      log: createLogger({ service: "test", level: "silent" }),
+    });
+
+  test("con la sesión de las cabeceras, leída una vez para varias llamadas", async () => {
+    let reads = 0;
+    const modes: boolean[] = [];
+    const api = caller(async (headers, fresh) => {
+      reads += 1;
+      modes.push(fresh);
+      return { userId: headers.get("x-test-user")!, activeWorkspaceId: world.workspaces.foc };
+    })(new Headers({ "x-test-user": world.people.member }));
+    expect(await api.workspaces.home()).toMatchObject({ to: "workspace", activate: false });
+    expect(await api.workspaces.canCreate()).toEqual({ allowed: false });
+    // El inicio lee de la base, y esa lectura sirve también a la que acepta la cacheada.
+    expect(reads).toBe(1);
+    expect(modes).toEqual([true]);
+  });
+
+  test("sin sesión o sin acceso: el mismo error público que por HTTP", async () => {
+    const api = caller(headerSession);
+    const anonymous = await api(new Headers())
+      .workspaces.home()
+      .catch((error: unknown) => error);
+    expect(anonymous).toBeInstanceOf(PublicError);
+    expect((anonymous as PublicError).code).toBe("UNAUTHORIZED");
+    const hidden = await api(new Headers({ "x-test-user": world.people.member }))
+      .people.list({ workspaceId: world.workspaces.otr })
+      .catch((error: unknown) => error);
+    expect((hidden as PublicError).code).toBe("NOT_FOUND");
+  });
+
+  test("se reconoce un error público aunque venga de otra copia del módulo (otro bundle)", () => {
+    const fromOtherBundle = Object.assign(new Error("Inicia sesión para continuar."), {
+      code: "UNAUTHORIZED",
+      [Symbol.for("foco.api.public-error")]: true,
+    });
+    expect(fromOtherBundle instanceof PublicError).toBe(false);
+    expect(isPublicError(fromOtherBundle)).toBe(true);
+    expect(isPublicError(new Error("otro"))).toBe(false);
+    expect(isPublicError(null)).toBe(false);
   });
 });

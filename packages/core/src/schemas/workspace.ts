@@ -20,3 +20,7 @@ export const workspaceKey = z
   .string()
   .transform((value) => value.trim().toUpperCase())
   .pipe(z.string().regex(/^[A-Z]{2,5}$/, "2 a 5 letras sin acentos"));
+
+/** Formulario de /w/nuevo (FLUJO §2); el caso de uso vuelve a validar cada campo. */
+export const newWorkspaceInput = z.object({ name: workspaceName, key: workspaceKey });
+export type NewWorkspaceInput = z.output<typeof newWorkspaceInput>;

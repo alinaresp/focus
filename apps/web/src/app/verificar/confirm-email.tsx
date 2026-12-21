@@ -8,7 +8,8 @@ import { Button } from "../../components/ui/button";
 type State = "idle" | "pending" | "invalid" | "failed" | "alreadyVerified";
 
 /** Después de verificar, una cuenta nueva aún no tiene workspace (FLUJO, inicio tras entrar). */
-const AFTER_VERIFY = "/w/nuevo";
+// El inicio decide: crear workspace, Mis tareas o lo compartido (FLUJO, inicio tras entrar).
+const AFTER_VERIFY = "/";
 
 /** Email al que va dirigido el enlace, leído (sin verificar la firma) del token: solo sirve para
  * saber si la sesión que queda es la de esa cuenta. */

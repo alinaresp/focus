@@ -23,14 +23,23 @@ export function AccountShell({
 }
 
 /** Aviso de un formulario: error (role=alert) o confirmación neutra. */
-export function FormMessage({ kind, children }: { kind: "error" | "info"; children: ReactNode }) {
+export function FormMessage({
+  kind,
+  id,
+  children,
+}: {
+  kind: "error" | "info";
+  /** Para describir con su texto otro elemento (`aria-describedby`): va en un elemento sin rol,
+   * porque el texto de un `output` o de un `alert` no siempre se toma como descripción. */
+  id?: string;
+  children: ReactNode;
+}) {
+  const text = id === undefined ? children : <span id={id}>{children}</span>;
   return kind === "error" ? (
     <p role="alert" className="bg-destructive-soft text-on-destructive-soft rounded-control p-3">
-      {children}
+      {text}
     </p>
   ) : (
-    <output className="bg-brand-soft text-on-brand-soft block rounded-control p-3">
-      {children}
-    </output>
+    <output className="bg-brand-soft text-on-brand-soft block rounded-control p-3">{text}</output>
   );
 }

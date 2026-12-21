@@ -18,6 +18,18 @@ afterAll(async () => {
 const session = (userId: string) => ({ via: "session" as const, userId, activeWorkspaceId: null });
 
 describe("clave sugerida", () => {
+  test("con la dirección libre que tendría el workspace", async () => {
+    const ask = (name: string) =>
+      suggestWorkspaceKey(db, {
+        actor: session(world.people.owner),
+        signupEmails: ["owner@foco.test"],
+        name,
+      });
+    expect((await ask("Estudio Ángel")).slug).toBe("estudio-angel");
+    // «foco» ya existe en el mundo.
+    expect((await ask("Foco")).slug).not.toBe("foco");
+  });
+
   test("iniciales si hay varias palabras; primeras letras si no; sin acentos", () => {
     expect(keyCandidates("Estudio Ángel")[0]).toBe("EA");
     expect(keyCandidates("Ñandú")[0]).toBe("NAN");

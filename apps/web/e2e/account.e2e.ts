@@ -177,7 +177,8 @@ test.describe("entrar", () => {
     await page.getByLabel("Email").fill("sara@foco.test");
     await page.getByLabel("Contraseña").fill(E2E_PASSWORD);
     await page.getByRole("button", { name: "Entrar" }).click();
-    await page.waitForURL((url) => url.pathname === "/me");
+    // Al inicio, que para quien aún no tiene workspace es crearlo.
+    await page.waitForURL((url) => url.pathname === "/w/nuevo");
     expect(new URL(page.url()).host).toBe(new URL(WEB_URL).host);
   });
 
@@ -227,7 +228,8 @@ test.describe("auth.password-reset-flow", () => {
     expect(await textOutsideCatalog(other)).toEqual([]);
     await other.getByLabel("Contraseña nueva").fill(NEW_PASSWORD);
     await other.getByRole("button", { name: "Guardar contraseña" }).click();
-    await other.waitForURL((url) => url.pathname === "/me");
+    // Entra y va al inicio: sin workspace todavía, crearlo.
+    await other.waitForURL((url) => url.pathname === "/w/nuevo");
     expect((await sessionEmail(other))?.email).toBe("ursula@foco.test");
 
     // La sesión del primer navegador se cerró; la contraseña vieja ya no vale y la nueva sí.
@@ -259,6 +261,9 @@ test.describe("auth.password-reset-flow", () => {
     await page.getByRole("button", { name: "Enviar enlace" }).click();
     expect((await response).status()).toBe(200);
     await expect(page.getByText(SENT_RESET, { exact: false })).toBeVisible();
+    // Al corregir el email, el aviso del anterior desaparece.
+    await page.getByLabel("Email").fill("otra-direccion@foco.test");
+    await expect(page.getByText(SENT_RESET, { exact: false })).toHaveCount(0);
     await page.goto("/dev/buzon");
     await expect(
       page.getByTestId("mail-to").getByText("nadie-sin-cuenta@foco.test", { exact: true }),
@@ -288,7 +293,12 @@ test.describe("auth.password-reset-flow", () => {
     await page.getByLabel("Contraseña nueva").fill(NEW_PASSWORD);
     await page.getByRole("button", { name: "Guardar contraseña" }).click();
     await expect(page.getByText("Contraseña cambiada. Ya puedes entrar con ella.")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Ir a Entrar" })).toBeFocused();
+    const toSignIn = page.getByRole("link", { name: "Ir a Entrar" });
+    await expect(toSignIn).toBeFocused();
+    // El enlace enfocado lleva la confirmación como descripción (se lee al recibir el foco).
+    await expect(toSignIn).toHaveAccessibleDescription(
+      "Contraseña cambiada. Ya puedes entrar con ella.",
+    );
     expect(new URL(page.url()).pathname).toBe("/recuperar");
     expect((await sessionEmail(page))?.email).toBe("teo@foco.test");
     expect(await textOutsideCatalog(page)).toEqual([]);

@@ -26,7 +26,8 @@ export function NewPasswordForm({ token }: { token: string }) {
   const [outcome, setOutcome] = useState<
     "invalid" | "done" | "superseded" | "tooMany" | "failed" | null
   >(null);
-  // Cuando el formulario se sustituye por la confirmación, el foco pasa a su enlace.
+  // Cuando el formulario se sustituye por la confirmación, el foco pasa a su enlace, que lleva el
+  // mensaje como descripción: el lector de pantalla lee los dos.
   const next = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     if (outcome === "done" || outcome === "superseded") next.current?.focus();
@@ -93,8 +94,15 @@ export function NewPasswordForm({ token }: { token: string }) {
   if (outcome === "done") {
     return (
       <>
-        <FormMessage kind="info">{t("done")}</FormMessage>
-        <Link ref={next} href="/entrar" className={buttonClass("primary", "self-stretch")}>
+        <FormMessage kind="info" id="recuperar-resultado">
+          {t("done")}
+        </FormMessage>
+        <Link
+          ref={next}
+          href="/entrar"
+          aria-describedby="recuperar-resultado"
+          className={buttonClass("primary", "self-stretch")}
+        >
           {t("signIn")}
         </Link>
       </>
@@ -103,8 +111,15 @@ export function NewPasswordForm({ token }: { token: string }) {
   if (outcome === "superseded") {
     return (
       <>
-        <FormMessage kind="error">{t("superseded")}</FormMessage>
-        <Link ref={next} href="/recuperar" className={buttonClass("primary", "self-stretch")}>
+        <FormMessage kind="error" id="recuperar-resultado">
+          {t("superseded")}
+        </FormMessage>
+        <Link
+          ref={next}
+          href="/recuperar"
+          aria-describedby="recuperar-resultado"
+          className={buttonClass("primary", "self-stretch")}
+        >
           {t("requestAgain")}
         </Link>
       </>

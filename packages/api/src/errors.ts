@@ -33,7 +33,11 @@ export interface PublicErrorData {
   retryAfterSeconds?: number;
 }
 
+/** Marca de `PublicError` que sobrevive a varias copias del módulo (bundles de Next). */
+const PUBLIC_ERROR = Symbol.for("foco.api.public-error");
+
 export class PublicError extends TRPCError {
+  readonly [PUBLIC_ERROR] = true;
   constructor(
     code: Code,
     readonly publicData: PublicErrorData,
@@ -41,6 +45,19 @@ export class PublicError extends TRPCError {
   ) {
     super({ code, message: messageFor(code), cause });
   }
+}
+
+/**
+ * ¿Es un `PublicError`, venga de la copia del módulo que venga? Next puede cargar `@foco/api` en
+ * más de un bundle (la instrumentación crea los servicios, la página los usa) y entonces
+ * `instanceof` falla.
+ */
+export function isPublicError(error: unknown): error is PublicError {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { [PUBLIC_ERROR]?: unknown })[PUBLIC_ERROR] === true
+  );
 }
 
 /** Solo un código estable de letras, dígitos, guion bajo y punto puede salir como `reason`. */

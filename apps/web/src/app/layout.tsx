@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { ThemeProvider } from "next-themes";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
+import { ApiProvider } from "../components/api/api-provider";
 import "../i18n/types";
 import "./globals.css";
 
@@ -39,7 +40,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           enableSystem
           disableTransitionOnChange
         >
-          <NextIntlClientProvider>{children}</NextIntlClientProvider>
+          <NextIntlClientProvider>
+            <ApiProvider>{children}</ApiProvider>
+          </NextIntlClientProvider>
         </ThemeProvider>
       </body>
     </html>

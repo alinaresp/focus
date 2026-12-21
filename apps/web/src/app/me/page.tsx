@@ -1,0 +1,31 @@
+// Mis tareas, el inicio tras entrar (FLUJO, mapa de rutas). En F0, vacía: el nombre del workspace
+// activo. Quien no tiene workspace propio va a crear uno o a lo compartido, según `core`.
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+import { redirect } from "next/navigation";
+import { ActivateWorkspace } from "../../components/api/activate-workspace";
+import { loadFromApi } from "../../server/api";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("myTasks");
+  return { title: t("title") };
+}
+
+export default async function MyTasksPage() {
+  const home = await loadFromApi("/me", (api) => api.workspaces.home());
+  if (home.to === "create") redirect("/w/nuevo");
+  if (home.to === "shared") redirect("/compartido");
+  const t = await getTranslations("myTasks");
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 p-4 md:p-8">
+      {home.activate ? (
+        <ActivateWorkspace workspaceId={home.workspace.workspaceId} seenActive={home.seenActive} />
+      ) : null}
+      <p className="text-muted-foreground text-sm font-semibold wrap-anywhere" data-user-content>
+        {home.workspace.name}
+      </p>
+      <h1 className="text-2xl font-semibold">{t("title")}</h1>
+      <p className="text-muted-foreground">{t("empty")}</p>
+    </main>
+  );
+}

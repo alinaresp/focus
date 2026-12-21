@@ -1,10 +1,12 @@
-// Workspaces (PRD §6.2–§6.3, FLUJO §2 y §5): listar, sugerir clave, crear, renombrar, borrar y
-// transferir la propiedad. Solo validan la entrada y llaman a `core`.
+// Workspaces (PRD §6.2–§6.3, FLUJO §2 y §5): listar, inicio, sugerir clave, crear, renombrar,
+// borrar y transferir la propiedad. Solo validan la entrada y llaman a `core`.
 import {
+  canCreateWorkspace,
   createWorkspace,
   deleteWorkspace,
   listWorkspaces,
   renameWorkspace,
+  resolveHome,
   suggestWorkspaceKey,
   transferOwnership,
 } from "@foco/core";
@@ -15,6 +17,19 @@ import { id, keyText, shortText, workspaceRef } from "./inputs";
 
 export const workspacesRouter = router({
   list: sessionProcedure.query(({ ctx }) => listWorkspaces(ctx.services.db, { actor: ctx.actor })),
+
+  /** Adónde lleva el inicio (`/me`) a esta sesión. Con la sesión de la base: una cookie cacheada
+   * atrasada mostraría un workspace que ya no es el activo. */
+  home: freshSessionProcedure.query(({ ctx }) =>
+    resolveHome(ctx.services.db, { actor: ctx.actor, signupEmails: ctx.services.signupEmails }),
+  ),
+
+  canCreate: sessionProcedure.query(({ ctx }) =>
+    canCreateWorkspace(ctx.services.db, {
+      actor: ctx.actor,
+      signupEmails: ctx.services.signupEmails,
+    }),
+  ),
 
   suggestKey: sessionProcedure.input(z.strictObject({ name: shortText })).query(({ ctx, input }) =>
     suggestWorkspaceKey(ctx.services.db, {

@@ -24,7 +24,7 @@
 
 **Regla de acceso de todas las rutas:** sin sesión → `/entrar?volver=<ruta>`. Con sesión pero sin acceso al recurso → la página 404 normal ("No encontramos esto"), idéntica a la de un recurso que no existe. Con acceso a un recurso de otro workspace (por ejemplo `/t/OTR-5` desde un email), se abre y el workspace activo cambia al suyo.
 
-**Inicio tras entrar:** `/me` del workspace activo. Un guest sin membresía de otro tipo aterriza en `/compartido`. Sin ningún workspace → `/w/nuevo`.
+**Inicio tras entrar:** `/me` del workspace activo; si el activo no es uno de los suyos como persona del equipo, el primero de ellos por nombre, que pasa a ser el activo. Un guest sin membresía de otro tipo aterriza en `/compartido`. Sin ningún workspace → `/w/nuevo`, o `/compartido` si no puede crearlo (cuenta invitada que aún no aceptó). Confirmar el email lleva a este mismo inicio.
 
 ---
 
@@ -43,7 +43,7 @@ flowchart LR
   C -->|caducado o usado| E[Reenviar enlace]
   E --> B
   D -->|sí| F[/invitacion/id/]
-  D -->|no| G[/w/nuevo/]
+  D -->|no| G["Inicio tras entrar (/w/nuevo sin workspace)"]
 ```
 
 ```

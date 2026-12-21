@@ -51,7 +51,10 @@ export function RequestResetForm() {
           label={ta("fields.email")}
           autoComplete="username"
           error={errors.email ? ta("fields.emailInvalid") : undefined}
-          {...register("email")}
+          // Mientras se envía no se edita, y editarlo borra el resultado: así el aviso siempre es
+          // del email que se ve.
+          readOnly={isSubmitting}
+          {...register("email", { onChange: () => setOutcome(null) })}
         />
         <Button type="submit" disabled={isSubmitting || !hydrated}>
           {isSubmitting ? t("submitting") : t("submit")}

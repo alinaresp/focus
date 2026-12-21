@@ -31,6 +31,40 @@ function asksForStreaming(request: Request): boolean {
   });
 }
 
+/**
+ * Una lectura de sesión por petición y modo, aunque un lote llame a varios procedimientos: cada
+ * renovación de cookie sale una vez. Una lectura de la base sirve también a la cacheada.
+ */
+function sessionOnce(
+  readSession: SessionReader,
+  headers: Headers,
+  responseHeaders: Headers | null,
+): (fresh: boolean) => Promise<SessionInfo | null> {
+  const reads = new Map<boolean, Promise<SessionInfo | null>>();
+  return (fresh) => {
+    const known = reads.get(fresh) ?? (fresh ? undefined : reads.get(true));
+    if (known !== undefined) return known;
+    const read = readSession(headers, fresh, responseHeaders);
+    reads.set(fresh, read);
+    return read;
+  };
+}
+
+/**
+ * El router llamado desde el servidor de la web (páginas), con la sesión de las cabeceras de la
+ * petición. Una página no puede escribir cookies: la lectura no renueva la sesión, y la siguiente
+ * llamada desde el navegador lo hará.
+ */
+export function createApiCaller(options: ApiHandlerOptions) {
+  return (headers: Headers) =>
+    appRouter.createCaller({
+      requestId: crypto.randomUUID(),
+      log: options.log,
+      services: options.services,
+      session: sessionOnce(options.readSession, headers, null),
+    });
+}
+
 /** Las respuestas de la API son de una persona: ninguna caché las guarda ni las comparte. */
 const NO_STORE = "private, no-store";
 
@@ -52,19 +86,12 @@ export function createApiHandler(options: ApiHandlerOptions) {
       endpoint: API_ENDPOINT,
       router: appRouter,
       req: request,
-      createContext: ({ resHeaders }) => {
-        // Una lectura por petición y modo, aunque un lote llame a varios procedimientos: cada
-        // renovación de cookie sale una vez. Una lectura de la base sirve también a la cacheada.
-        const reads = new Map<boolean, Promise<SessionInfo | null>>();
-        const session = (fresh: boolean) => {
-          const known = reads.get(fresh) ?? (fresh ? undefined : reads.get(true));
-          if (known !== undefined) return known;
-          const read = options.readSession(request.headers, fresh, resHeaders);
-          reads.set(fresh, read);
-          return read;
-        };
-        return { requestId, log: options.log, services: options.services, session };
-      },
+      createContext: ({ resHeaders }) => ({
+        requestId,
+        log: options.log,
+        services: options.services,
+        session: sessionOnce(options.readSession, request.headers, resHeaders),
+      }),
       responseMeta: () => ({ headers: new Headers([["cache-control", NO_STORE]]) }),
       onError: ({ error, ctx, path }) => {
         // Con contexto, `translateErrors` ya lo registró; sin él, nadie más lo hace.
