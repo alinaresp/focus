@@ -13,3 +13,6 @@ test-results/
 # Variables de entorno: solo .env.example se versiona.
 .env*
 !.env.example
+
+# Datos locales de desarrollo (adjuntos).
+.data/

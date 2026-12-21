@@ -71,7 +71,7 @@
   ```
 
 ### F0-T04 · Variables de entorno y logs
-- [ ] Hecha
+- [x] Hecha
 - **Hito:** 1.
 - **Hace:** `core/src/env.ts`: esquema Zod de la [tabla del README](../../README.md#variables-de-entorno) con reglas por servicio y por entorno (`FOCO_ENV` según TRD D30; `RESEND_API_KEY` obligatoria en producción). `core/src/log.ts`: pino con `redact` de cookies, `Authorization`, contraseñas, tokens y cuerpos de comentarios. `.env.example` sin secretos reales.
 - **Tests primero:** `env.missing-variable-fails-fast`, `logs.redact-secrets`.
@@ -95,7 +95,7 @@
 ### F0-T05 · Esquema de identidad, workspaces y grants
 - [ ] Hecha
 - **Hito:** 2.
-- **Hace:** esquema Drizzle de [TRD §5](../TRD.md#5-modelo-de-datos) para identidad y acceso: tablas de Better Auth (generadas con `npx auth` y extendidas), `user.handle` y `user.timezone`, `organization.key` y `next_task_number`, `member` con índice parcial de owner, `invitation.grant`, `grants`. Primera migración con drizzle-kit. Utilidad de tests con PGlite y el **mundo estándar** de [TESTING-ADVERSARIAL §2](../TESTING-ADVERSARIAL.md#2-capas-y-herramientas) (sin tareas todavía).
+- **Hace:** esquema Drizzle de [TRD §5](../TRD.md#5-modelo-de-datos) para identidad y acceso: tablas de Better Auth (generadas con `npx auth` y extendidas), `user.handle` y `user.timezone`, `organization.key` y `next_task_number`, `member` con índice parcial de owner, `invitation.grant`, `grants`. Primera migración con drizzle-kit. Utilidad de tests con PGlite y el **mundo estándar** de [TESTING-ADVERSARIAL §2](../TESTING-ADVERSARIAL.md#2-capas-y-herramientas) (sin tareas todavía). Pendiente de F0-T04: `loadEnv("migrate")` no debe validar `FOCO_ENV`, que en la tabla del README es solo de web y worker.
 - **Tests primero:** `auth.single-owner` (a nivel de índice), `auth.handle-unique-case-insensitive`.
 - **Commit:**
   ```
@@ -333,7 +333,7 @@
 ### F0-T17 · Worker con WebSocket, listener y canales básicos
 - [ ] Hecha
 - **Hito:** 4.
-- **Hace:** `apps/worker` con `Bun.serve` en `WS_PATH` (en desarrollo, la web conecta a `WS_PUBLIC_URL=ws://localhost:3001/ws`; en producción, al mismo origen), y un segundo `webServer` en la configuración de Playwright que arranca el worker sobre la misma base efímera de los E2E, autenticación por cookie con `Origin`, listener `LISTEN foco_events` que despierta al consumidor del outbox ([TRD §7](../TRD.md#7-eventos-de-dominio), punto 5: único camino de entrega, con barrido al arrancar, al reconectar y cada 30 s), protocolo de [TRD §8](../TRD.md#8-tiempo-real) con canales `ws:` y `user:` autorizados por casos de uso de `core`, cierre 4001 al revocar sesiones.
+- **Hace:** `apps/worker` con `Bun.serve` en `WS_PATH` (en desarrollo, la web conecta a `WS_PUBLIC_URL=ws://localhost:3001/ws`; en producción, al mismo origen), y un segundo `webServer` en la configuración de Playwright que arranca el worker sobre la misma base efímera de los E2E, autenticación por cookie con `Origin`, listener `LISTEN foco_events` que despierta al consumidor del outbox ([TRD §7](../TRD.md#7-eventos-de-dominio), punto 5: único camino de entrega, con barrido al arrancar, al reconectar y cada 30 s), protocolo de [TRD §8](../TRD.md#8-tiempo-real) con canales `ws:` y `user:` autorizados por casos de uso de `core`, cierre 4001 al revocar sesiones. Pendiente de F0-T04: con `WS_PATH=//` la comprobación de ruta canónica lanza `new URL` fuera de Zod (guardar el parse para que `loadEnvOrExit` nombre la variable); y `log.ts` debe ocultar también cabeceras `Cookie:` y `Set-Cookie:` escritas dentro de un mensaje o de un error, con su caso en `logs.redact-secrets`.
 - **Tests primero:** `ws.cross-origin-upgrade-rejected`, `ws.upgrade-on-wrong-path-rejected`, `ws.cookie-stolen-but-session-revoked`, `auth.session-revoked-closes-ws`, `ws.user-channel-not-spoofable`, `ws.guest-cannot-sub-workspace-channel`, `events.workspace-deleted-survives-cascade` (sockets), `events.missed-notify-recovered` (parte de entrega por socket), `realtime.oversized-event-delivered`.
 - **Commit:**
   ```
