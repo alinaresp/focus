@@ -65,7 +65,7 @@ bun run db:seed               # cuenta demo y workspace FOC (tareas de ejemplo d
 bun run dev                   # web en :3000 y worker en :3001
 ```
 
-Abre `http://localhost:3000`. Fuera de producción y sin `RESEND_API_KEY`, los emails (verificación, invitaciones) no se envían: quedan en el buzón local de desarrollo en `http://localhost:3000/dev/buzon`. La ruta y la obligación dependen del entorno efectivo (`FOCO_ENV`, [TRD D30](docs/TRD.md#15-decisiones)), no del tipo de build: con `production`, la ruta da 404 y `RESEND_API_KEY` es obligatoria.
+Abre `http://localhost:3000`. Sin `RESEND_API_KEY` (o siempre, con `FOCO_ENV=test`), los emails (verificación, invitaciones) no se envían: quedan en el buzón local de desarrollo en `http://localhost:3000/dev/buzon`. La ruta y la obligación dependen del entorno efectivo (`FOCO_ENV`, [TRD D30](docs/TRD.md#15-decisiones)), no del tipo de build: con `production`, la ruta da 404 y `RESEND_API_KEY` es obligatoria.
 
 Comprobación del criterio "en menos de 10 minutos" ([PRD §19.1](docs/PRD.md#191-criterios-de-éxito), criterio C5, que se cierra en F1):
 
@@ -120,7 +120,7 @@ Lista única. Se validan al arrancar: si falta una obligatoria, el servicio no a
 | `BETTER_AUTH_SECRET` | web, worker | Sí | Secreto de sesiones (32 bytes aleatorios o más) |
 | `EMAIL_FROM` | web, worker | Sí | Remitente de los emails |
 | `FOCO_ENV` | web, worker | No | `development`, `test` o `production`. Si falta: `production` con `NODE_ENV=production`, si no `development`. Solo fuera de `production` existe el buzón local (TRD D30) |
-| `RESEND_API_KEY` | web, worker | En producción | Sin ella (solo fuera de producción), emails al buzón local |
+| `RESEND_API_KEY` | web, worker | En producción | Sin ella en `development`, emails al buzón local; con `FOCO_ENV=test` se ignora y van siempre al buzón (TRD D32) |
 | `FOCO_SIGNUP_EMAILS` | web | Sí | Emails, separados por comas, que pueden registrarse sin invitación y crear workspaces |
 | `WORKER_PORT` | worker | No | Puerto del worker (3001) |
 | `WS_PATH` | worker | No | Prefijo del WebSocket (`/ws`); `/` si el proxy recorta el prefijo |

@@ -8,7 +8,8 @@ import { schema } from "../src/db/client";
 
 const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
 
-export async function createPgTestDb() {
+/** `sessionSql`: se ejecuta en cada conexión nueva (p. ej., otro aislamiento por defecto). */
+export async function createPgTestDb(options: { sessionSql?: string } = {}) {
   const base = process.env["DATABASE_URL"];
   if (base === undefined || base === "") {
     throw new Error("Los tests contra Postgres real necesitan DATABASE_URL (contenedor dev o CI)");
@@ -23,6 +24,8 @@ export async function createPgTestDb() {
     max: 4,
     connectionTimeoutMillis: 10_000,
   });
+  const sessionSql = options.sessionSql;
+  if (sessionSql !== undefined) pool.on("connect", (client) => void client.query(sessionSql));
   const db = drizzle({ client: pool, schema, casing: "snake_case" });
   try {
     await migrate(db, { migrationsFolder });

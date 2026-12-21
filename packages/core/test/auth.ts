@@ -23,6 +23,7 @@ export const SIGNUP_EMAILS = [
   "olga@foco.test",
   "pepa@foco.test",
   "quique@foco.test",
+  "rita@foco.test",
 ] as const;
 export const STRONG_PASSWORD = "lámpara-verde-junto-al-río-7";
 /** Otra contraseña fuerte, para cambiarla. */
@@ -49,13 +50,18 @@ export interface Call {
   headers: Headers;
 }
 
-export function createTestAuth(db: TestDb, signupEmails: readonly string[] = SIGNUP_EMAILS) {
+export function createTestAuth(
+  db: TestDb,
+  signupEmails: readonly string[] = SIGNUP_EMAILS,
+  overrides: { mailer?: Partial<AccountMailer>; log?: pino.Logger } = {},
+) {
   const mails: SentMail[] = [];
   /** Cookies del alta por email: el enlace se abre "en el mismo navegador" que se registró. */
   const signupCookies = new Map<string, string[]>();
   const mailer: AccountMailer = {
     verifyEmail: async ({ to, url }) => void mails.push({ kind: "verify", to, url }),
     resetPassword: async ({ to, url }) => void mails.push({ kind: "reset", to, url }),
+    ...overrides.mailer,
   };
   const auth = createAuth({
     db,
@@ -63,7 +69,7 @@ export function createTestAuth(db: TestDb, signupEmails: readonly string[] = SIG
     appUrl: APP_URL,
     signupEmails,
     mailer,
-    log: pino({ level: "silent" }),
+    log: overrides.log ?? pino({ level: "silent" }),
   });
 
   async function call(

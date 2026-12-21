@@ -29,6 +29,13 @@
       "when": 1797850458108,
       "tag": "0003_auth_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797863059951,
+      "tag": "0004_dev_mailbox",
+      "breakpoints": true
     }
   ]
 }

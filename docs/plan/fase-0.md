@@ -137,7 +137,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): 🛂 configurar Better Auth con registro limitado`
 
 #### F0-T10 · Emails de cuenta y buzón de desarrollo
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `packages/email` con plantillas de verificación, recuperación de contraseña, invitación y transferencia de propiedad; envío por Resend o, fuera de producción, al buzón `/dev/buzon`; la decisión se toma al arrancar según el `FOCO_ENV` efectivo, no al construir: el mismo build sirve el buzón con `FOCO_ENV=test` y da 404 con `production`.
 - **Tests primero:** `xss.email-templates-escape`; transporte elegido según `FOCO_ENV` (tests del paquete). La parte de `email.dev-mailbox-absent-in-production` que necesita la web (ruta 404 y arranque) va en T14.
 - **Commit:** `feat(email): ✨ enviar emails de cuenta y usar buzón local en desarrollo`
@@ -249,7 +249,7 @@ prd: docs/PRD.md
 | 7 | H7: el hook `afterAddMember` no sabe quién actúa. | Eventos de membresía emitidos por el caso de uso de `core`. | F0-T09 (resuelto) |
 | 8 | H8 (en parte): `react/jsx-no-literals` detecta texto escrito en JSX, pero no el que llega por una variable. | Test que recorre los componentes de `apps/web` y falla con texto visible que no sale de `messages/es.json`, también en variables (`i18n.no-literal-text-in-components`). | F0-T14 |
 | 9 | H10: Coolify respeta `depends_on` con `service_completed_successfully` para `migrate`. | Despliegue real con una migración. | F0-T22 |
-| 10 | Revisión de F0-T01: con `FOCO_ENV=test` el envío va siempre al buzón local aunque haya `RESEND_API_KEY` (el servicio `e2e` monta el clon y su `.env`), y la imagen `e2e` lleva el mismo Node mayor que la web (26) en vez del que trae Playwright. | `email.dev-mailbox-absent-in-production` y un E2E con `RESEND_API_KEY` definida. | F0-T14 |
+| 10 | Revisión de F0-T01: con `FOCO_ENV=test` el envío va siempre al buzón local aunque haya `RESEND_API_KEY` (el servicio `e2e` monta el clon y su `.env`), y la imagen `e2e` lleva el mismo Node mayor que la web (26) en vez del que trae Playwright. | `email.dev-mailbox-absent-in-production` y un E2E con `RESEND_API_KEY` definida. La elección del transporte ya la hace `chooseTransport` (F0-T10, con test); falta el E2E. | F0-T14 |
 | 11 | Revisión de F0-T01: `scripts/check-secrets.sh` debe guardar la ruta absoluta de su carpeta temporal (un `TMPDIR` relativo lo rompe al cambiar de directorio). | Escenario nuevo en `scripts/check-secrets.test.sh`. | F0-T20 |
 | 12 | Revisión de F0-T03: `check-commit-msg.ts` quita solo comentarios con `#`; debe respetar `core.commentChar` si alguien lo configura. | Caso en `scripts/check-commit-msg.test.ts`. | F0-T20 |
 | 13 | Revisión de F0-T04: `loadEnv("migrate")` no debe validar `FOCO_ENV`, que en la tabla del README es solo de web y worker. | Caso en `env.missing-variable-fails-fast`. | F0-T05 (resuelto) |
@@ -277,6 +277,8 @@ prd: docs/PRD.md
 | 35 | Revisión de F0-T09: los tests de `auth.password-change-closes-sessions` prueban los triggers por SQL, no una carrera real a dos conexiones (inicio de sesión con la contraseña antigua solapado con un restablecimiento) a través del manejador. | Test determinista contra Postgres real (`test/pg.ts`) que detiene el inicio de sesión entre leer la contraseña y crear la sesión, restablece y comprueba que no queda sesión. | F0-T13 |
 | 36 | Revisión de F0-T09: si la petición de alta ya trae una cookie de prueba para ese email, el alta real la sustituye y la simulada la conserva; el `Set-Cookie` delata que la cuenta existía. | El alta real reutiliza como prueba la cookie que ya traiga la petición (guardando su hash), para que ambas respuestas dejen la misma cookie; test que compara los `Set-Cookie` de ambos casos. | F0-T19 |
 | 37 | Revisión de F0-T09: `image` admite 2048 caracteres que JSON escapa, y la cookie de sesión cacheada puede pasar de 16 KiB; `name: null` en `update-user` llega a la base como error en vez de 400. | `image` solo como URL `https:` ASCII (o fuera de la caché de sesión) y `name` no nulo, validados en el router de cuenta; tests de ambos límites. | F0-T13 |
+| 38 | Revisión de F0-T10: `createDevMailbox` acepta una transacción como `Db`; dentro de ella `save` abre un savepoint y Drizzle ignora el aislamiento pedido, así que dos transacciones REPEATABLE READ concurrentes podrían dejar 501 emails. | Que el buzón solo se cree con la conexión de nivel superior (tipo o comprobación que rechace una transacción); test. | F0-T14 |
+| 39 | Revisión de F0-T10: `EmailSendError` copia `error.name` y `statusCode` tal como los devuelve Resend, sin validar su forma. | Mapear los nombres a una lista de códigos conocidos, aceptar solo estados HTTP numéricos y usar un motivo fijo para lo demás; test con respuestas malformadas. | F0-T14 |
 
 
 ## §5. Checklist de salida

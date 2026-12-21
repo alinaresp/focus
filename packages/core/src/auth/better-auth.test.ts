@@ -1,3 +1,4 @@
+import pino from "pino";
 // Better Auth configurado (TRD §9): rutas del plugin cerradas, registro limitado sin enumeración,
 // política de contraseñas, verificación obligatoria y límites por IP y por email.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -626,5 +627,37 @@ describe("auth.password-change-closes-sessions", () => {
       .from(account)
       .where(eq(account.userId, id));
     expect(after?.password).toBe("hash-del-restablecimiento");
+  });
+});
+
+describe("envíos fallidos", () => {
+  test("un email de recuperación que falla se registra sin detalles y no queda sin capturar", async () => {
+    const lines: string[] = [];
+    const log = pino({ level: "error" }, { write: (line: string) => void lines.push(line) });
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => void unhandled.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const failing = createTestAuth(db, undefined, {
+        log,
+        mailer: {
+          resetPassword: async () => {
+            throw new Error("proveedor caído para rita@foco.test");
+          },
+        },
+      });
+      expect((await failing.signUp("rita@foco.test")).status).toBe(200);
+      await failing.verify("rita@foco.test");
+      const reset = await failing.call("/request-password-reset", {
+        body: { email: "rita@foco.test", redirectTo: "/restablecer" },
+      });
+      expect(reset.status).toBe(200);
+      for (let i = 0; i < 50 && lines.length === 0; i++) await Bun.sleep(10);
+      expect(unhandled).toEqual([]);
+      expect(lines.join("")).toContain("background task");
+      expect(lines.join("")).not.toContain("rita@foco.test");
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 });

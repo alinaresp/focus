@@ -3,10 +3,11 @@
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT, PgTransaction } from "drizzle-orm/pg-core";
 import * as authTables from "./schema/auth";
+import * as devMailboxTables from "./schema/dev-mailbox";
 import * as eventTables from "./schema/events";
 import * as grantTables from "./schema/grants";
 
-export const schema = { ...authTables, ...grantTables, ...eventTables };
+export const schema = { ...authTables, ...grantTables, ...eventTables, ...devMailboxTables };
 export type Schema = typeof schema;
 
 export type Db = PgDatabase<PgQueryResultHKT, Schema>;

@@ -13,6 +13,8 @@ export type { LoggerOptions, LogLevel } from "./log";
 export { Conflict, Forbidden, Invalid, NotFound, RateLimited } from "./errors";
 export type { DomainError } from "./errors";
 export { errorDiagnostics } from "./error-diagnostics";
+export { createDevMailbox, DEV_MAILBOX_LIMIT, DevMailboxInProduction } from "./dev/mailbox";
+export type { DevMail, DevMailbox } from "./dev/mailbox";
 export {
   AUTH_BASE_PATH,
   createAuth,
