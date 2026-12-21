@@ -1,0 +1,22 @@
+// Esquemas de entrada de workspaces: los usan los casos de uso, el router y el CLI (ESTANDARES §4).
+import { z } from "zod";
+
+export const WORKSPACE_NAME_MAX = 80;
+
+/** Nombre visible: una línea, sin controles ni marcas de dirección, de 1 a 80 caracteres. */
+export const workspaceName = z
+  .string()
+  .transform((value) => value.replace(/\s+/g, " ").trim())
+  .refine((value) => value !== "", { message: "vacío" })
+  .refine((value) => [...value].length <= WORKSPACE_NAME_MAX, {
+    message: `hasta ${WORKSPACE_NAME_MAX} caracteres`,
+  })
+  .refine((value) => !/[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u.test(value), {
+    message: "sin caracteres de control",
+  });
+
+/** Clave del workspace: 2 a 5 letras A-Z; prefija las claves de sus tareas (PRD §6.2). */
+export const workspaceKey = z
+  .string()
+  .transform((value) => value.trim().toUpperCase())
+  .pipe(z.string().regex(/^[A-Z]{2,5}$/, "2 a 5 letras sin acentos"));

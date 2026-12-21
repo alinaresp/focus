@@ -3,7 +3,7 @@ import pino from "pino";
 // política de contraseñas, verificación obligatoria y límites por IP y por email.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { organization as organizationPlugin } from "better-auth/plugins";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { pgFailure } from "../../test/db";
 import { account, invitation, member, organization, session, user } from "../db/schema/auth";
 import { createTestDb, type TestDb } from "../../test/db";
@@ -659,5 +659,58 @@ describe("envíos fallidos", () => {
     } finally {
       process.off("unhandledRejection", onUnhandled);
     }
+  });
+});
+
+describe("set-active cuando la membresía desaparece a mitad", () => {
+  test("si el plugin ya no la encuentra: 404 y el workspace activo anterior se conserva", async () => {
+    let between: (() => Promise<void>) | undefined;
+    const t = createTestAuth(db, undefined, {
+      testHooks: { afterSetActiveCheck: async () => between?.() },
+    });
+    const cookies = await t.signedIn("sara@foco.test");
+    const [sara] = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, "sara@foco.test"));
+    const [first, second] = await db
+      .insert(organization)
+      .values([
+        { name: "Sara A", slug: "sara-a", key: "SAA" },
+        { name: "Sara B", slug: "sara-b", key: "SAB" },
+      ])
+      .returning({ id: organization.id });
+    await db.insert(member).values([
+      { organizationId: first!.id, userId: sara!.id, role: "owner" },
+      { organizationId: second!.id, userId: sara!.id, role: "owner" },
+    ]);
+    const toFirst = await t.call("/organization/set-active", {
+      body: { organizationId: first!.id },
+      cookies,
+    });
+    expect(toFirst.status).toBe(200);
+
+    // Entre la comprobación de Foco y la del plugin, Sara deja de ser miembro de B.
+    between = async () => {
+      between = undefined;
+      await db.execute(sql`ALTER TABLE member DISABLE TRIGGER member_owner_required`);
+      await db
+        .delete(member)
+        .where(and(eq(member.organizationId, second!.id), eq(member.userId, sara!.id)));
+      await db.execute(sql`ALTER TABLE member ENABLE TRIGGER member_owner_required`);
+    };
+    const toSecond = await t.call("/organization/set-active", {
+      body: { organizationId: second!.id },
+      cookies,
+    });
+    expect(toSecond.status).toBe(404);
+    // La sesión de estas cookies (verificar el email abrió otra de Sara).
+    const me = await t.call("/get-session", { cookies });
+    const sessionId = (me.body as { session: { id: string } }).session.id;
+    const [row] = await db
+      .select({ active: session.activeOrganizationId })
+      .from(session)
+      .where(eq(session.id, sessionId));
+    expect(row?.active).toBe(first!.id);
   });
 });

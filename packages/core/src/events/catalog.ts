@@ -9,11 +9,17 @@ export type ActorClient = z.infer<typeof actorClient>;
 
 const uuid = z.uuid();
 
+const workspaceKeyValue = z.string().regex(/^[A-Z]{2,5}$/);
+
 export const eventPayloads = {
+  "workspace.created": z.strictObject({ key: workspaceKeyValue, name: z.string().min(1) }),
+  "workspace.renamed": z.strictObject({ name: z.string().min(1) }),
+  /** El owner anterior pasa a admin y el admin elegido, a owner (PRD §6.3, DP-11). */
+  "workspace.ownership_transferred": z.strictObject({ fromUserId: uuid, toUserId: uuid }),
   /** Único evento con `workspace_id` nulo fuera de `pomodoro.*`: sobrevive al borrado en cascada. */
   "workspace.deleted": z.strictObject({
     workspaceId: uuid,
-    key: z.string().regex(/^[A-Z]{2,5}$/),
+    key: workspaceKeyValue,
     memberIds: z.array(uuid),
   }),
 } as const satisfies Record<string, z.ZodType>;

@@ -1,7 +1,12 @@
 // Better Auth de tests: la instancia real de `createAuth` sobre PGlite, con un buzón en memoria y un
 // cliente HTTP que llama a `auth.handler` como lo haría el navegador (origen, IP y cookies).
 import pino from "pino";
-import { createAuth, AUTH_BASE_PATH, type AccountMailer } from "../src/auth/better-auth";
+import {
+  createAuth,
+  AUTH_BASE_PATH,
+  type AccountMailer,
+  type AuthDeps,
+} from "../src/auth/better-auth";
 import type { TestDb } from "./db";
 
 export const APP_URL = "http://foco.test";
@@ -24,6 +29,7 @@ export const SIGNUP_EMAILS = [
   "pepa@foco.test",
   "quique@foco.test",
   "rita@foco.test",
+  "sara@foco.test",
 ] as const;
 export const STRONG_PASSWORD = "lámpara-verde-junto-al-río-7";
 /** Otra contraseña fuerte, para cambiarla. */
@@ -53,7 +59,11 @@ export interface Call {
 export function createTestAuth(
   db: TestDb,
   signupEmails: readonly string[] = SIGNUP_EMAILS,
-  overrides: { mailer?: Partial<AccountMailer>; log?: pino.Logger } = {},
+  overrides: {
+    mailer?: Partial<AccountMailer>;
+    log?: pino.Logger;
+    testHooks?: AuthDeps["testHooks"];
+  } = {},
 ) {
   const mails: SentMail[] = [];
   /** Cookies del alta por email: el enlace se abre "en el mismo navegador" que se registró. */
@@ -70,6 +80,7 @@ export function createTestAuth(
     signupEmails,
     mailer,
     log: overrides.log ?? pino({ level: "silent" }),
+    ...(overrides.testHooks === undefined ? {} : { testHooks: overrides.testHooks }),
   });
 
   async function call(

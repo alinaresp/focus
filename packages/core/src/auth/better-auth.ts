@@ -12,7 +12,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
-import { account } from "../db/schema/auth";
+import { account, session } from "../db/schema/auth";
 import { errorDiagnostics } from "../error-diagnostics";
 import { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";
 import {
@@ -38,6 +38,8 @@ export interface AuthDeps {
   signupEmails: readonly string[];
   mailer: AccountMailer;
   log: Logger;
+  /** Solo tests: se llama entre la comprobación de membresía de Foco y la del plugin en `set-active`. */
+  testHooks?: { afterSetActiveCheck?: () => Promise<void> };
 }
 
 export const AUTH_BASE_PATH = "/api/auth";
@@ -136,6 +138,8 @@ const newProof = () => randomBytes(32).toString("base64url");
 const hashProof = (proof: string) => createHash("sha256").update(proof).digest("base64url");
 /** Prueba creada por el alta real de cada petición, para que el hook `after` la ponga en la cookie. */
 const proofByRequest = new WeakMap<object, string>();
+/** Sesión y workspace activo previos a cada `set-active` que pasó la comprobación de Foco. */
+const activeBeforeSetActive = new WeakMap<object, { sessionId: string; previous: string | null }>();
 /** Inicio (reloj de la base) de cada inicio de sesión, para la sesión que abra (`authenticatedAt`). */
 const authenticatedAtByRequest = new WeakMap<object, Date>();
 /** `password_changed_at` leído al comprobar la contraseña actual en `change-password`. */
@@ -287,6 +291,43 @@ export function createAuth(deps: AuthDeps) {
       select: ["id"],
     });
     if (membership === null) throw reject("NOT_FOUND", "NOT_FOUND", "Not found");
+    if (ctx.request !== undefined) {
+      activeBeforeSetActive.set(ctx.request, {
+        sessionId: fresh.session.id,
+        previous: fresh.session.activeOrganizationId ?? null,
+      });
+    }
+    await deps.testHooks?.afterSetActiveCheck?.();
+  }
+
+  /**
+   * Si la membresía desaparece entre la comprobación de Foco y la del plugin, el plugin vacía el
+   * activo y responde 403. Se devuelve el activo que había (si el plugin lo vació) y la respuesta
+   * pasa a 404, como cualquier workspace que ya no se ve (PRD §5.4).
+   */
+  async function undoFailedSetActive(ctx: AuthContext) {
+    const before = ctx.request && activeBeforeSetActive.get(ctx.request);
+    if (before === undefined) return undefined;
+    if (before.previous !== null) {
+      try {
+        await deps.db
+          .update(session)
+          .set({ activeOrganizationId: before.previous })
+          .where(and(eq(session.id, before.sessionId), isNull(session.activeOrganizationId)));
+      } catch (error) {
+        // El workspace anterior pudo borrarse entretanto: el activo se queda vacío.
+        deps.log.debug(
+          { source: "better-auth", errors: errorDiagnostics(error, { messages: false }) },
+          "no se pudo devolver el workspace activo",
+        );
+      }
+    }
+    // Un error lanzado aquí cambiaría el cuerpo pero no el estado (Better Auth conserva el 403 del
+    // plugin): se responde directamente.
+    return new Response(JSON.stringify({ code: "NOT_FOUND", message: "Not found" }), {
+      status: 404,
+      headers: { "content-type": "application/json" },
+    });
   }
 
   /** Un handle ocupado se rechaza igual exista o no el email: si no, el alta lo delataría. */
@@ -460,6 +501,11 @@ export function createAuth(deps: AuthDeps) {
       // El alta responde siempre lo mismo, sin datos de la cuenta: la real y la simulada (email ya
       // registrado o no permitido) no se distinguen ni por sus fechas ni por su id.
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/organization/set-active") {
+          // El plugin lanza el APIError de @better-auth/core, otra clase que la de better-auth/api.
+          if (ctx.context.returned instanceof Error) return undoFailedSetActive(ctx);
+          return;
+        }
         if (ctx.path !== "/sign-up/email") return;
         const returned = ctx.context.returned;
         if (returned instanceof APIError || returned instanceof Error) return;
