@@ -69,3 +69,16 @@ export function suggestHandle(name: string): string {
     .slice(0, HANDLE_MAX)
     .replace(/_+$/, "");
 }
+
+/** Página de una invitación: `/invitacion/<uuid en minúsculas>`. */
+const INVITATION_PATH =
+  /^\/invitacion\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Adónde vuelve quien se registró desde una invitación tras confirmar el email (FLUJO §1): solo la
+ * página de una invitación, exacta. Cualquier otra cosa (otra ruta, otro host, `//`, mayúsculas,
+ * consulta o fragmento) es `null`, y el destino lo decide el inicio.
+ */
+export function invitationReturnPath(value: unknown): string | null {
+  return typeof value === "string" && INVITATION_PATH.test(value) ? value : null;
+}

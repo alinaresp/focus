@@ -4,21 +4,23 @@
 // «ya no es válida», igual que un id inventado. Aceptar sigue siendo `invitations.accept`.
 import { and, eq, sql } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
-import { resolveGrantTarget } from "../../auth/resolve";
-import type { GrantLevel, GrantResourceType } from "../../auth/roles";
 import { invitation, member, organization, user } from "../../db/schema/auth";
 import { uuidOrNull } from "../../schemas/id";
-import { grantSpec, invitationRole } from "../../schemas/invitation";
+import { type InvitationAccess, usableAccess } from "../../invitations/usable";
 import { readUseCase } from "../define";
 
-export type InvitationAccess =
-  | { kind: "role"; role: "admin" | "member" }
-  | { kind: "guest"; resourceType: GrantResourceType; level: GrantLevel };
+export type { InvitationAccess };
 
 export type InvitationPreview =
   | { state: "invalid" }
   | { state: "otherAccount" }
-  | { state: "accepted"; workspaceName: string }
+  | {
+      state: "accepted";
+      workspaceId: string;
+      workspaceName: string;
+      /** Un guest no tiene Mis tareas en ese workspace: su sitio es lo compartido. */
+      guest: boolean;
+    }
   | {
       state: "open";
       /** `invitee`: la sesión es la del email invitado y puede aceptar; `anonymous`: sin sesión. */
@@ -72,24 +74,19 @@ export const previewInvitation = readUseCase(
         .where(and(eq(member.organizationId, row.workspaceId), eq(member.userId, actor.userId)));
       return membership === undefined
         ? invalid
-        : { state: "accepted", workspaceName: row.workspaceName };
+        : {
+            state: "accepted",
+            workspaceId: row.workspaceId,
+            workspaceName: row.workspaceName,
+            guest: membership.role === "guest",
+          };
     }
     if (row.status !== "pending" || !row.live) return invalid;
     if (actor !== null && !sameEmail) return { state: "otherAccount" };
 
     // Las mismas comprobaciones de forma que hace aceptar: una fila manipulada no se muestra.
-    const role = invitationRole.safeParse(row.role ?? "member");
-    if (!role.success || (role.data === "guest") !== (row.grant !== null)) return invalid;
-    let access: InvitationAccess;
-    if (role.data === "guest") {
-      const grant = grantSpec.safeParse(row.grant);
-      if (!grant.success) return invalid;
-      // Un recurso que ya no existe o de otro workspace: aceptar lo rechazaría.
-      if ((await resolveGrantTarget(tx, grant.data)) !== row.workspaceId) return invalid;
-      access = { kind: "guest", resourceType: grant.data.resourceType, level: grant.data.level };
-    } else {
-      access = { kind: "role", role: role.data };
-    }
+    const access = await usableAccess(tx, row);
+    if (access === null) return invalid;
     return {
       state: "open",
       viewer: actor === null ? "anonymous" : "invitee",

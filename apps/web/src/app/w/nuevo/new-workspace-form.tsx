@@ -10,7 +10,6 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { FormMessage } from "../../../components/account/account-shell";
-import { authPost } from "../../../components/account/auth-api";
 import { useHydrated } from "../../../components/account/use-hydrated";
 import { apiError } from "../../../components/api/errors";
 import { useTRPC } from "../../../components/api/trpc";
@@ -83,18 +82,17 @@ export function NewWorkspaceForm({ host }: { host: string }) {
   }, [suggestFailed, getFieldState, setValue]);
 
   const create = useMutation(trpc.workspaces.create.mutationOptions());
+  const setActive = useMutation(trpc.session.setActive.mutationOptions());
 
   async function open(created: { workspaceId: string; slug: string }) {
     setLeaving(true);
-    const result = await authPost("/organization/set-active", {
-      organizationId: created.workspaceId,
-    });
-    if (result.status === 200) {
+    try {
+      await setActive.mutateAsync({ workspaceId: created.workspaceId });
       window.location.assign(`/w/${encodeURIComponent(created.slug)}/ajustes/personas?nuevo=1`);
-      return;
+    } catch {
+      setLeaving(false);
+      setUnopened(created);
     }
-    setLeaving(false);
-    setUnopened(created);
   }
 
   async function onSubmit(values: NewWorkspaceInput) {

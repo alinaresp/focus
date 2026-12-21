@@ -24,7 +24,7 @@
 
 **Regla de acceso de todas las rutas:** sin sesión → `/entrar?volver=<ruta>`. Con sesión pero sin acceso al recurso → la página 404 normal ("No encontramos esto"), idéntica a la de un recurso que no existe. Con acceso a un recurso de otro workspace (por ejemplo `/t/OTR-5` desde un email), se abre y el workspace activo cambia al suyo.
 
-**Inicio tras entrar:** `/me` del workspace activo; si el activo no es uno de los suyos como persona del equipo, el primero de ellos por nombre, que pasa a ser el activo. Un guest sin membresía de otro tipo aterriza en `/compartido`. Sin ningún workspace → `/w/nuevo`; si no puede crearlo (cuenta invitada que aún no aceptó), a su invitación pendiente más reciente (`/invitacion/<id>`), y si no le queda ninguna vigente, a `/compartido`. Confirmar el email lleva a este mismo inicio.
+**Inicio tras entrar:** `/me` del workspace activo; si el activo no es uno de los suyos como persona del equipo, el primero de ellos por nombre, que pasa a ser el activo. Un guest sin membresía de otro tipo aterriza en `/compartido`. Sin ningún workspace → `/w/nuevo`; si no puede crearlo (cuenta invitada que aún no aceptó), a su invitación pendiente más reciente que se pueda aceptar (`/invitacion/<id>`), y si no le queda ninguna vigente, a `/compartido`. Confirmar el email lleva a este mismo inicio.
 
 ---
 
@@ -42,7 +42,7 @@ flowchart LR
   C -->|sí| D{¿Viene de una invitación?}
   C -->|caducado o usado| E[Reenviar enlace]
   E --> B
-  D -->|"sí (sin poder crear workspaces)"| F[/invitacion/id/]
+  D -->|sí| F[/invitacion/id/]
   D -->|no| G["Inicio tras entrar (/w/nuevo sin workspace)"]
 ```
 
@@ -148,9 +148,9 @@ flowchart TD
 ```
 
 - La página es pública: el id del enlace es la llave. Sin sesión muestra quién invita, a qué workspace, con qué acceso y el email invitado, con el alta (email fijo) y «Entrar y aceptar» (`/entrar?volver=/invitacion/<id>`). Con la sesión de otra cuenta no muestra ningún dato de la invitación.
-- La vuelta tras verificar no depende del enlace del correo: el inicio lleva a la invitación pendiente a quien no puede crear workspaces (regla de inicio del mapa de rutas), así que también funciona si el enlace de verificación se abre en otro navegador.
+- La vuelta tras verificar: el alta desde la invitación deja su página en el enlace de verificación (`/verificar?token=…&volver=/invitacion/<id>`, solo esa forma de ruta), así que se vuelve a esa invitación aunque se pueda crear workspaces o llegue otra antes. Sin ese dato (por ejemplo, un alta desde `/registro`), el inicio lleva a la invitación pendiente más reciente que se pueda aceptar a quien no puede crear workspaces.
 - Aceptar sin grant hace activo ese workspace y lleva a su `/me`; con grant, a `/compartido` (a `/t/<clave>` cuando exista).
-- Una invitación ya aceptada, abierta por quien la aceptó: «Ya formas parte de …» con «Ir al inicio». Para cualquier otro, «ya no es válida».
+- Una invitación ya aceptada, abierta por quien la aceptó y aún es del workspace: «Ya formas parte de …» con «Abrir el workspace» (lo hace el activo y lleva a su Mis tareas) e «Ir al inicio». Para cualquier otro, «ya no es válida».
 - El nombre del recurso de una invitación de guest («Sitio web») se muestra cuando existan proyectos y tareas; hasta entonces, el tipo y el nivel.
 
 ### 5. Personas y transferencia de propiedad

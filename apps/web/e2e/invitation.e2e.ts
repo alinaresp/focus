@@ -80,14 +80,14 @@ test("auth.invitation-accepted-by-other-email: crear cuenta, volver y aceptar; o
   await expect(eva.getByRole("button", { name: "Aceptar invitación" })).toBeVisible();
   await checkPage(eva, "para aceptar");
   // Si activar el workspace falla, se dice y se reintenta solo eso (ya es del workspace).
-  await eva.route("**/api/auth/organization/set-active", (route) => route.abort());
+  await eva.route("**/api/trpc/session.setActive**", (route) => route.abort());
   await eva.getByRole("button", { name: "Aceptar invitación" }).click();
   await expect(
     eva.getByText(
       "Ya formas parte del workspace, pero no se ha podido abrir. Vuelve a intentarlo.",
     ),
   ).toBeVisible();
-  await eva.unroute("**/api/auth/organization/set-active");
+  await eva.unroute("**/api/trpc/session.setActive**");
   await eva.getByRole("button", { name: "Abrir el workspace" }).click();
   await eva.waitForURL("**/me");
   await expect(eva.getByText("Casa Dalia", { exact: true })).toBeVisible();
@@ -109,4 +109,77 @@ test("auth.invitation-accepted-by-other-email: crear cuenta, volver y aceptar; o
     ).toBeVisible();
   }
   await evaBrowser.close();
+});
+
+/** Workspace activo de la sesión del navegador, leído de la base. */
+async function activeName(page: Page): Promise<string | null> {
+  const response = await page.request.get("/api/auth/get-session?disableCookieCache=true");
+  const body = (await response.json()) as { session?: { activeOrganizationId?: string | null } };
+  return body.session?.activeOrganizationId ?? null;
+}
+
+test("vuelta a la invitación exacta y cambio de workspace activo sin carreras (D38)", async ({
+  page,
+  browser,
+}) => {
+  // Hugo crea su workspace e invita a Gema, que está en la lista permitida (podría crear).
+  await signUp(page, "hugo@foco.test");
+  await confirm(page, "hugo@foco.test");
+  await page.waitForURL("**/w/nuevo");
+  await page.getByLabel("Nombre").fill("Casa Hugo");
+  await expect(page.getByRole("status").filter({ hasText: "/w/casa-hugo" })).toBeVisible();
+  await page.getByRole("button", { name: "Crear workspace" }).click();
+  await page.waitForURL("**/ajustes/personas?nuevo=1");
+  await invite(page, "gema@foco.test");
+
+  // Gema se registra desde la invitación y, al confirmar, vuelve a ella y no a crear (fila 75).
+  const gemaBrowser = await browser.newContext();
+  const gema = await gemaBrowser.newPage();
+  const link = await linkFromMailbox(gema, "gema@foco.test", "/invitacion/");
+  const invitationId = new URL(link).pathname.split("/").at(-1)!;
+  await gema.goto(link);
+  await gema.getByLabel("Nombre", { exact: true }).fill("Gema");
+  await gema.getByLabel("Contraseña").fill("caballo bateria grapa correcta");
+  await gema.getByRole("button", { name: "Aceptar y crear cuenta" }).click();
+  await expect(gema.getByRole("heading", { name: "Revisa tu email" })).toBeVisible();
+  const verifyLink = await linkFromMailbox(gema, "gema@foco.test", "/verificar?token=");
+  expect(new URL(verifyLink).searchParams.get("volver")).toBe(`/invitacion/${invitationId}`);
+  await gema.goto(verifyLink);
+  await gema.getByRole("button", { name: "Confirmar mi email" }).click();
+  await gema.waitForURL(`**/invitacion/${invitationId}`);
+  await gema.getByRole("button", { name: "Aceptar invitación" }).click();
+  await gema.waitForURL("**/me");
+  await expect(gema.getByText("Casa Hugo", { exact: true })).toBeVisible();
+
+  // Gema crea su propio workspace: pasa a ser el activo.
+  await gema.goto("/w/nuevo");
+  await gema.getByLabel("Nombre").fill("Gema Estudio");
+  await expect(gema.getByRole("status").filter({ hasText: "/w/gema-estudio" })).toBeVisible();
+  await gema.getByRole("button", { name: "Crear workspace" }).click();
+  await gema.waitForURL("**/ajustes/personas?nuevo=1");
+  const estudio = await activeName(gema);
+
+  // Abre los ajustes de Casa Hugo y sale enseguida a Mis tareas, con la activación aún en
+  // camino: llega a Casa Hugo, no al activo anterior (fila 70).
+  await gema.route("**/api/trpc/session.setActive**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await gema.goto("/w/casa-hugo/ajustes/general");
+  await gema.getByRole("link", { name: "Ir a Mis tareas" }).click();
+  await gema.waitForURL("**/me");
+  await expect(gema.getByText("Casa Hugo", { exact: true })).toBeVisible();
+  await gema.unroute("**/api/trpc/session.setActive**");
+
+  // De vuelta en Gema Estudio, la invitación ya aceptada abre Casa Hugo sin volver a aceptar
+  // (fila 76).
+  await gema.goto("/w/gema-estudio/ajustes/general");
+  await expect.poll(() => activeName(gema)).toBe(estudio);
+  await gema.goto(link);
+  await expect(gema.getByRole("heading", { name: "Ya formas parte de Casa Hugo" })).toBeVisible();
+  await checkPage(gema, "ya aceptada");
+  await gema.getByRole("button", { name: "Abrir el workspace" }).click();
+  await gema.waitForURL("**/me");
+  await expect(gema.getByText("Casa Hugo", { exact: true })).toBeVisible();
+  await gemaBrowser.close();
 });

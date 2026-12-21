@@ -1,6 +1,6 @@
 // Crear un workspace (PRD §6.2, FLUJO §2): solo con sesión y solo cuentas verificadas de la lista
-// permitida. El creador queda como owner. No toca la sesión: la web fija el activo con `set-active`
-// (TRD H4), que reescribe la cookie cacheada.
+// permitida. El creador queda como owner. No toca la sesión: la web lo hace el activo después con
+// `session.setActive` (TRD D38).
 import { like } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { member, organization } from "../../db/schema/auth";

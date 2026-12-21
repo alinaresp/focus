@@ -1,6 +1,7 @@
 // Hipótesis H1–H5 y H7 del TRD §16 sobre el plugin `organization` de Better Auth 1.7.31. Se prueban
 // contra una instancia "de serie" (el plugin con sus rutas abiertas y sus hooks), que es lo que la
 // configuración de Foco cierra; H4 se prueba además contra la instancia real.
+import { activeWorkspaceOf } from "./active-workspace";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -220,7 +221,7 @@ describe("H4: la cookie cacheada y el workspace activo", () => {
     expect(activeOf(cached.body)).toBeNull();
   });
 
-  test("en Foco, tras escribir el activo en la base, `set-active` reescribe la cookie y lo refleja", async () => {
+  test("en Foco la cookie cacheada no manda: el activo se lee de la base (D38)", async () => {
     const t = createTestAuth(db);
     const cookies = await t.signedIn("ana@foco.test");
     const [owner] = await db
@@ -244,16 +245,9 @@ describe("H4: la cookie cacheada y el workspace activo", () => {
     const stale = await t.call("/get-session", { method: "GET", cookies });
     expect(activeOf(stale.body)).toBeNull();
 
-    const setActive = await t.call("/organization/set-active", {
-      body: { organizationId: org!.id },
-      cookies,
-    });
-    expect(setActive.status).toBe(200);
-    const fresh = await t.call("/get-session", {
-      method: "GET",
-      cookies: merge(cookies, setActive.cookies),
-    });
-    expect(activeOf(fresh.body)).toBe(org!.id);
+    // H4 sigue siendo cierta para la cookie; Foco lee el activo de la sesión en la base.
+    const sessionId = (stale.body as { session: { id: string } }).session.id;
+    expect(await activeWorkspaceOf(db, sessionId)).toBe(org!.id);
   });
 });
 

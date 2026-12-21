@@ -1,3 +1,4 @@
+import { activeWorkspaceOf, setActiveWorkspace } from "../../auth/active-workspace";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { createTestAuth } from "../../../test/auth";
@@ -160,7 +161,7 @@ describe("auth.non-allowlisted-cannot-create-workspace", () => {
 });
 
 describe("workspace activo tras crear (TRD H4)", () => {
-  test("set-active con el id devuelto lo refleja al momento en la sesión", async () => {
+  test("fijar el activo con el id devuelto lo refleja al momento en la sesión (D38)", async () => {
     const t = createTestAuth(db);
     const cookies = await t.signedIn("bea@foco.test");
     const me = await t.call("/get-session", { cookies });
@@ -171,18 +172,8 @@ describe("workspace activo tras crear (TRD H4)", () => {
       name: "Bea",
       key: "BEA",
     });
-    const active = await t.call("/organization/set-active", {
-      body: { organizationId: created.workspaceId },
-      cookies,
-    });
-    expect(active.status).toBe(200);
-    // Como un navegador: cada Set-Cookie sustituye a la anterior del mismo nombre, la última gana.
-    const jar = new Map<string, string>();
-    for (const cookie of [...cookies, ...active.cookies]) jar.set(cookie.split("=")[0]!, cookie);
-    const merged = [...jar.values()];
-    const after = await t.call("/get-session", { cookies: merged });
-    expect(
-      (after.body as { session: { activeOrganizationId: string } }).session.activeOrganizationId,
-    ).toBe(created.workspaceId);
+    const sessionId = (me.body as { session: { id: string } }).session.id;
+    await setActiveWorkspace(db, { sessionId, userId, workspaceId: created.workspaceId });
+    expect(await activeWorkspaceOf(db, sessionId)).toBe(created.workspaceId);
   });
 });

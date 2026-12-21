@@ -246,6 +246,8 @@
     "acceptedTitle": "Ya formas parte de {workspace}",
     "toHome": "Ir al inicio",
     "openFailed": "Ya formas parte del workspace, pero no se ha podido abrir. Vuelve a intentarlo.",
-    "open": "Abrir el workspace"
+    "open": "Abrir el workspace",
+    "openFailedAgain": "No se ha podido abrir el workspace. Vuelve a intentarlo.",
+    "toShared": "Ir a lo compartido"
   }
 }

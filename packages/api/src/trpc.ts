@@ -73,7 +73,7 @@ function withSession(fresh: boolean) {
       userId: session.userId,
       activeWorkspaceId: session.activeWorkspaceId,
     };
-    return next({ ctx: { actor } });
+    return next({ ctx: { actor, sessionId: session.sessionId } });
   });
 }
 

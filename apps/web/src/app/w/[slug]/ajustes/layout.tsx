@@ -1,9 +1,9 @@
 // Marco de los ajustes del workspace (FLUJO §5): su nombre, las secciones y la vuelta al inicio.
 // Un guest, alguien de fuera o una dirección inexistente ven la 404 (`settingsFor`).
 import { getTranslations } from "next-intl/server";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActivateWorkspace } from "../../../../components/api/activate-workspace";
+import { HomeLink } from "../../../../components/api/home-link";
 import { SettingsNav } from "../../../../components/settings/settings-nav";
 import { settingsFor } from "../../../../server/workspace-settings";
 
@@ -21,19 +21,16 @@ export default async function SettingsLayout({
     <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-6 p-4 md:p-8">
       {/* Abrir los ajustes de un workspace lo hace el activo (FLUJO, regla de acceso). */}
       {settings.seenActive === settings.workspaceId ? null : (
-        <ActivateWorkspace workspaceId={settings.workspaceId} seenActive={settings.seenActive} />
+        <ActivateWorkspace workspaceId={settings.workspaceId} />
       )}
       <div className="flex flex-col gap-1">
         <p className="text-muted-foreground text-sm font-semibold wrap-anywhere" data-user-content>
           {settings.name}
         </p>
         <h1 className="text-2xl font-semibold">{t("title")}</h1>
-        <Link
-          href="/me"
-          className="text-link inline-flex min-h-11 items-center self-start underline"
-        >
+        <HomeLink className="text-link inline-flex min-h-11 items-center self-start underline">
           {t("toMyTasks")}
-        </Link>
+        </HomeLink>
       </div>
       <SettingsNav slug={settings.slug} ownership={settings.allowed.transfer} />
       {children}

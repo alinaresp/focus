@@ -136,6 +136,49 @@ describe("workspace.create-and-land: inicio tras entrar", () => {
     });
   });
 
+  test("una invitación que aceptar rechazaría (recurso de otro workspace) no se elige", async () => {
+    const [row] = await db
+      .insert(user)
+      .values({ name: "Gala", email: "gala@foco.test", handle: "gala", emailVerified: true })
+      .returning({ id: user.id });
+    const usable = await createInvitation(db, {
+      actor: session(world.people.owner),
+      workspaceId: world.workspaces.foc,
+      email: "gala@foco.test",
+      role: "member",
+    });
+    const broken = await createInvitation(db, {
+      actor: session(world.people.outsider),
+      workspaceId: world.workspaces.otr,
+      email: "gala@foco.test",
+      role: "guest",
+      grant: { resourceType: "project", resourceId: world.spare.otrProject, level: "view" },
+    });
+    if (usable.outcome !== "invited" || broken.outcome !== "invited") throw new Error("invitar");
+    await db
+      .update(invitation)
+      .set({ createdAt: sql`now() - interval '1 day'` })
+      .where(eq(invitation.id, usable.invitationId));
+    // La más reciente apunta ahora a un recurso de Foco: aceptarla fallaría.
+    await db
+      .update(invitation)
+      .set({
+        grant: { resourceType: "project", resourceId: world.resources.project, level: "view" },
+      })
+      .where(eq(invitation.id, broken.invitationId));
+    expect(await resolveHome(db, { actor: session(row!.id), signupEmails: [] })).toEqual({
+      to: "invitation",
+      invitationId: usable.invitationId,
+    });
+    await db
+      .update(invitation)
+      .set({ status: "canceled" })
+      .where(eq(invitation.id, usable.invitationId));
+    expect(await resolveHome(db, { actor: session(row!.id), signupEmails: [] })).toEqual({
+      to: "shared",
+    });
+  });
+
   test("solo para la sesión web: un token o el sistema no tienen inicio", async () => {
     await expect(
       resolveHome(db, { actor: token(world.people.member), signupEmails: [] }),

@@ -7,10 +7,6 @@ import { Button } from "../../components/ui/button";
 
 type State = "idle" | "pending" | "invalid" | "failed" | "alreadyVerified";
 
-/** Después de verificar, una cuenta nueva aún no tiene workspace (FLUJO, inicio tras entrar). */
-// El inicio decide: crear workspace, Mis tareas o lo compartido (FLUJO, inicio tras entrar).
-const AFTER_VERIFY = "/";
-
 /** Email al que va dirigido el enlace, leído (sin verificar la firma) del token: solo sirve para
  * saber si la sesión que queda es la de esa cuenta. */
 function emailOf(token: string): string | null {
@@ -24,7 +20,9 @@ function emailOf(token: string): string | null {
   }
 }
 
-export function ConfirmEmail({ token }: { token: string }) {
+/** `returnTo`: la invitación desde la que se registró (ya validada) o `/`, donde el inicio decide:
+ * crear workspace, Mis tareas, la invitación pendiente o lo compartido (FLUJO §1). */
+export function ConfirmEmail({ token, returnTo }: { token: string; returnTo: string }) {
   const t = useTranslations("verify");
   const [state, setState] = useState<State>("idle");
   const email = emailOf(token);
@@ -48,7 +46,7 @@ export function ConfirmEmail({ token }: { token: string }) {
         const body = (await session.json()) as { user?: { email?: unknown } } | null;
         const sessionEmail = body?.user?.email;
         if (typeof sessionEmail === "string" && sessionEmail.toLowerCase() === emailOf(token)) {
-          window.location.assign(AFTER_VERIFY);
+          window.location.assign(returnTo);
           return;
         }
         setState("alreadyVerified");
@@ -74,7 +72,12 @@ export function ConfirmEmail({ token }: { token: string }) {
         {state === "idle" || state === "pending" ? null : t(state)}
       </output>
       {/* Caducado o ya usado sin confirmar: se puede pedir otro (FLUJO §1). */}
-      {state === "invalid" && email !== null ? <ResendVerification email={email} /> : null}
+      {state === "invalid" && email !== null ? (
+        <ResendVerification
+          email={email}
+          {...(returnTo === "/" ? {} : { callbackURL: returnTo })}
+        />
+      ) : null}
     </div>
   );
 }

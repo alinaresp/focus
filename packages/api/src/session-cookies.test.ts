@@ -1,7 +1,7 @@
 // La sesión que lee tRPC renueva sus cookies: cuando la cacheada falta o caducó, Better Auth la
 // vuelve a emitir al leer la sesión de la base, y la respuesta de tRPC la lleva al navegador.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createLogger } from "@foco/core";
+import { createLogger, createWorkspace } from "@foco/core";
 import { createTestAuth } from "../../core/test/auth";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createApiCaller, createApiHandler } from "./handler";
@@ -26,7 +26,7 @@ test("una respuesta de tRPC trae la cookie de sesión cacheada que Better Auth r
 
   const handler = createApiHandler({
     services: { db, appUrl: "http://foco.test", signupEmails: [] } as unknown as Services,
-    readSession: sessionReaderFrom(t.auth),
+    readSession: sessionReaderFrom(t.auth, db),
     log: createLogger({ service: "web", level: "silent" }),
   });
   const response = await handler(
@@ -43,7 +43,7 @@ test("sin sesión válida, la respuesta 401 no trae cookies de sesión nuevas", 
   const t = createTestAuth(db, ["sara@foco.test"]);
   const handler = createApiHandler({
     services: { db, appUrl: "http://foco.test", signupEmails: [] } as unknown as Services,
-    readSession: sessionReaderFrom(t.auth),
+    readSession: sessionReaderFrom(t.auth, db),
     log: createLogger({ service: "web", level: "silent" }),
   });
   const response = await handler(
@@ -61,7 +61,7 @@ test("un lote de procedimientos lee la sesión una vez: una sola cookie renovada
   const cookies = await t.signedIn("tina@foco.test");
   const sessionOnly = cookies.filter((cookie) => name(cookie).endsWith("session_token"));
   let reads = 0;
-  const reader = sessionReaderFrom(t.auth);
+  const reader = sessionReaderFrom(t.auth, db);
   const handler = createApiHandler({
     services: { db, appUrl: "http://foco.test", signupEmails: [] } as unknown as Services,
     readSession: (headers, fresh, responseHeaders) => {
@@ -87,7 +87,7 @@ test("pedir streaming responde 406 sin ejecutar nada; toda respuesta lleva no-st
   const t = createTestAuth(db, ["uma@foco.test"]);
   const cookies = await t.signedIn("uma@foco.test");
   let reads = 0;
-  const reader = sessionReaderFrom(t.auth);
+  const reader = sessionReaderFrom(t.auth, db);
   const handler = createApiHandler({
     services: { db, appUrl: "http://foco.test", signupEmails: [] } as unknown as Services,
     readSession: (headers, fresh, responseHeaders) => {
@@ -150,9 +150,75 @@ test("una página del servidor no alarga la sesión: no podría entregar la cook
   expect(before).toBeDefined();
   const api = createApiCaller({
     services: { db, appUrl: "http://foco.test", signupEmails: [] } as unknown as Services,
-    readSession: sessionReaderFrom(t.auth),
+    readSession: sessionReaderFrom(t.auth, db),
     log: createLogger({ service: "web", level: "silent" }),
   })(new Headers({ cookie: sessionOnly.join("; ") }));
   expect(await api.workspaces.list()).toEqual([]);
   expect(await expiry()).toBe(before);
+});
+
+test("respuestas fuera de orden: con la cookie cacheada antigua, el activo es el de la base (D38)", async () => {
+  const email = "wade@foco.test";
+  const t = createTestAuth(db, [email]);
+  // La cookie de sesión y la cacheada de cuando aún no había activo (como una respuesta antigua
+  // que llega después del cambio y el navegador guarda).
+  const stale = await t.signedIn(email);
+  expect(stale.some((cookie) => name(cookie).endsWith("session_data"))).toBe(true);
+  const { rows } = await db.client.query<{ id: string }>(`SELECT id FROM "user" WHERE email = $1`, [
+    email,
+  ]);
+  const userId = rows[0]!.id;
+  const actor = { via: "session" as const, userId, activeWorkspaceId: null };
+  const alfa = await createWorkspace(db, {
+    actor,
+    signupEmails: [email],
+    name: "Alfa",
+    key: "ALF",
+  });
+  const zeta = await createWorkspace(db, {
+    actor,
+    signupEmails: [email],
+    name: "Zeta",
+    key: "ZET",
+  });
+
+  const services = { db, appUrl: "http://foco.test", signupEmails: [email] } as unknown as Services;
+  const handler = createApiHandler({
+    services,
+    readSession: sessionReaderFrom(t.auth, db),
+    log: createLogger({ service: "web", level: "silent" }),
+  });
+  const cookie = stale.map((c) => c.split(";")[0]).join("; ");
+  const setActive = await handler(
+    new Request("http://foco.test/api/trpc/session.setActive", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ workspaceId: zeta.workspaceId }),
+    }),
+  );
+  expect(setActive.status).toBe(200);
+
+  // Con la cacheada antigua (activo vacío), el inicio ve Zeta y no pide activar Alfa.
+  const home = await handler(
+    new Request("http://foco.test/api/trpc/workspaces.home", { headers: { cookie } }),
+  );
+  const body = (await home.json()) as { result: { data: { workspace: { workspaceId: string } } } };
+  expect(body.result.data).toMatchObject({
+    to: "workspace",
+    workspace: { workspaceId: zeta.workspaceId },
+    activate: false,
+    seenActive: zeta.workspaceId,
+  });
+  // Los ajustes (lectura) también: el activo visto es Zeta, no el de la cookie.
+  const api = createApiCaller({
+    services,
+    readSession: sessionReaderFrom(t.auth, db),
+    log: createLogger({ service: "web", level: "silent" }),
+  })(new Headers({ cookie }));
+  expect((await api.workspaces.settings({ slug: "alfa" })).seenActive).toBe(zeta.workspaceId);
+  expect(alfa.workspaceId).not.toBe(zeta.workspaceId);
+  // Y la lectura desde la cookie cacheada (la de toda lectura, `sessionProcedure`): la cookie
+  // dice «sin activo», la base dice Zeta; vale la base.
+  const cached = await sessionReaderFrom(t.auth, db)(new Headers({ cookie }), false, null);
+  expect(cached?.activeWorkspaceId).toBe(zeta.workspaceId);
 });

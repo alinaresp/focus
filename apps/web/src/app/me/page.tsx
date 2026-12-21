@@ -22,7 +22,7 @@ export default async function MyTasksPage() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 p-4 md:p-8">
       {home.activate ? (
-        <ActivateWorkspace workspaceId={home.workspace.workspaceId} seenActive={home.seenActive} />
+        <ActivateWorkspace workspaceId={home.workspace.workspaceId} expected={home.seenActive} />
       ) : null}
       <p className="text-muted-foreground text-sm font-semibold wrap-anywhere" data-user-content>
         {home.workspace.name}

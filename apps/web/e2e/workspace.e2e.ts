@@ -50,7 +50,7 @@ test.describe("workspace.create-and-land", () => {
       `${new URL(WEB_URL).host}/w/estudio-yago`,
     );
     // Si activarlo falla, el workspace ya existe: se reintenta abrirlo, sin crearlo otra vez.
-    await page.route("**/api/auth/organization/set-active", (route) => route.abort(), {
+    await page.route("**/api/trpc/session.setActive**", (route) => route.abort(), {
       times: 1,
     });
     await page.getByRole("button", { name: "Crear workspace" }).click();

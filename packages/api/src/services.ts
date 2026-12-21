@@ -1,9 +1,11 @@
 // Lo que la API necesita del proceso que la sirve (la web): base, sesión, emails y configuración.
 // Los emails se describen por su forma para no atar `api` a `@foco/email`.
-import type { Auth, Db, InvitationEmail } from "@foco/core";
+import { activeWorkspaceOf, type Auth, type Db, type InvitationEmail } from "@foco/core";
 
 export interface SessionInfo {
+  sessionId: string;
   userId: string;
+  /** Siempre el de la base (D38): la cookie cacheada puede traer uno anterior hasta 60 s. */
   activeWorkspaceId: string | null;
 }
 
@@ -41,8 +43,9 @@ export interface Services {
   mailer: ApiMailer;
 }
 
-/** Lector de sesión sobre la instancia de Better Auth de `core` (`auth.api.getSession`). */
-export function sessionReaderFrom(auth: Auth): SessionReader {
+/** Lector de sesión sobre la instancia de Better Auth de `core` (`auth.api.getSession`). La cookie
+ * cacheada vale para saber quién es; el workspace activo se lee siempre de la base (D38). */
+export function sessionReaderFrom(auth: Auth, db: Db): SessionReader {
   return async (headers, fresh, responseHeaders) => {
     const { headers: set, response: found } = await auth.api.getSession({
       headers,
@@ -51,6 +54,14 @@ export function sessionReaderFrom(auth: Auth): SessionReader {
     });
     for (const cookie of set?.getSetCookie() ?? []) responseHeaders?.append("set-cookie", cookie);
     if (found === null) return null;
-    return { userId: found.user.id, activeWorkspaceId: found.session.activeOrganizationId ?? null };
+    const sessionId = found.session.id;
+    return {
+      sessionId,
+      userId: found.user.id,
+      // Leída de la base, la sesión ya lo trae; desde la cookie cacheada, puede ser uno anterior.
+      activeWorkspaceId: fresh
+        ? (found.session.activeOrganizationId ?? null)
+        : await activeWorkspaceOf(db, sessionId),
+    };
   };
 }

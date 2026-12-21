@@ -44,6 +44,8 @@ export interface InvitedSignUp {
   haveAccount: string;
   signIn: string;
   signInHref: string;
+  /** La página de la invitación: el enlace de verificación devuelve ahí (FLUJO §1). */
+  returnPath: string;
 }
 
 export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
@@ -79,6 +81,7 @@ export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
     const result = await authPost("/sign-up/email", {
       ...values,
       ...(timezone === undefined ? {} : { timezone }),
+      ...(invited === undefined ? {} : { callbackURL: invited.returnPath }),
     });
     if (result.status === 200) {
       setSentTo(values.email);
@@ -126,7 +129,10 @@ export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
     return (
       <AccountShell title={t("sentTitle")} titleRef={sentTitle}>
         <FormMessage kind="info">{t("sent")}</FormMessage>
-        <ResendVerification email={sentTo} />
+        <ResendVerification
+          email={sentTo}
+          {...(invited === undefined ? {} : { callbackURL: invited.returnPath })}
+        />
         <Link href={invited?.signInHref ?? "/entrar"} className={buttonClass("secondary")}>
           {invited?.signIn ?? t("signIn")}
         </Link>

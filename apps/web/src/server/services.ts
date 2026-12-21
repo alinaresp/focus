@@ -31,7 +31,7 @@ function build() {
   });
   const apiOptions = {
     services: { db, appUrl: env.APP_URL, signupEmails: env.FOCO_SIGNUP_EMAILS, mailer },
-    readSession: sessionReaderFrom(auth),
+    readSession: sessionReaderFrom(auth, db),
     log,
   };
   const api = createApiHandler(apiOptions);

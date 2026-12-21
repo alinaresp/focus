@@ -21,6 +21,7 @@ export {
   ORGANIZATION_OPEN_ROUTES,
   RATE_LIMITS,
 } from "./auth/better-auth";
+export { activeWorkspaceOf, setActiveWorkspace } from "./auth/active-workspace";
 export type { AccountMailer, Auth, AuthDeps } from "./auth/better-auth";
 export { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./auth/password-policy";
 export type { PasswordProblem } from "./auth/password-policy";

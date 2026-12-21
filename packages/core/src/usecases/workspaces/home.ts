@@ -8,6 +8,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { invitation, member, organization, user } from "../../db/schema/auth";
 import { Forbidden } from "../../errors";
+import { usableAccess } from "../../invitations/usable";
 import { workspaceCreator } from "../../workspaces/creators";
 import { readUseCase } from "../define";
 
@@ -15,7 +16,7 @@ export type Home =
   | {
       to: "workspace";
       workspace: { workspaceId: string; name: string; key: string; slug: string };
-      /** El workspace no es el activo de la sesión: la web llama a `set-active`. */
+      /** El workspace no es el activo de la sesión: la web lo activa (`session.setActive`). */
       activate: boolean;
       /** El activo que se vio (o `null`): la web solo lo sustituye si sigue siendo ese. */
       seenActive: string | null;
@@ -46,9 +47,15 @@ export const resolveHome = readUseCase(
       if (memberships.length > 0) return { to: "shared" };
       const creator = await workspaceCreator(tx, actor, input.signupEmails);
       if (creator !== null) return { to: "create" };
-      // La más reciente de las pendientes y vigentes para su email (verificado: hay sesión).
-      const [pending] = await tx
-        .select({ id: invitation.id })
+      // La más reciente de las pendientes y vigentes para su email (verificado: hay sesión) que
+      // aceptar no rechazaría.
+      const pending = await tx
+        .select({
+          id: invitation.id,
+          workspaceId: invitation.organizationId,
+          role: invitation.role,
+          grant: invitation.grant,
+        })
         .from(invitation)
         .innerJoin(user, eq(sql`lower(${user.email})`, invitation.email))
         .where(
@@ -59,11 +66,13 @@ export const resolveHome = readUseCase(
             sql`${invitation.expiresAt} > clock_timestamp()`,
           ),
         )
-        .orderBy(desc(invitation.createdAt), desc(invitation.id))
-        .limit(1);
-      return pending === undefined
-        ? { to: "shared" }
-        : { to: "invitation", invitationId: pending.id };
+        // Todas: hay como mucho una pendiente por workspace y email.
+        .orderBy(desc(invitation.createdAt), desc(invitation.id));
+      for (const row of pending) {
+        if ((await usableAccess(tx, row)) !== null)
+          return { to: "invitation", invitationId: row.id };
+      }
+      return { to: "shared" };
     }
     const chosen = team.find((row) => row.workspaceId === actor.activeWorkspaceId) ?? team[0]!;
     const { role: _role, ...workspace } = chosen;

@@ -52,7 +52,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `auth.verify-email-same-origin` | Abrir la API de verificación desde otro sitio, sin navegador o con un escáner | 403; ni verifica ni abre sesión | F0 |
 | `auth.password-change-closes-sessions` | Iniciar sesión con la contraseña antigua mientras se restablece, o crear una sesión con un instante anterior al cambio | La sesión no nace o se borra; quien cambia su contraseña sigue dentro | F0 |
 | `auth.unverified-cannot-act` | Crear workspace o aceptar invitación sin verificar | Rechazado | F0 |
-| `auth.organization-http-routes-closed` | Llamar por HTTP a cada ruta del plugin `organization` salvo `set-active` (incluida `accept-invitation`), también con un guest | 404; ningún email ni miembro sale | F0 |
+| `auth.organization-http-routes-closed` | Llamar por HTTP a cada ruta del plugin `organization` (incluidas `accept-invitation` y `set-active`), también con un guest | 404; ningún email ni miembro sale | F0 |
 | `auth.organization-new-route-closed` | La lista de endpoints del plugin cambia tras actualizar Better Auth | El test falla si aparece una ruta no clasificada | F0 |
 | `auth.forged-invitation-id` | Aceptar un id de invitación inventado o de otro workspace | "Ya no es válida"; nada creado | F0 |
 | `auth.invitation-accepted-by-other-email` | Aceptar con una sesión de otro email | Rechazado | F0 |

@@ -33,8 +33,11 @@ interface Setup {
 /** Sesión de test: la cabecera `x-test-user` dice quién llama. */
 const headerSession: SessionReader = async (headers) => {
   const userId = headers.get("x-test-user");
-  return userId === null ? null : { userId, activeWorkspaceId: null };
+  return userId === null ? null : { sessionId: NO_SESSION, userId, activeWorkspaceId: null };
 };
+
+/** Id de sesión que no existe en la base: lo que necesite una de verdad, la crea. */
+const NO_SESSION = "0190a000-0000-7000-8000-00000000ffff";
 
 async function call(
   path: string,
@@ -242,6 +245,33 @@ describe("invitaciones por la API", () => {
   });
 });
 
+describe("workspace activo por la API (D38)", () => {
+  test("session.setActive: a uno suyo, sí; ajeno, 404; con otro activo del visto, 409", async () => {
+    const [row] = (
+      (await db.client.query(
+        `INSERT INTO session (user_id, token, expires_at, active_organization_id)
+         VALUES ($1, $2, now() + interval '1 day', NULL) RETURNING id`,
+        [world.people.member, crypto.randomUUID()],
+      )) as { rows: { id: string }[] }
+    ).rows;
+    const readSession: SessionReader = async () => ({
+      sessionId: row!.id,
+      userId: world.people.member,
+      activeWorkspaceId: null,
+    });
+    const set = (input: unknown) => call("session.setActive", { readSession, input });
+    const foreign = await set({ workspaceId: world.workspaces.otr });
+    expect(foreign.status).toBe(404);
+    const stale = await set({ workspaceId: world.workspaces.foc, expected: world.workspaces.otr });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error?.data).toMatchObject({ reason: "active_changed" });
+    const ok = await set({ workspaceId: world.workspaces.foc, expected: null });
+    expect(ok.status).toBe(200);
+    expect(ok.body.result?.data).toEqual({ activeWorkspaceId: world.workspaces.foc });
+    expect((await set({ workspaceId: "no-es-un-uuid" })).status).toBe(404);
+  });
+});
+
 describe("workspaces por la API", () => {
   test("transferir la propiedad envía el email al nuevo owner", async () => {
     const res = await call("workspaces.transferOwnership", {
@@ -292,7 +322,11 @@ describe("llamadas desde el servidor de la web", () => {
     const api = caller(async (headers, fresh) => {
       reads += 1;
       modes.push(fresh);
-      return { userId: headers.get("x-test-user")!, activeWorkspaceId: world.workspaces.foc };
+      return {
+        sessionId: NO_SESSION,
+        userId: headers.get("x-test-user")!,
+        activeWorkspaceId: world.workspaces.foc,
+      };
     })(new Headers({ "x-test-user": world.people.member }));
     expect(await api.workspaces.home()).toMatchObject({ to: "workspace", activate: false });
     expect(await api.workspaces.canCreate()).toEqual({ allowed: false });

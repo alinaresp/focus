@@ -101,7 +101,11 @@ describe("invitations.preview", () => {
   test("aceptada: quien la aceptó lo ve; cualquier otro, «ya no es válida»", async () => {
     const { account, invitationId } = await invite();
     await acceptInvitation(conn(), { actor: session(account.id), invitationId });
-    expect(await preview(session(account.id), invitationId)).toMatchObject({ state: "accepted" });
+    expect(await preview(session(account.id), invitationId)).toMatchObject({
+      state: "accepted",
+      workspaceId: world.workspaces.foc,
+      guest: false,
+    });
     expect(await preview(null, invitationId)).toEqual({ state: "invalid" });
     const other = await newAccount(conn(), "otra");
     expect(await preview(session(other.id), invitationId)).toEqual({ state: "invalid" });
@@ -112,6 +116,15 @@ describe("invitations.preview", () => {
       userId: account.id,
     });
     expect(await preview(session(account.id), invitationId)).toEqual({ state: "invalid" });
+  });
+
+  test("aceptada como guest: lo dice, para llevarlo a lo compartido y no a Mis tareas", async () => {
+    const { account, invitationId } = await invite("guest");
+    await acceptInvitation(conn(), { actor: session(account.id), invitationId });
+    expect(await preview(session(account.id), invitationId)).toMatchObject({
+      state: "accepted",
+      guest: true,
+    });
   });
 
   test("un token nunca ve una invitación", async () => {

@@ -7,7 +7,6 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FormMessage } from "../../../components/account/account-shell";
-import { authPost } from "../../../components/account/auth-api";
 import { useHydrated } from "../../../components/account/use-hydrated";
 import { apiError } from "../../../components/api/errors";
 import { useTRPC } from "../../../components/api/trpc";
@@ -23,16 +22,17 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
   // Aceptada pero sin poder activarla: se reintenta solo la activación, no la aceptación.
   const [unopened, setUnopened] = useState<string | null>(null);
   const accept = useMutation(trpc.invitations.accept.mutationOptions());
+  const setActive = useMutation(trpc.session.setActive.mutationOptions());
 
   async function open(workspaceId: string) {
     setLeaving(true);
-    const activated = await authPost("/organization/set-active", { organizationId: workspaceId });
-    if (activated.status === 200) {
+    try {
+      await setActive.mutateAsync({ workspaceId });
       window.location.assign("/me");
-      return;
+    } catch {
+      setLeaving(false);
+      setUnopened(workspaceId);
     }
-    setLeaving(false);
-    setUnopened(workspaceId);
   }
 
   if (unopened !== null) {

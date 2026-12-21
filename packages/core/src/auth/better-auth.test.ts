@@ -3,7 +3,7 @@ import pino from "pino";
 // política de contraseñas, verificación obligatoria y límites por IP y por email.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { organization as organizationPlugin } from "better-auth/plugins";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { pgFailure } from "../../test/db";
 import {
   account,
@@ -134,7 +134,7 @@ describe("auth.organization-new-route-closed", () => {
     expect(all).toEqual(KNOWN.toSorted());
   });
 
-  test("todas menos set-active están en disabledPaths", () => {
+  test("todas están en disabledPaths, set-active incluida (D38)", () => {
     const disabled = new Set(t.auth.options.disabledPaths);
     const routes = organizationRoutes(organizationPlugin());
     for (const route of routes) {
@@ -146,7 +146,7 @@ describe("auth.organization-new-route-closed", () => {
 });
 
 describe("auth.organization-http-routes-closed", () => {
-  test("cada ruta del plugin salvo set-active responde 404 por HTTP, también a un guest", async () => {
+  test("cada ruta del plugin responde 404 por HTTP, también a un guest y set-active (D38)", async () => {
     const guestEmail = "bea@foco.test";
     const cookies = await t.signedIn(guestEmail);
     const [guest] = await db.select({ id: user.id }).from(user).where(eq(user.email, guestEmail));
@@ -155,6 +155,7 @@ describe("auth.organization-http-routes-closed", () => {
       (route) => !(ORGANIZATION_OPEN_ROUTES as readonly string[]).includes(route),
     );
     expect(routes).toContain("/organization/accept-invitation");
+    expect(routes).toContain("/organization/set-active");
     for (const route of routes) {
       for (const method of ["GET", "POST"] as const) {
         const result = await t.call(`${route}?organizationId=${workspaceId}`, {
@@ -166,12 +167,6 @@ describe("auth.organization-http-routes-closed", () => {
         expect(result.text).not.toContain("@");
       }
     }
-    // La única ruta abierta funciona para un miembro.
-    const setActive = await t.call("/organization/set-active", {
-      body: { organizationId: workspaceId },
-      cookies,
-    });
-    expect(setActive.status).toBe(200);
   });
 });
 
@@ -409,12 +404,12 @@ describe("auth.unverified-cannot-act", () => {
     expect(verifyMails()).toHaveLength(1);
 
     const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
-    const workspaceId = await workspaceWith(row!.id, "member", "UNV");
-    const setActive = await t.call("/organization/set-active", {
-      body: { organizationId: workspaceId },
-    });
-    expect(setActive.status).toBe(401);
-    for (const route of ["/organization/create", "/organization/accept-invitation"]) {
+    await workspaceWith(row!.id, "member", "UNV");
+    for (const route of [
+      "/organization/create",
+      "/organization/accept-invitation",
+      "/organization/set-active",
+    ]) {
       expect(
         (await t.call(route, { body: { name: "X", slug: "x", invitationId: "y" } })).status,
       ).toBe(404);
@@ -455,7 +450,7 @@ describe("auth.rate-limit-sign-in", () => {
   });
 });
 
-describe("set-active y la cuenta", () => {
+describe("la cuenta", () => {
   // Dora, verificada; y una cuenta ajena con su propio workspace, escrita directamente.
   let doraReady: Promise<unknown> | undefined;
   const ensureDora = () => (doraReady ??= t.signedIn("dora@foco.test"));
@@ -466,38 +461,6 @@ describe("set-active y la cuenta", () => {
       .where(eq(user.email, "dora@foco.test"));
     return row!.id;
   };
-
-  test("set-active a un workspace ajeno: 404 y el activo no cambia", async () => {
-    await ensureDora();
-    const cookies = (await t.signIn("dora@foco.test")).cookies;
-    const dora = { id: await doraId() };
-    const own = await workspaceWith(dora.id, "member", "DOR");
-    const [stranger] = await db
-      .insert(user)
-      .values({ name: "Ajena", email: "ajena@fuera.test", handle: "ajena", emailVerified: true })
-      .returning({ id: user.id });
-    const foreign = await workspaceWith(stranger!.id, "owner", "AJE");
-    const set = (organizationId: unknown) =>
-      t.call("/organization/set-active", { body: { organizationId }, cookies });
-
-    expect((await set(own)).status).toBe(200);
-    expect((await set(foreign)).status).toBe(404);
-    expect((await set("no-es-un-uuid")).status).toBe(404);
-    expect((await t.call("/organization/set-active", { body: {}, cookies })).status).toBe(400);
-    expect((await set(null)).status).toBe(200);
-    expect((await set(own)).status).toBe(200);
-    const slug = await t.call("/organization/set-active", {
-      body: { organizationSlug: "aje" },
-      cookies,
-    });
-    expect(slug.status).toBe(400);
-    const sessions = await db
-      .select({ active: session.activeOrganizationId })
-      .from(session)
-      .where(eq(session.userId, dora.id));
-    expect(sessions.map((row) => row.active)).toContain(own);
-    expect(sessions.map((row) => row.active)).not.toContain(foreign);
-  });
 
   test("sanitizeAuthLog quita URLs con tokens, emails y cadenas largas", () => {
     const fakeToken = "Ab9x".repeat(6);
@@ -527,10 +490,6 @@ describe("set-active y la cuenta", () => {
     await db.delete(session).where(eq(session.userId, dora.id));
     expect((await t.call("/update-user", { body: { name: "Intrusa" }, cookies })).status).toBe(401);
     expect((await t.call("/list-sessions", { method: "GET", cookies })).status).toBe(401);
-    expect(
-      (await t.call("/organization/set-active", { body: { organizationId: null }, cookies }))
-        .status,
-    ).toBe(401);
     const [row] = await db.select({ name: user.name }).from(user).where(eq(user.id, dora.id));
     expect(row?.name).toBe("Dora");
   });
@@ -703,59 +662,48 @@ describe("envíos fallidos", () => {
   });
 });
 
-describe("set-active cuando la membresía desaparece a mitad", () => {
-  test("si el plugin ya no la encuentra: 404 y el workspace activo anterior se conserva", async () => {
-    let between: (() => Promise<void>) | undefined;
-    const t = createTestAuth(db, undefined, {
-      testHooks: { afterSetActiveCheck: async () => between?.() },
-    });
-    const cookies = await t.signedIn("sara@foco.test");
-    const [sara] = await db
-      .select({ id: user.id })
-      .from(user)
-      .where(eq(user.email, "sara@foco.test"));
-    const [first, second] = await db.transaction(async (tx) => {
-      const orgs = await tx
-        .insert(organization)
-        .values([
-          { name: "Sara A", slug: "sara-a", key: "SAA" },
-          { name: "Sara B", slug: "sara-b", key: "SAB" },
-        ])
-        .returning({ id: organization.id });
-      await tx.insert(member).values([
-        { organizationId: orgs[0]!.id, userId: sara!.id, role: "owner" },
-        { organizationId: orgs[1]!.id, userId: sara!.id, role: "owner" },
-      ]);
-      return orgs;
-    });
-    const toFirst = await t.call("/organization/set-active", {
-      body: { organizationId: first!.id },
-      cookies,
-    });
-    expect(toFirst.status).toBe(200);
+describe("vuelta a la invitación tras verificar (FLUJO §1, D38)", () => {
+  const id = "0190a000-0000-7000-8000-0000000000ab";
+  const emails = [
+    ...Array.from({ length: 7 }, (_, i) => `vuelta${i}@foco.test`),
+    "vuelta-sin@foco.test",
+  ];
+  const returnOf = (url: string) => new URL(url).searchParams.get("volver");
 
-    // Entre la comprobación de Foco y la del plugin, Sara deja de ser miembro de B.
-    between = async () => {
-      between = undefined;
-      await db.execute(sql`ALTER TABLE member DISABLE TRIGGER member_owner_required`);
-      await db
-        .delete(member)
-        .where(and(eq(member.organizationId, second!.id), eq(member.userId, sara!.id)));
-      await db.execute(sql`ALTER TABLE member ENABLE TRIGGER member_owner_required`);
-    };
-    const toSecond = await t.call("/organization/set-active", {
-      body: { organizationId: second!.id },
-      cookies,
+  test("el enlace lleva la invitación solo si el alta vino de su página, exacta", async () => {
+    // Una instancia propia, con estos emails en la lista permitida (la base ya existe aquí).
+    const t = createTestAuth(db, emails);
+    const lastVerify = (email: string) =>
+      t.mails.findLast((mail) => mail.kind === "verify" && mail.to === email)!;
+    const cases: [string, string | null][] = [
+      [`/invitacion/${id}`, `/invitacion/${id}`],
+      [`/invitacion/${id.toUpperCase()}`, null],
+      [`/invitacion/${id}?x=1`, null],
+      [`//malo.test/invitacion/${id}`, null],
+      [`https://foco.test/invitacion/${id}`, null],
+      ["/w/nuevo", null],
+      ["/invitacion/no-es-un-uuid", null],
+    ];
+    for (const [index, [callbackURL, expected]] of cases.entries()) {
+      const email = `vuelta${index}@foco.test`;
+      await t.signUp(email, { callbackURL });
+      const mail = lastVerify(email);
+      // Un callbackURL que Better Auth no acepta corta el alta (sin email): tampoco hay vuelta.
+      if (mail === undefined) {
+        expect(expected).toBeNull();
+        continue;
+      }
+      expect({ callbackURL, back: returnOf(mail.url) }).toEqual({ callbackURL, back: expected });
+      expect(mail.url).toContain("/verificar?token=");
+    }
+    // Sin callbackURL, sin vuelta; y el reenvío también la conserva.
+    await t.signUp("vuelta-sin@foco.test");
+    expect(returnOf(lastVerify("vuelta-sin@foco.test").url)).toBeNull();
+    await t.call("/send-verification-email", {
+      body: { email: "vuelta0@foco.test", callbackURL: `/invitacion/${id}` },
+      ip: freshIp(),
     });
-    expect(toSecond.status).toBe(404);
-    // La sesión de estas cookies (verificar el email abrió otra de Sara).
-    const me = await t.call("/get-session", { cookies });
-    const sessionId = (me.body as { session: { id: string } }).session.id;
-    const [row] = await db
-      .select({ active: session.activeOrganizationId })
-      .from(session)
-      .where(eq(session.id, sessionId));
-    expect(row?.active).toBe(first!.id);
+    expect(returnOf(lastVerify("vuelta0@foco.test").url)).toBe(`/invitacion/${id}`);
   });
 });
 

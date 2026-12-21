@@ -10,6 +10,7 @@ import { buttonClass } from "../../../components/ui/button";
 import { loadFromApi } from "../../../server/api";
 import { SignUpForm } from "../../registro/sign-up-form";
 import { AcceptInvitation } from "./accept-invitation";
+import { OpenWorkspace } from "./open-workspace";
 import { SignOutButton } from "./sign-out-button";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -49,7 +50,14 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
   if (preview.state === "accepted") {
     return (
       <AccountShell title={t("acceptedTitle", { workspace: preview.workspaceName })}>
-        <Link href="/" className={buttonClass("primary")}>
+        {preview.guest ? (
+          <Link href="/compartido" className={buttonClass("primary")}>
+            {t("toShared")}
+          </Link>
+        ) : (
+          <OpenWorkspace workspaceId={preview.workspaceId} />
+        )}
+        <Link href="/" className={buttonClass("secondary")}>
           {t("toHome")}
         </Link>
       </AccountShell>
@@ -66,7 +74,8 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
       </AccountShell>
     );
   }
-  const here = `/invitacion/${encodeURIComponent(id)}`;
+  // En minúsculas: la misma invitación con otra grafía también vuelve aquí tras verificar.
+  const here = `/invitacion/${encodeURIComponent(id.toLowerCase())}`;
   return (
     <SignUpForm
       invited={{
@@ -82,6 +91,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
         haveAccount: t("haveAccount"),
         signIn: t("signIn"),
         signInHref: `/entrar?volver=${encodeURIComponent(here)}`,
+        returnPath: here,
       }}
     />
   );

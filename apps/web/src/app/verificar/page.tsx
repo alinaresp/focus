@@ -1,3 +1,4 @@
+import { invitationReturnPath } from "@foco/core/account-forms";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
@@ -19,6 +20,8 @@ export default async function VerifyPage({
 }) {
   const [t, params] = await Promise.all([getTranslations("verify"), searchParams]);
   const token = typeof params["token"] === "string" ? params["token"] : "";
+  // Desde una invitación, se vuelve a ella; cualquier otro valor se ignora (FLUJO §1).
+  const returnTo = invitationReturnPath(params["volver"]) ?? "/";
   return (
     <AccountShell title={t("title")}>
       {token === "" ? (
@@ -34,7 +37,7 @@ export default async function VerifyPage({
       ) : (
         <>
           <p className="text-muted-foreground">{t("intro")}</p>
-          <ConfirmEmail token={token} />
+          <ConfirmEmail token={token} returnTo={returnTo} />
         </>
       )}
     </AccountShell>

@@ -2,6 +2,7 @@
 
 // Entrar (FLUJO §1): email y contraseña. Sin verificar no hay sesión: Better Auth responde 403 y
 // reenvía el enlace (como mucho uno por minuto). Tras entrar se vuelve a `volver`, ya validada.
+import { invitationReturnPath } from "@foco/core/account-forms";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signInInput, type SignInInput } from "@foco/core/account-forms";
 import { useTranslations } from "next-intl";
@@ -18,6 +19,7 @@ import { TextField } from "../../components/ui/text-field";
 type Outcome = "wrong" | "unverified" | "tooMany" | "failed";
 
 export function SignInForm({ returnPath }: { returnPath: string }) {
+  const invitation = invitationReturnPath(returnPath);
   const t = useTranslations("signIn");
   const tf = useTranslations("account.fields");
   const te = useTranslations("account.errors");
@@ -35,7 +37,11 @@ export function SignInForm({ returnPath }: { returnPath: string }) {
 
   async function onSubmit(values: SignInInput) {
     setOutcome(null);
-    const result = await authPost("/sign-in/email", values);
+    // Desde una invitación, el enlace de verificación que reenvíe entrar sin verificar vuelve a ella.
+    const result = await authPost("/sign-in/email", {
+      ...values,
+      ...(invitation === null ? {} : { callbackURL: invitation }),
+    });
     if (result.status === 200) {
       window.location.assign(returnPath);
       return;
@@ -97,7 +103,12 @@ export function SignInForm({ returnPath }: { returnPath: string }) {
           {isSubmitting ? t("submitting") : t("submit")}
         </Button>
       </form>
-      {outcome?.kind === "unverified" ? <ResendVerification email={outcome.email} /> : null}
+      {outcome?.kind === "unverified" ? (
+        <ResendVerification
+          email={outcome.email}
+          {...(invitation === null ? {} : { callbackURL: invitation })}
+        />
+      ) : null}
       <Link href="/recuperar" className={buttonClass("ghost", "self-start px-0")}>
         {t("forgot")}
       </Link>

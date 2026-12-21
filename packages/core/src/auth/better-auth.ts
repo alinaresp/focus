@@ -1,4 +1,5 @@
-// Instancia de Better Auth (TRD §9). Abre por HTTP solo cuenta, sesión y `organization/set-active`;
+// Instancia de Better Auth (TRD §9). Abre por HTTP solo cuenta y sesión (ninguna ruta del plugin
+// `organization`; el workspace activo lo cambia `setActiveWorkspace`, D38);
 // toda mutación de workspaces, miembros e invitaciones es un caso de uso de `core` que escribe en
 // las tablas del plugin y emite su evento (D21). Aquí solo hay identidad: registro limitado,
 // verificación obligatoria, política de contraseñas y límites de tasa.
@@ -26,7 +27,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { account, session } from "../db/schema/auth";
 import { errorDiagnostics } from "../error-diagnostics";
-import { accountHandle } from "../schemas/account";
+import { accountHandle, invitationReturnPath } from "../schemas/account";
 import { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";
 import {
   accountAdditionalFields,
@@ -51,11 +52,9 @@ export interface AuthDeps {
   signupEmails: readonly string[];
   mailer: AccountMailer;
   log: Logger;
-  /** Solo tests: pausas en puntos de carrera. `afterSetActiveCheck`, entre la comprobación de
-   * membresía de Foco y la del plugin en `set-active`; `beforeSessionCreate`, al crear una sesión,
+  /** Solo tests: pausas en puntos de carrera. `beforeSessionCreate`, al crear una sesión,
    * después de comprobar la contraseña y antes de escribir la fila. */
   testHooks?: {
-    afterSetActiveCheck?: () => Promise<void>;
     beforeSessionCreate?: () => Promise<void>;
     /** Tras escribir la contraseña de un restablecimiento y antes de abrir su sesión. */
     beforeResetSignIn?: () => Promise<void>;
@@ -69,8 +68,20 @@ export const AUTH_BASE_PATH = "/api/auth";
  * pulsarlo, llama a `${AUTH_BASE_PATH}/verify-email?token=…` desde el navegador (con sus cookies).
  */
 export const VERIFY_PAGE_PATH = "/verificar";
-export const verifyPageUrl = (appUrl: string, token: string) =>
-  `${appUrl}${VERIFY_PAGE_PATH}?token=${encodeURIComponent(token)}`;
+export const VERIFY_RETURN_PARAM = "volver";
+export const verifyPageUrl = (appUrl: string, token: string, returnPath: string | null = null) =>
+  `${appUrl}${VERIFY_PAGE_PATH}?token=${encodeURIComponent(token)}` +
+  (returnPath === null ? "" : `&${VERIFY_RETURN_PARAM}=${encodeURIComponent(returnPath)}`);
+
+/** `callbackURL` del alta o del reenvío, que Better Auth deja en la URL que construye: solo pasa
+ * si es la página de una invitación (`invitationReturnPath`). */
+function invitationReturnOf(url: string): string | null {
+  try {
+    return invitationReturnPath(new URL(url).searchParams.get("callbackURL"));
+  } catch {
+    return null;
+  }
+}
 
 /** Página de la web donde se elige la contraseña nueva (FLUJO §1): el enlace del email va ahí, no a
  * la API, y la página envía el token con la contraseña. */
@@ -78,8 +89,9 @@ export const RESET_PAGE_PATH = "/recuperar";
 export const resetPageUrl = (appUrl: string, token: string) =>
   `${appUrl}${RESET_PAGE_PATH}?token=${encodeURIComponent(token)}`;
 
-/** Rutas del plugin `organization` abiertas por HTTP: solo elegir el workspace activo. */
-export const ORGANIZATION_OPEN_ROUTES = ["/organization/set-active"] as const;
+/** Rutas del plugin `organization` abiertas por HTTP: ninguna. El workspace activo lo cambia
+ * `setActiveWorkspace` de `core` (D38), por tRPC. */
+export const ORGANIZATION_OPEN_ROUTES = [] as const;
 
 /** Límites de tasa por IP (limitador de Better Auth) y por email (inicio de sesión), D19. */
 export const RATE_LIMITS = {
@@ -151,7 +163,6 @@ const FRESH_SESSION_ROUTES = new Set([
   "/revoke-other-sessions",
   "/link-social",
   "/unlink-account",
-  "/organization/set-active",
   "/list-sessions",
   "/list-accounts",
 ]);
@@ -169,8 +180,6 @@ const newProof = () => randomBytes(32).toString("base64url");
 const hashProof = (proof: string) => createHash("sha256").update(proof).digest("base64url");
 /** Prueba creada por el alta real de cada petición, para que el hook `after` la ponga en la cookie. */
 const proofByRequest = new WeakMap<object, string>();
-/** Sesión y workspace activo previos a cada `set-active` que pasó la comprobación de Foco. */
-const activeBeforeSetActive = new WeakMap<object, { sessionId: string; previous: string | null }>();
 /** Inicio (reloj de la base) de cada inicio de sesión, para la sesión que abra (`authenticatedAt`). */
 const authenticatedAtByRequest = new WeakMap<object, Date>();
 /** Cuenta cuyo token de recuperación trae la petición, leída antes de que Better Auth lo consuma. */
@@ -452,75 +461,6 @@ export function createAuth(deps: AuthDeps) {
     return pending !== null;
   }
 
-  /**
-   * `set-active` solo a un workspace del que se es miembro; si no, 404 sin tocar el activo (el
-   * plugin respondería 403 y además lo dejaría vacío). Solo por id: el slug no es una referencia
-   * de Foco. `null` (quitar el activo) pasa tal cual.
-   */
-  async function checkSetActive(
-    ctx: AuthContext,
-    body: Record<string, unknown>,
-    fresh: FreshSession,
-  ) {
-    const organizationId = body["organizationId"];
-    // `null` quita el activo; si no, un id explícito: sin él, el plugin usaría el activo de la
-    // sesión y, si ya no es miembro, lo vaciaría con un 403.
-    if (organizationId === null) return;
-    if (body["organizationSlug"] !== undefined || typeof organizationId !== "string") {
-      throw reject("BAD_REQUEST", "ORGANIZATION_ID_REQUIRED", "Use organizationId");
-    }
-    if (!z.uuid().safeParse(organizationId).success) {
-      throw reject("NOT_FOUND", "NOT_FOUND", "Not found");
-    }
-    if (fresh === undefined) return;
-    const membership = await ctx.context.adapter.findOne<{ id: string }>({
-      model: "member",
-      where: [
-        { field: "organizationId", value: organizationId },
-        { field: "userId", value: fresh.user.id },
-      ],
-      select: ["id"],
-    });
-    if (membership === null) throw reject("NOT_FOUND", "NOT_FOUND", "Not found");
-    if (ctx.request !== undefined) {
-      activeBeforeSetActive.set(ctx.request, {
-        sessionId: fresh.session.id,
-        previous: fresh.session.activeOrganizationId ?? null,
-      });
-    }
-    await deps.testHooks?.afterSetActiveCheck?.();
-  }
-
-  /**
-   * Si la membresía desaparece entre la comprobación de Foco y la del plugin, el plugin vacía el
-   * activo y responde 403. Se devuelve el activo que había (si el plugin lo vació) y la respuesta
-   * pasa a 404, como cualquier workspace que ya no se ve (PRD §5.4).
-   */
-  async function undoFailedSetActive(ctx: AuthContext) {
-    const before = ctx.request && activeBeforeSetActive.get(ctx.request);
-    if (before === undefined) return undefined;
-    if (before.previous !== null) {
-      try {
-        await deps.db
-          .update(session)
-          .set({ activeOrganizationId: before.previous })
-          .where(and(eq(session.id, before.sessionId), isNull(session.activeOrganizationId)));
-      } catch (error) {
-        // El workspace anterior pudo borrarse entretanto: el activo se queda vacío.
-        deps.log.debug(
-          { source: "better-auth", errors: errorDiagnostics(error, { messages: false }) },
-          "no se pudo devolver el workspace activo",
-        );
-      }
-    }
-    // Un error lanzado aquí cambiaría el cuerpo pero no el estado (Better Auth conserva el 403 del
-    // plugin): se responde directamente.
-    return new Response(JSON.stringify({ code: "NOT_FOUND", message: "Not found" }), {
-      status: 404,
-      headers: { "content-type": "application/json" },
-    });
-  }
-
   /** Un handle ocupado se rechaza igual exista o no el email: si no, el alta lo delataría. */
   async function checkHandleFree(ctx: AuthContext, body: Record<string, unknown>) {
     const taken = await ctx.context.adapter.findOne<{ id: string }>({
@@ -585,11 +525,12 @@ export function createAuth(deps: AuthDeps) {
       // El enlace abre una página de la web con un botón que confirma (`VERIFY_PAGE_PATH`), no la
       // API: un escáner de correo o una vista previa que abra el enlace no consume la verificación
       // ni, sin la cookie del alta, anula la contraseña (D31).
-      sendVerificationEmail: ({ user, token }) =>
+      // Quien se registra desde una invitación vuelve a ella tras confirmar (FLUJO §1).
+      sendVerificationEmail: ({ user, token, url }) =>
         sendVerification({
           to: user.email,
           name: user.name,
-          url: verifyPageUrl(deps.appUrl, token),
+          url: verifyPageUrl(deps.appUrl, token, invitationReturnOf(url)),
         }),
       // La contraseña del alta la eligió quien pidió el alta, no necesariamente quien tiene el
       // buzón (D31). Si el enlace se abre sin la prueba del alta, esa contraseña se anula ANTES de
@@ -701,11 +642,6 @@ export function createAuth(deps: AuthDeps) {
       // El alta responde siempre lo mismo, sin datos de la cuenta: la real y la simulada (email ya
       // registrado o no permitido) no se distinguen ni por sus fechas ni por su id.
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path === "/organization/set-active") {
-          // El plugin lanza el APIError de @better-auth/core, otra clase que la de better-auth/api.
-          if (ctx.context.returned instanceof Error) return undoFailedSetActive(ctx);
-          return;
-        }
         if (ctx.path === "/reset-password") return signInAfterReset(ctx);
         if (ctx.path !== "/sign-up/email") return;
         const returned = ctx.context.returned;
@@ -771,7 +707,6 @@ export function createAuth(deps: AuthDeps) {
             await checkHandleFree(ctx, body);
           }
         }
-        if (ctx.path === "/organization/set-active") await checkSetActive(ctx, body, fresh);
         const password =
           ctx.path === "/sign-up/email"
             ? body["password"]

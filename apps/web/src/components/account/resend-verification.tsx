@@ -10,14 +10,25 @@ import { FormMessage } from "./account-shell";
 
 type State = "idle" | "sending" | "sent" | "wait" | "failed";
 
-export function ResendVerification({ email }: { email: string }) {
+export function ResendVerification({
+  email,
+  callbackURL,
+}: {
+  email: string;
+  /** Desde una invitación: el enlace nuevo también devuelve a ella. */
+  callbackURL?: string;
+}) {
   const t = useTranslations("account");
   const [state, setState] = useState<State>("idle");
 
   async function resend() {
     setState("sending");
     // Sin la sesión que haya en el navegador: con la de otra cuenta, Better Auth lo rechazaría.
-    const result = await authPost("/send-verification-email", { email }, { anonymous: true });
+    const result = await authPost(
+      "/send-verification-email",
+      { email, ...(callbackURL === undefined ? {} : { callbackURL }) },
+      { anonymous: true },
+    );
     setState(result.status === 200 ? "sent" : result.status === 429 ? "wait" : "failed");
   }
 
