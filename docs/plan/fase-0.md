@@ -34,9 +34,9 @@
   ```
 
 ### F0-T02 · Monorepo con Bun, TypeScript, lint y formato
-- [ ] Hecha
+- [x] Hecha
 - **Hito:** 1.
-- **Hace:** `package.json` raíz con workspaces (`apps/*`, `packages/*`), paquetes vacíos con su `package.json` y `exports`, `tsconfig.base.json` estricto con `types` explícito ([ESTANDARES §2](../ESTANDARES.md#2-typescript)), `bunfig.toml` con `[lint]`, `[fmt]` y `[test]` (`timeout = 30000`), scripts `typecheck`, `test`, `dev`. Verifica la hipótesis H8 del TRD con un componente de prueba.
+- **Hace:** `package.json` raíz con workspaces (`apps/*`, `packages/*`), paquetes vacíos con su `package.json` y `exports`, `tsconfig.base.json` estricto con `types` explícito ([ESTANDARES §2](../ESTANDARES.md#2-typescript)), `bunfig.toml` con `[lint]` y `[fmt]`, scripts `typecheck`, `test` (con `--timeout 30000`: `[test]` de bunfig no lo admite) y `dev`. Verifica la hipótesis H8 del TRD con un componente de prueba.
 - **Tests primero:** `lint.a11y-violations-fail`, `i18n.no-literal-text-in-components` (fixtures en `scripts/fixtures/lint/` que deben fallar).
 - **Commit:**
   ```
@@ -275,7 +275,7 @@
 ### F0-T14 · Web base: tokens, tema, textos y protección de rutas
 - [ ] Hecha
 - **Hito:** 4.
-- **Hace:** `apps/web` con Next (App Router, standalone), `styles/tokens.css` desde [DESIGN-SYSTEM §2](../DESIGN-SYSTEM.md#2-color), fuentes con `next/font`, `next-themes`, `next-intl` con `es.json`, `proxy.ts` y la ruta de Better Auth. `scripts/check-contrast.ts` con los pares del sistema de diseño. Infraestructura de E2E: `playwright.config.ts` con `webServer` (build y `next start` con `FOCO_ENV=test`), script `test:e2e` que crea, migra y borra la base `foco_e2e_<aleatorio>`, y un primer E2E que lo ejercita. Pendiente de la revisión de F0-T01: con `FOCO_ENV=test` el envío va siempre al buzón local aunque haya `RESEND_API_KEY` (el servicio `e2e` monta el clon y su `.env`), y la imagen `e2e` lleva el mismo Node mayor que la web (26) en vez del que trae Playwright.
+- **Hace:** `apps/web` con Next (App Router, standalone), `styles/tokens.css` desde [DESIGN-SYSTEM §2](../DESIGN-SYSTEM.md#2-color), fuentes con `next/font`, `next-themes`, `next-intl` con `es.json`, `proxy.ts` y la ruta de Better Auth. `scripts/check-contrast.ts` con los pares del sistema de diseño. Infraestructura de E2E: `playwright.config.ts` con `webServer` (build y `next start` con `FOCO_ENV=test`), script `test:e2e` que crea, migra y borra la base `foco_e2e_<aleatorio>`, y un primer E2E que lo ejercita. Pendiente de la revisión de F0-T01: con `FOCO_ENV=test` el envío va siempre al buzón local aunque haya `RESEND_API_KEY` (el servicio `e2e` monta el clon y su `.env`), y la imagen `e2e` lleva el mismo Node mayor que la web (26) en vez del que trae Playwright. Pendiente de F0-T02 (H8 solo en parte): un test que recorre los componentes de `apps/web` y falla con texto visible que no sale de `messages/es.json`, también si está en una variable.
 - **Tests primero:** `auth.protected-route-redirects`, `a11y.contrast-tokens`, `i18n.no-literal-text-in-components`, `email.dev-mailbox-absent-in-production` (build de producción: `/dev/buzon` da 404 y sin `RESEND_API_KEY` no arranca).
 - **Commit:**
   ```

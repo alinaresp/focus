@@ -426,7 +426,7 @@ Vienen de la documentación anterior, que describía una implementación que **n
 | H5 | `resend` en invitaciones reenvía la pendiente con su rol y grant antiguos sin pasar por los hooks. | F0 |
 | H6 | `next dev` recompila al detectar escrituras en `apps/web` durante los E2E: los E2E corren contra `next build` y `next start`, con artefactos fuera de `apps/web`. | F0 |
 | H7 | El hook `afterAddMember` no sabe quién actúa; los eventos de membresía los emite el caso de uso de `core`. | F0 |
-| H8 | `bun lint` incluye la regla `react/jsx-no-literals` suficiente para la regla de textos de ESTANDARES en todo `apps/web`. | F0 |
+| H8 | `bun lint` incluye la regla `react/jsx-no-literals` suficiente para la regla de textos de ESTANDARES en todo `apps/web`. | **En parte** (F0-T02): con el override de `apps/web/**/*.tsx`, `bun lint` sale con 1 ante texto escrito en JSX (`scripts/lint-rules.test.ts`), pero no ve cadenas guardadas en variables (`const label = "Guardar"`). No basta: F0-T14 añade el test que recorre los componentes ([ESTANDARES §1](./ESTANDARES.md#1-reglas-no-negociables), regla 5). |
 | H9 | pg-boss descarta (no reemplaza) jobs con el mismo `singletonKey`. | F2 |
 | H10 | Coolify respeta `depends_on` con `condition: service_completed_successfully` para el servicio `migrate`. | F0 |
 

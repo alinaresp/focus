@@ -1,0 +1,20 @@
+{
+  "name": "foco",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p scripts && bun run --filter '*' typecheck",
+    "test": "bun test --timeout 30000",
+    "dev": "bun run --filter './apps/*' dev"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "@types/node": "26",
+    "typescript": "7.1.2"
+  },
+  "packageManager": "bun@1.5.0"
+}

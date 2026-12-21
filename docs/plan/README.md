@@ -36,13 +36,13 @@ Se ejecuta completo para cada tarea. Todos los comandos corren en el contenedor 
 1. **Leer.** La tarea en su plan, las secciones del PRD, TRD y FLUJO que cita y los tests que lista.
 2. **Rojo.** Escribir primero los tests adversariales de la tarea y los de comportamiento. Ejecutarlos y comprobar que fallan por la razón esperada:
    ```bash
-   bun test <archivos de la tarea>
+   bun test --timeout 30000 <archivos de la tarea>
    ```
 3. **Verde.** Implementar lo mínimo que los hace pasar, respetando ESTANDARES §1.
 4. **Comprobaciones.** Todas deben pasar:
    ```bash
    bash scripts/check-secrets.sh && bash scripts/check-secrets.test.sh
-   bun fmt --check && bun lint && bun run typecheck && bun test
+   bun fmt --check && bun lint && bun run typecheck && bun run test
    # solo si la tarea toca la web, desde el equipo (fuera de dev):
    docker compose -f compose.dev.yml --profile e2e run --build --rm e2e
    ```

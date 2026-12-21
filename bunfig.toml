@@ -1,0 +1,115 @@
+# Configuración de Bun: lint y formato (ESTANDARES §7).
+
+[lint]
+# Los fixtures de lint fallan a propósito; scripts/lint-rules.test.ts los analiza aparte.
+ignorePatterns = ["scripts/fixtures/", ".spikes/"]
+
+[lint.rules]
+# Accesibilidad: todas las de jsx_a11y.
+"jsx_a11y/alt-text" = "error"
+"jsx_a11y/anchor-ambiguous-text" = "error"
+"jsx_a11y/anchor-has-content" = "error"
+"jsx_a11y/anchor-is-valid" = "error"
+"jsx_a11y/aria-activedescendant-has-tabindex" = "error"
+"jsx_a11y/aria-props" = "error"
+"jsx_a11y/aria-proptypes" = "error"
+"jsx_a11y/aria-role" = "error"
+"jsx_a11y/aria-unsupported-elements" = "error"
+"jsx_a11y/autocomplete-valid" = "error"
+"jsx_a11y/click-events-have-key-events" = "error"
+"jsx_a11y/control-has-associated-label" = "error"
+"jsx_a11y/heading-has-content" = "error"
+"jsx_a11y/html-has-lang" = "error"
+"jsx_a11y/iframe-has-title" = "error"
+"jsx_a11y/img-redundant-alt" = "error"
+"jsx_a11y/interactive-supports-focus" = "error"
+"jsx_a11y/label-has-associated-control" = "error"
+"jsx_a11y/lang" = "error"
+"jsx_a11y/media-has-caption" = "error"
+"jsx_a11y/mouse-events-have-key-events" = "error"
+"jsx_a11y/no-access-key" = "error"
+"jsx_a11y/no-aria-hidden-on-focusable" = "error"
+"jsx_a11y/no-autofocus" = "error"
+"jsx_a11y/no-distracting-elements" = "error"
+"jsx_a11y/no-interactive-element-to-noninteractive-role" = "error"
+"jsx_a11y/no-noninteractive-element-interactions" = "error"
+"jsx_a11y/no-noninteractive-element-to-interactive-role" = "error"
+"jsx_a11y/no-noninteractive-tabindex" = "error"
+"jsx_a11y/no-redundant-roles" = "error"
+"jsx_a11y/no-static-element-interactions" = "error"
+"jsx_a11y/prefer-tag-over-role" = "error"
+"jsx_a11y/role-has-required-aria-props" = "error"
+"jsx_a11y/role-supports-aria-props" = "error"
+"jsx_a11y/scope" = "error"
+"jsx_a11y/tabindex-no-positive" = "error"
+# React.
+"react/rules-of-hooks" = "error"
+"react/exhaustive-deps" = "error"
+"react/jsx-key" = "error"
+"react/jsx-no-duplicate-props" = "error"
+"react/jsx-no-target-blank" = "error"
+"react/jsx-no-script-url" = "error"
+"react/no-danger-with-children" = "error"
+"react/no-unknown-property" = "error"
+"react/button-has-type" = "error"
+# Next.
+"nextjs/google-font-display" = "error"
+"nextjs/google-font-preconnect" = "error"
+"nextjs/inline-script-id" = "error"
+"nextjs/next-script-for-ga" = "error"
+"nextjs/no-assign-module-variable" = "error"
+"nextjs/no-async-client-component" = "error"
+"nextjs/no-before-interactive-script-outside-document" = "error"
+"nextjs/no-css-tags" = "error"
+"nextjs/no-document-import-in-page" = "error"
+"nextjs/no-duplicate-head" = "error"
+"nextjs/no-head-element" = "error"
+"nextjs/no-head-import-in-document" = "error"
+"nextjs/no-html-link-for-pages" = "error"
+"nextjs/no-img-element" = "error"
+"nextjs/no-page-custom-font" = "error"
+"nextjs/no-script-component-in-head" = "error"
+"nextjs/no-styled-jsx-in-document" = "error"
+"nextjs/no-sync-scripts" = "error"
+"nextjs/no-title-in-document-head" = "error"
+"nextjs/no-typos" = "error"
+"nextjs/no-unwanted-polyfillio" = "error"
+# TypeScript estricto (sin las que necesitan tipos).
+"typescript/no-explicit-any" = "error"
+"typescript/no-namespace" = "error"
+"typescript/no-require-imports" = "error"
+"typescript/no-empty-object-type" = "error"
+"typescript/no-unnecessary-type-constraint" = "error"
+"typescript/prefer-as-const" = "error"
+"typescript/no-non-null-asserted-optional-chain" = "error"
+"typescript/no-extra-non-null-assertion" = "error"
+"typescript/no-misused-new" = "error"
+"typescript/no-this-alias" = "error"
+"typescript/no-unsafe-function-type" = "error"
+"typescript/no-wrapper-object-types" = "error"
+"typescript/consistent-type-imports" = "error"
+"typescript/no-unsafe-declaration-merging" = "error"
+"typescript/triple-slash-reference" = "error"
+"typescript/no-duplicate-enum-values" = "error"
+"typescript/no-import-type-side-effects" = "error"
+"typescript/ban-ts-comment" = [
+  "error",
+  { "ts-expect-error" = "allow-with-description", "ts-ignore" = "allow-with-description" },
+]
+# Sin enum de TypeScript (ESTANDARES §2): uniones de literales desde Zod.
+"no-restricted-syntax" = [
+  "error",
+  { selector = "TSEnumDeclaration", message = "Sin enum: usa z.enum([...]) y su tipo inferido." },
+]
+
+# Texto visible solo desde messages/es.json (ESTANDARES §6, H8).
+[[lint.overrides]]
+files = ["apps/web/**/*.tsx"]
+rules = { "react/jsx-no-literals" = "error" }
+
+[fmt]
+printWidth = 100
+# La especificación en Markdown se escribe a mano: el formateador reescribiría tablas y énfasis.
+ignorePatterns = ["**/*.md", ".spikes/"]
+
+# [test] no lee un timeout: el script `test` de package.json pasa --timeout 30000.

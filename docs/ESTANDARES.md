@@ -63,7 +63,7 @@ Una regla que no se pueda comprobar automáticamente dice cómo se revisa.
 ## 7. Lint, formato y hooks
 
 - **Lint:** `bun lint` con `[lint.rules]` en `bunfig.toml`, regla por regla (un comodín `plugin/*` solo admite `"off"`; para activar en bloque se usa `[lint.categories]`). Activas como error, como mínimo: todas las de `jsx_a11y` relevantes, `react/rules-of-hooks`, `react/exhaustive-deps`, `react/jsx-no-literals` (en `apps/web`), las de `nextjs` y las de `typescript` del perfil estricto.
-- **Formato:** `bun fmt` con su estilo por defecto (el de Prettier). Ancho de línea 100. Se ejecuta desde la raíz del repo: ignora lo que esté en `.gitignore`.
+- **Formato:** `bun fmt` con su estilo por defecto (el de Prettier). Ancho de línea 100. No formatea Markdown: la especificación se edita a mano. Se ejecuta desde la raíz del repo: ignora lo que esté en `.gitignore`.
 - **Hooks (lefthook):** en `pre-commit`, `bun lint --staged`, `bun fmt --staged` y gitleaks sobre lo preparado. En `commit-msg`, `scripts/check-commit-msg.ts` (§9). En `pre-push`, typecheck y tests de `core`.
 - **CI** rechaza el PR si fallan `bun fmt --check`, `bun lint`, el typecheck, cualquier test o gitleaks.
 - Si `bun lint` deja de cubrir algo de esta sección, se usa Biome para eso y se anota el porqué en el [TRD](./TRD.md#15-decisiones) (D16).

@@ -79,12 +79,12 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 
 | Comando | Qué hace |
 |---|---|
-| `bun run dev` | Web y worker en modo desarrollo |
+| `bun run dev` | Web y worker en modo desarrollo (arrancan algo desde F0-T14 y F0-T17) |
 | `bun run build` | Build de producción de web y worker |
 | `bun run typecheck` | TypeScript en todo el monorepo |
 | `bun lint` | Lint (accesibilidad, hooks, Next, texto literal) |
 | `bun fmt` · `bun fmt --check` | Formatear · comprobar formato |
-| `bun test` | Tests de dominio, API y worker (usa `--timeout 30000` por PGlite) |
+| `bun run test` | Tests de dominio, API y worker (con `--timeout 30000` por PGlite; `bunfig.toml` no admite ese ajuste) |
 | `docker compose -f compose.dev.yml --profile e2e run --build --rm e2e` | E2E, lanzados **desde el equipo** (no desde `dev`): el servicio `e2e` (Playwright + Bun) ejecuta `bun run test:e2e`, que construye y arranca la web con `FOCO_ENV=test` y corre Playwright contra ella |
 | `bun run db:generate` · `bun run db:migrate` | Generar y aplicar migraciones de Drizzle |
 | `bun run db:seed` | Datos de ejemplo |
