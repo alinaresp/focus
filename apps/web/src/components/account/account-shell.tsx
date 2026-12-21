@@ -14,7 +14,11 @@ export function AccountShell({
 }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 p-4">
-      <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
+      <h1
+        ref={titleRef}
+        tabIndex={-1}
+        className="text-2xl font-semibold wrap-anywhere focus:outline-none"
+      >
         {title}
       </h1>
       {children}

@@ -17,6 +17,7 @@ export default async function MyTasksPage() {
   const home = await loadFromApi((api) => api.workspaces.home());
   if (home.to === "create") redirect("/w/nuevo");
   if (home.to === "shared") redirect("/compartido");
+  if (home.to === "invitation") redirect(`/invitacion/${encodeURIComponent(home.invitationId)}`);
   const t = await getTranslations("myTasks");
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 p-4 md:p-8">

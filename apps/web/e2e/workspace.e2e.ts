@@ -118,7 +118,9 @@ test.describe("workspace.create-and-land", () => {
     const zoe = await browser.newPage();
     await signUp(zoe, "zoe@foco.test");
     await confirm(zoe, "zoe@foco.test");
-    await zoe.waitForURL("**/compartido");
+    // Confirmar la devuelve a su invitación (FLUJO §1); lo compartido sigue vacío.
+    await zoe.waitForURL("**/invitacion/*");
+    await zoe.goto("/compartido");
     await expect(zoe.getByRole("heading", { name: "Compartido conmigo" })).toBeVisible();
     await expect(zoe.getByText("Aún no te han compartido nada.")).toBeVisible();
     expect(await textOutsideCatalog(zoe)).toEqual([]);

@@ -60,7 +60,8 @@ test("can.member-sees-handles-not-emails: el owner gestiona; un member solo ve",
   const invitationId = new URL(invitationLink).pathname.split("/").at(-1)!;
   await signUp(bruno, "bruno@foco.test");
   await confirm(bruno, "bruno@foco.test");
-  await bruno.waitForURL("**/compartido");
+  // Sin poder crear workspaces, confirmar el email lo devuelve a su invitación (FLUJO §1).
+  await bruno.waitForURL(`**/invitacion/${invitationId}`);
   const accepted = await bruno.request.post("/api/trpc/invitations.accept", {
     headers: { origin: WEB_URL },
     data: { invitationId },

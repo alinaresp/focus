@@ -5,11 +5,12 @@ import {
   cancelInvitation,
   createInvitation,
   type InvitationEmail,
+  previewInvitation,
   resendInvitation,
 } from "@foco/core";
 import { z } from "zod";
 import { deliver } from "../deliver";
-import { type Context, freshSessionProcedure, router } from "../trpc";
+import { type Context, freshSessionProcedure, procedure, router } from "../trpc";
 import { id, workspaceRef } from "./inputs";
 
 const grantInput = z.strictObject({
@@ -62,6 +63,22 @@ export const invitationsRouter = router({
       });
       return { invitationId, emailSent: await sendInvitation(ctx, email) };
     }),
+
+  /** La página de la invitación (FLUJO §4): con sesión o sin ella; el id del enlace es la llave. */
+  preview: procedure.input(z.strictObject({ invitationId: id })).query(async ({ ctx, input }) => {
+    const session = await ctx.session(true);
+    return previewInvitation(ctx.services.db, {
+      actor:
+        session === null
+          ? null
+          : {
+              via: "session",
+              userId: session.userId,
+              activeWorkspaceId: session.activeWorkspaceId,
+            },
+      invitationId: input.invitationId,
+    });
+  }),
 
   accept: freshSessionProcedure
     .input(z.strictObject({ invitationId: id }))

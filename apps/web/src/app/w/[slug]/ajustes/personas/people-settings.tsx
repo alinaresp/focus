@@ -111,7 +111,7 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
                     <ul className="text-muted-foreground text-sm">
                       {person.grants.map((grant) => (
                         <li key={`${grant.resourceType}:${grant.resourceId}`}>
-                          {t("grant", { type: grant.resourceType, level: grant.level })}
+                          {t(`grants.${grant.resourceType}.${grant.level}`)}
                         </li>
                       ))}
                     </ul>
@@ -121,6 +121,9 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
               <div className="flex flex-wrap items-center gap-2">
                 {person.role !== "owner" ? (
                   <RoleControl
+                    // Si el rol cambia (otra persona lo cambió y la página se refrescó), la
+                    // elección pendiente se descarta: nunca se aplica sobre un rol que no se vio.
+                    key={person.role}
                     name={person.name}
                     role={person.role}
                     hasGrants={person.grants.length > 0}

@@ -93,7 +93,9 @@ export function TransferForm({
               }}
               className="accent-primary size-5"
             />
-            <span data-user-content>{`${admin.name} · @${admin.handle}`}</span>
+            <span data-user-content className="min-w-0 wrap-anywhere">
+              {`${admin.name} · @${admin.handle}`}
+            </span>
           </label>
         ))}
       </fieldset>

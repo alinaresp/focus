@@ -48,3 +48,8 @@ export { createInvitation } from "./usecases/invitations/create";
 export { cancelInvitation } from "./usecases/invitations/cancel";
 export { resendInvitation } from "./usecases/invitations/resend";
 export { acceptInvitation } from "./usecases/invitations/accept";
+export {
+  type InvitationAccess,
+  type InvitationPreview,
+  previewInvitation,
+} from "./usecases/invitations/preview";

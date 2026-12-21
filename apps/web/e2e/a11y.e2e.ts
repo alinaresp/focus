@@ -1,18 +1,9 @@
 // a11y.axe-pages: las pantallas de cuenta sin violaciones de axe (WCAG 2.2 AA), en claro y en
 // oscuro, también con errores a la vista.
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
+import { violations } from "./support/axe";
 import { expect, test } from "./support/test";
-
-async function violations(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  return results.violations.map(
-    (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`,
-  );
-}
 
 const PAGES: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "registro", open: async (page) => void (await page.goto("/registro")) },

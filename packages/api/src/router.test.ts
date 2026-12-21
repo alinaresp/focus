@@ -199,6 +199,30 @@ describe("invitaciones por la API", () => {
     expect(res.logs).not.toContain("fallo@foco.test");
   });
 
+  test("ver una invitación: sin sesión, sus datos; con otra cuenta, solo que es de otra", async () => {
+    const input = { invitationId: world.invitations.outsiderToFoc };
+    const anonymous = await call("invitations.preview", { method: "GET", input });
+    expect(anonymous.status).toBe(200);
+    expect(anonymous.body.result?.data).toMatchObject({
+      state: "open",
+      viewer: "anonymous",
+      email: "outsider@foco.test",
+    });
+    const other = await call("invitations.preview", {
+      method: "GET",
+      as: world.people.member,
+      input,
+    });
+    expect(other.body.result?.data).toEqual({ state: "otherAccount" });
+    expect(other.text).not.toContain("outsider@foco.test");
+    const invitee = await call("invitations.preview", {
+      method: "GET",
+      as: world.people.outsider,
+      input,
+    });
+    expect(invitee.body.result?.data).toMatchObject({ state: "open", viewer: "invitee" });
+  });
+
   test("aceptar por la API crea la membresía; otra cuenta recibe 403", async () => {
     const id = world.invitations.outsiderToFoc;
     const other = await call("invitations.accept", {

@@ -4,7 +4,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { token } from "../../../test/invitations";
-import { user } from "../../db/schema/auth";
+import { eq, sql } from "drizzle-orm";
+import { invitation, user } from "../../db/schema/auth";
+import { createInvitation } from "../invitations/create";
 import { Forbidden } from "../../errors";
 import { resolveHome } from "./home";
 
@@ -74,6 +76,62 @@ describe("workspace.create-and-land: inicio tras entrar", () => {
       await resolveHome(db, { actor: session(loner), signupEmails: ["SOLA@foco.test"] }),
     ).toEqual({ to: "create" });
     expect(await resolveHome(db, { actor: session(loner), signupEmails: [] })).toEqual({
+      to: "shared",
+    });
+  });
+
+  test("se registró desde una invitación (sin poder crear): vuelve a la más reciente", async () => {
+    const [row] = await db
+      .insert(user)
+      .values({
+        name: "Invitada",
+        email: "invitada@foco.test",
+        handle: "invitada",
+        emailVerified: true,
+      })
+      .returning({ id: user.id });
+    const guest = row!.id;
+    // Una de cada workspace (de un mismo workspace solo hay una pendiente por email).
+    const invite = async (owner: string, workspaceId: string) => {
+      const result = await createInvitation(db, {
+        actor: session(owner),
+        workspaceId,
+        email: "Invitada@foco.test",
+        role: "member",
+      });
+      if (result.outcome !== "invited") throw new Error("se esperaba una invitación");
+      return result.invitationId;
+    };
+    const older = await invite(world.people.owner, world.workspaces.foc);
+    await db
+      .update(invitation)
+      .set({ createdAt: sql`now() - interval '1 day'` })
+      .where(eq(invitation.id, older));
+    const newer = await invite(world.people.outsider, world.workspaces.otr);
+    expect(await resolveHome(db, { actor: session(guest), signupEmails: [] })).toEqual({
+      to: "invitation",
+      invitationId: newer,
+    });
+    // Quien puede crear sigue yendo a crear; y sin invitaciones vigentes, a lo compartido.
+    expect(
+      await resolveHome(db, { actor: session(guest), signupEmails: ["invitada@foco.test"] }),
+    ).toEqual({ to: "create" });
+    await db
+      .update(invitation)
+      .set({ expiresAt: sql`now() - interval '1 minute'` })
+      .where(eq(invitation.id, newer));
+    expect(await resolveHome(db, { actor: session(guest), signupEmails: [] })).toEqual({
+      to: "invitation",
+      invitationId: older,
+    });
+    await db.update(invitation).set({ status: "canceled" }).where(eq(invitation.id, older));
+    expect(await resolveHome(db, { actor: session(guest), signupEmails: [] })).toEqual({
+      to: "shared",
+    });
+    // Sin verificar, nunca (la sesión de verdad no existe, pero el caso de uso no lo supone).
+    await db.update(invitation).set({ status: "pending" }).where(eq(invitation.id, older));
+    await db.update(user).set({ emailVerified: false }).where(eq(user.id, guest));
+    expect(await resolveHome(db, { actor: session(guest), signupEmails: [] })).toEqual({
       to: "shared",
     });
   });

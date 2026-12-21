@@ -161,7 +161,6 @@
       "listTitle": "Personas",
       "you": "(tú)",
       "role": "Rol de {name}",
-      "grant": "{type, select, project {Proyecto} task {Tarea} other {Recurso}}: {level, select, view {Ver} comment {Comentar} edit {Editar} other {—}}",
       "remove": "Quitar del workspace",
       "removeConfirm": "¿Quitar a {name} del workspace? Pierde el acceso al momento.",
       "removeYes": "Sí, quitar",
@@ -187,7 +186,19 @@
       "canceled": "Invitación a {email} cancelada.",
       "resentNoEmail": "Invitación a {email} renovada, pero el email no se ha podido enviar. Vuelve a intentarlo.",
       "changeRole": "Cambiar rol",
-      "grantsLost": "Al dejar de ser invitado pierde sus grants, y no vuelven si vuelve a serlo."
+      "grantsLost": "Al dejar de ser invitado pierde sus grants, y no vuelven si vuelve a serlo.",
+      "grants": {
+        "project": {
+          "view": "Proyecto · Ver",
+          "comment": "Proyecto · Comentar",
+          "edit": "Proyecto · Editar"
+        },
+        "task": {
+          "view": "Tarea · Ver",
+          "comment": "Tarea · Comentar",
+          "edit": "Tarea · Editar"
+        }
+      }
     },
     "ownership": {
       "intro": "La propiedad pasa a un administrador; tú pasas a ser administrador.",
@@ -200,5 +211,41 @@
       "transfer": "Transferir la propiedad",
       "transferring": "Transfiriendo…"
     }
+  },
+  "invitation": {
+    "pageTitle": "Invitación",
+    "title": "{inviter} te invitó a {workspace}",
+    "access": {
+      "admin": "Entrarás como Administrador.",
+      "member": "Entrarás como Miembro.",
+      "project": {
+        "view": "Podrás ver el proyecto que te comparten.",
+        "comment": "Podrás ver y comentar el proyecto que te comparten.",
+        "edit": "Podrás ver, comentar y editar el proyecto que te comparten."
+      },
+      "task": {
+        "view": "Podrás ver la tarea que te comparten.",
+        "comment": "Podrás ver y comentar la tarea que te comparten.",
+        "edit": "Podrás ver, comentar y editar la tarea que te comparten."
+      }
+    },
+    "createIntro": "Crea tu cuenta con el email invitado. Al confirmarlo volverás aquí para aceptar.",
+    "submit": "Aceptar y crear cuenta",
+    "haveAccount": "¿Ya tienes cuenta con este email?",
+    "signIn": "Entrar y aceptar",
+    "accept": "Aceptar invitación",
+    "accepting": "Aceptando…",
+    "failed": "No se ha podido aceptar. Vuelve a intentarlo.",
+    "invalidTitle": "Esta invitación ya no es válida",
+    "invalidBody": "Puede que la hayan cancelado, que haya caducado o que ya se haya usado. Pide a quien te invitó que te envíe otra.",
+    "otherTitle": "Esta invitación es para otra cuenta",
+    "otherBody": "Cierra sesión y entra con la cuenta del email invitado.",
+    "signOut": "Cerrar sesión",
+    "signingOut": "Cerrando sesión…",
+    "signOutFailed": "No se ha podido cerrar la sesión. Vuelve a intentarlo.",
+    "acceptedTitle": "Ya formas parte de {workspace}",
+    "toHome": "Ir al inicio",
+    "openFailed": "Ya formas parte del workspace, pero no se ha podido abrir. Vuelve a intentarlo.",
+    "open": "Abrir el workspace"
   }
 }

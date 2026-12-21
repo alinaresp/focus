@@ -2,12 +2,13 @@
 
 // Alta (FLUJO §1): nombre, handle (sugerido desde el nombre y validado en vivo), email y
 // contraseña; la zona horaria sale del navegador. La respuesta correcta es siempre la misma, exista
-// o no el email: la pantalla tampoco lo distingue.
+// o no el email: la pantalla tampoco lo distingue. Desde una invitación (FLUJO §4), con el email
+// fijado y el texto de la invitación.
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signUpInput, suggestHandle, type SignUpInput } from "@foco/core/account-forms";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { AccountShell, FormMessage } from "../../components/account/account-shell";
 import { authPost } from "../../components/account/auth-api";
@@ -34,7 +35,18 @@ function browserTimeZone(): string | undefined {
   }
 }
 
-export function SignUpForm() {
+/** Alta desde una invitación: el email invitado, fijo; título, entrada y botón propios. */
+export interface InvitedSignUp {
+  email: string;
+  title: ReactNode;
+  intro: ReactNode;
+  submit: string;
+  haveAccount: string;
+  signIn: string;
+  signInHref: string;
+}
+
+export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
   const t = useTranslations("signUp");
   const tf = useTranslations("account.fields");
   const te = useTranslations("account.errors");
@@ -57,7 +69,7 @@ export function SignUpForm() {
   } = useForm({
     resolver: zodResolver(signUpInput),
     mode: "onTouched",
-    defaultValues: { name: "", handle: "", email: "", password: "" },
+    defaultValues: { name: "", handle: "", email: invited?.email ?? "", password: "" },
   });
   const handle = watch("handle");
   const availability = useHandleAvailability(handle);
@@ -115,8 +127,8 @@ export function SignUpForm() {
       <AccountShell title={t("sentTitle")} titleRef={sentTitle}>
         <FormMessage kind="info">{t("sent")}</FormMessage>
         <ResendVerification email={sentTo} />
-        <Link href="/entrar" className={buttonClass("secondary")}>
-          {t("signIn")}
+        <Link href={invited?.signInHref ?? "/entrar"} className={buttonClass("secondary")}>
+          {invited?.signIn ?? t("signIn")}
         </Link>
       </AccountShell>
     );
@@ -141,7 +153,8 @@ export function SignUpForm() {
       : undefined;
 
   return (
-    <AccountShell title={t("title")}>
+    <AccountShell title={invited?.title ?? t("title")}>
+      {invited?.intro}
       {/* POST y sin enviar hasta hidratar: las credenciales nunca acaban en una URL. */}
       <form
         method="post"
@@ -181,6 +194,7 @@ export function SignUpForm() {
           label={tf("email")}
           // El email es el identificador con el que se entra: el gestor de contraseñas lo guarda.
           autoComplete="username"
+          readOnly={invited !== undefined}
           error={errors.email ? tf("emailInvalid") : undefined}
           {...register("email")}
         />
@@ -199,13 +213,13 @@ export function SignUpForm() {
           </FormMessage>
         ) : null}
         <Button type="submit" disabled={isSubmitting || !hydrated}>
-          {isSubmitting ? t("submitting") : t("submit")}
+          {isSubmitting ? t("submitting") : (invited?.submit ?? t("submit"))}
         </Button>
       </form>
       <p>
-        {t("haveAccount")}{" "}
-        <Link href="/entrar" className="text-link underline">
-          {t("signIn")}
+        {invited?.haveAccount ?? t("haveAccount")}{" "}
+        <Link href={invited?.signInHref ?? "/entrar"} className="text-link underline">
+          {invited?.signIn ?? t("signIn")}
         </Link>
       </p>
       <p className="text-muted-foreground text-sm">{t("verifyNotice")}</p>
