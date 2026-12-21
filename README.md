@@ -1,0 +1,154 @@
+# Foco
+
+Gestor de proyectos y tareas con **Kanban en tiempo real**, **Pomodoro ligado a tareas** y un **CLI y servidor MCP** para operar el tablero desde la terminal o desde un asistente de IA, con claves de tarea dictables como `FOC-42`.
+
+> **Estado: especificación, sin código.** Este repositorio contiene hoy la documentación y el contenedor de desarrollo. El stack se validó con spikes desechables en diciembre de 2026 ([TRD §17](docs/TRD.md#17-validación-del-stack-2026-12-20)). Los comandos de este README que dependen de scripts del monorepo están escritos como serán, no como son: empiezan a funcionar en la fase 0, salvo los marcados con su fase.
+
+## Documentos
+
+| Documento | Para qué |
+|---|---|
+| [CONTEXT.md](CONTEXT.md) | Glosario: qué significa cada término y cuál evitar |
+| [docs/PRD.md](docs/PRD.md) | Qué se construye, para quién, fases y criterios de éxito |
+| [docs/TRD.md](docs/TRD.md) | Cómo: arquitectura, stack y versiones, datos, permisos, decisiones |
+| [docs/FLUJO.md](docs/FLUJO.md) | Recorridos de usuario pantalla a pantalla |
+| [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) | Colores, tipografía, componentes, accesibilidad |
+| [docs/ESTANDARES.md](docs/ESTANDARES.md) | Reglas de código, commits y definición de "hecho" |
+| [docs/TESTING-ADVERSARIAL.md](docs/TESTING-ADVERSARIAL.md) | Ataques que el código debe resistir y su test |
+| [docs/plan/](docs/plan/README.md) | Plan de implementación: tareas por fase, una por commit |
+| [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) | Instrucciones para agentes de código |
+
+Pantallas dibujadas: [lienzo de flujo de pantallas](https://claude.ai/artifact/PwNEDGTiPXFC1YzYbwkfrr).
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+  subgraph Clientes
+    B[Navegador]
+    C[foco CLI]
+    M[foco mcp ← Claude]
+  end
+  subgraph Coolify
+    W[web · Next.js en Node]
+    K[worker · Bun]
+    P[(Postgres)]
+  end
+  B -- HTTP tRPC --> W
+  C -- HTTP tRPC + token --> W
+  M -- HTTP tRPC + token --> W
+  B -- WebSocket /ws --> K
+  C -- WebSocket board watch --> K
+  W -- transacción + evento --> P
+  P -- LISTEN/NOTIFY --> K
+  K -- jobs pg-boss --> P
+```
+
+Toda regla de negocio y todo permiso viven en `packages/core`; web, worker, CLI y MCP son clientes delgados. Detalle en el [TRD](docs/TRD.md).
+
+## Desarrollo local
+
+Solo hace falta **Docker Engine 28 o superior** (con Compose): las versiones anteriores pueden exponer a la red local los puertos publicados en `127.0.0.1`, y por ellos se ve el buzón de desarrollo. Bun, Node y Postgres corren dentro de los contenedores; no se instala nada en el equipo. El contenedor trabaja como `node` (uid 1000) sobre el repo montado, así que el clon debe pertenecer a un usuario con uid 1000 (el usuario por defecto de WSL y de la mayoría de instalaciones de Linux); con otro uid, el contenedor no puede escribir en el repo. Se requiere Docker en modo normal (con root en el daemon) y sin `userns-remap`: en modo *rootless* o con remapeo, el uid 1000 del contenedor no es el 1000 del equipo y aparecen errores de permisos. Cada clon es un proyecto de Compose distinto (toma el nombre de su carpeta); Compose normaliza ese nombre (minúsculas, sin puntos ni otros signos: `foco.dev` y `focodev` dan el mismo proyecto), así que dos clones cuyo nombre normalizado coincida necesitan `COMPOSE_PROJECT_NAME` distinto; compruébalo con `docker compose -f compose.dev.yml config | head -1`.
+
+```bash
+# 1. Levantar el entorno (contenedor dev + Postgres)
+docker compose -f compose.dev.yml up -d --build
+
+# 2. Entrar al contenedor de desarrollo (usuario node, uid 1000)
+docker compose -f compose.dev.yml exec dev bash
+
+# 3. Dentro del contenedor (desde la fase 0)
+cp .env.example .env          # valores de desarrollo; ninguno requiere cuentas externas
+bun install
+bun run db:migrate
+bun run db:seed               # cuenta demo y workspace FOC (tareas de ejemplo desde F1)
+bun run dev                   # web en :3000 y worker en :3001
+```
+
+Abre `http://localhost:3000`. Fuera de producción y sin `RESEND_API_KEY`, los emails (verificación, invitaciones) no se envían: quedan en el buzón local de desarrollo en `http://localhost:3000/dev/buzon`. La ruta y la obligación dependen del entorno efectivo (`FOCO_ENV`, [TRD D30](docs/TRD.md#15-decisiones)), no del tipo de build: con `production`, la ruta da 404 y `RESEND_API_KEY` es obligatoria.
+
+Comprobación del criterio "en menos de 10 minutos" ([PRD §9](docs/PRD.md#9-criterios-de-éxito), criterio 5, que se cierra en F1):
+
+- [ ] Clonar y levantar con los pasos de arriba sin errores.
+- [ ] Registrarse y verificar el email desde el buzón local.
+- [ ] Crear un workspace y una tarea, y verla moverse en vivo en una segunda ventana.
+
+## Comandos
+
+Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
+
+| Comando | Qué hace |
+|---|---|
+| `bun run dev` | Web y worker en modo desarrollo |
+| `bun run build` | Build de producción de web y worker |
+| `bun run typecheck` | TypeScript en todo el monorepo |
+| `bun lint` | Lint (accesibilidad, hooks, Next, texto literal) |
+| `bun fmt` · `bun fmt --check` | Formatear · comprobar formato |
+| `bun test` | Tests de dominio, API y worker (usa `--timeout 30000` por PGlite) |
+| `docker compose -f compose.dev.yml --profile e2e run --build --rm e2e` | E2E, lanzados **desde el equipo** (no desde `dev`): el servicio `e2e` (Playwright + Bun) ejecuta `bun run test:e2e`, que construye y arranca la web con `FOCO_ENV=test` y corre Playwright contra ella |
+| `bun run db:generate` · `bun run db:migrate` | Generar y aplicar migraciones de Drizzle |
+| `bun run db:seed` | Datos de ejemplo |
+| `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` (desde F2) |
+| `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
+| `scripts/smoke-cli.sh` | Flujo completo con el binario contra una instancia efímera (desde F2) |
+
+Los hooks de git (lefthook) ejecutan `bun lint --staged` y `bun fmt --staged` antes de cada commit.
+
+## CLI y MCP
+
+```bash
+foco auth login                       # pega un token creado en Ajustes › Tokens
+foco workspace use FOC
+foco task list --mine --due today
+foco pomodoro start --task FOC-42 --wait
+foco board watch Desarrollo
+
+claude mcp add foco -- foco mcp       # Claude Code usa las tools de Foco
+```
+
+Los binarios para Linux, macOS y Windows se publican en cada release desde CI (un job por sistema operativo). Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
+
+## Variables de entorno
+
+Lista única. Se validan al arrancar: si falta una obligatoria, el servicio no abre el puerto y dice cuál falta.
+
+| Variable | Servicio | Obligatoria | Descripción |
+|---|---|---|---|
+| `DATABASE_URL` | web, worker, migrate | Sí | Conexión a Postgres |
+| `APP_URL` | web, worker | Sí | URL pública (`https://foco.ejemplo.com`); también el `Origin` permitido en el WebSocket |
+| `BETTER_AUTH_SECRET` | web, worker | Sí | Secreto de sesiones (32 bytes aleatorios o más) |
+| `EMAIL_FROM` | web, worker | Sí | Remitente de los emails |
+| `FOCO_ENV` | web, worker | No | `development`, `test` o `production`. Si falta: `production` con `NODE_ENV=production`, si no `development`. Solo fuera de `production` existe el buzón local (TRD D30) |
+| `RESEND_API_KEY` | web, worker | En producción | Sin ella (solo fuera de producción), emails al buzón local |
+| `FOCO_SIGNUP_EMAILS` | web | Sí | Emails, separados por comas, que pueden registrarse sin invitación y crear workspaces |
+| `WORKER_PORT` | worker | No | Puerto del worker (3001) |
+| `WS_PATH` | worker | No | Prefijo del WebSocket (`/ws`); `/` si el proxy recorta el prefijo |
+| `WS_PUBLIC_URL` | web | No | URL del WebSocket que usa el navegador. Por defecto, `/ws` en el mismo origen (como en Coolify); en desarrollo, `ws://localhost:3001/ws`, porque web y worker escuchan en puertos distintos y Next no reenvía WebSockets |
+| `ATTACHMENTS_DIR` | web, worker | No | Directorio de adjuntos (`/data/attachments`) |
+| `ATTACHMENTS_QUOTA_MB` | web | No | Cuota por workspace (2048) |
+| `LOG_LEVEL` | todos | No | `info` por defecto |
+| `SENTRY_DSN` | web, worker | No | Activa Sentry |
+
+Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WORKSPACE` sustituyen la configuración guardada por `foco auth login` y `foco workspace use`.
+
+## Despliegue en Coolify
+
+1. En Coolify, crea un recurso **PostgreSQL** con la versión que fija el [TRD §4](docs/TRD.md#4-stack-y-versiones) y copia su URL interna.
+2. Crea una aplicación **Docker Compose** desde el repositorio de GitHub, rama `main`, archivo `compose.coolify.yml`.
+3. Define las variables obligatorias de la tabla anterior en la aplicación.
+4. Asigna el dominio al servicio `web` (`/`) y el mismo dominio con `/ws` al servicio `worker`. Si el proxy recorta el prefijo, aplica el plan B del [TRD §13](docs/TRD.md#13-despliegue).
+5. Activa el despliegue automático en cada push.
+6. Primer despliegue: el servicio `migrate` aplica las migraciones y termina; `web` y `worker` esperan a que termine bien (hipótesis H10 del TRD, se verifica en F0).
+7. Comprueba `https://<dominio>/api/health`: debe responder 200 con base y worker activos.
+
+Coolify vigila `/api/health?scope=self` en la web y `/health` en el worker, y reinicia el que falle.
+
+## Copias de seguridad
+
+- **Base:** copia programada diaria del recurso Postgres en Coolify, retención de 7 días.
+- **Adjuntos:** tarea programada diaria en Coolify que empaqueta el volumen `attachments` en el mismo destino, retención de 7 días.
+- **Restaurar:** `scripts/restore.sh <copia-de-base> <copia-de-adjuntos>` detiene web y worker, restaura ambos y los vuelve a arrancar. Se prueba al cerrar la fase 0 y después una vez por fase.
+
+## Licencia
+
+Pendiente de decidir antes de publicar el repositorio.

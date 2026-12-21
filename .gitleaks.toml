@@ -1,0 +1,13 @@
+# Reglas de gitleaks: las de serie más los tokens personales de Foco (TRD §9).
+title = "foco"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "foco-personal-token"
+description = "Token personal de Foco"
+# 32 bytes en base64url tras el prefijo: 43 caracteres.
+regex = '''foco_pat_[A-Za-z0-9_-]{43}'''
+keywords = ["foco_pat_"]
+

@@ -1,0 +1,15 @@
+# Spikes desechables y revisiones de Codex: nunca van al repo.
+.spikes/
+.reviews/
+
+# Dependencias y salidas de build
+node_modules/
+.next/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Variables de entorno: solo .env.example se versiona.
+.env*
+!.env.example

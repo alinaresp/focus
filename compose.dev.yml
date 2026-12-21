@@ -1,0 +1,60 @@
+# Entorno de desarrollo. Uso: docker compose -f compose.dev.yml up -d --build
+# Sin `name:` fijo: el proyecto toma el nombre de la carpeta del clon, así dos clones no comparten
+# contenedor ni volúmenes; si coinciden en puertos, el segundo falla al arrancar en vez de pisar al primero.
+services:
+  dev:
+    # Contexto docker/: el Dockerfile no copia nada del repo, así no se envían .git, .env ni .spikes.
+    build:
+      context: docker
+      dockerfile: dev.Dockerfile
+    # Mismo uid que el usuario del host (node = 1000): los archivos creados en /workspace quedan editables.
+    user: node
+    volumes:
+      - .:/workspace
+      - bun-cache:/home/node/.bun/install/cache
+    environment:
+      DATABASE_URL: postgres://foco:foco@postgres:5432/foco
+    # Solo en la interfaz local del equipo: el buzón de desarrollo no debe verse desde la red.
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: foco
+      POSTGRES_PASSWORD: foco
+      POSTGRES_DB: foco
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # Por TCP: el servidor temporal de la primera inicialización solo escucha por socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U foco"]
+      interval: 2s
+      retries: 20
+  # Tests E2E: Playwright construye y arranca la web (FOCO_ENV=test) dentro de este contenedor.
+  # Uso, desde el equipo: docker compose -f compose.dev.yml --profile e2e run --build --rm e2e
+  e2e:
+    build:
+      context: docker
+      dockerfile: e2e.Dockerfile
+    profiles: ["e2e"]
+    user: "1000:1000"
+    ipc: host
+    # Sin volumen de caché: usa los node_modules que instaló dev en /workspace.
+    volumes:
+      - .:/workspace
+    environment:
+      # Solo para crear y borrar la base efímera foco_e2e_<aleatorio>; los tests nunca tocan la base foco.
+      E2E_ADMIN_DATABASE_URL: postgres://foco:foco@postgres:5432/postgres
+      FOCO_ENV: test
+      HOME: /tmp
+    command: ["bun", "run", "test:e2e"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  bun-cache:
+  pgdata:
