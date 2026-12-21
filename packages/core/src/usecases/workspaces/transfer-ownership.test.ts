@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { createTestDb, pgFailure, type TestDb } from "../../../test/db";
 import { expectEmits } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
-import { member } from "../../db/schema/auth";
+import { member, organization } from "../../db/schema/auth";
 import { Forbidden, Invalid, NotFound } from "../../errors";
 import { transferOwnership } from "./transfer-ownership";
 
@@ -139,6 +139,36 @@ describe("auth.single-owner", () => {
       expect(failure?.constraint).toBe("member_owner_required");
     }
     expect(await roleOf(world.people.owner)).toBe("owner");
+  });
+
+  test("la base impide crear un workspace sin owner; con su owner en la misma transacción, sí", async () => {
+    const alone = await pgFailure(() =>
+      db.insert(organization).values({ name: "Sin owner", slug: "sin-owner", key: "SOW" }),
+    );
+    expect(alone?.constraint).toBe("organization_owner_required");
+    const withAdmin = await pgFailure(() =>
+      db.transaction(async (tx) => {
+        const [ws] = await tx
+          .insert(organization)
+          .values({ name: "Solo admin", slug: "solo-admin", key: "SAD" })
+          .returning({ id: organization.id });
+        await tx
+          .insert(member)
+          .values({ organizationId: ws!.id, userId: world.people.admin, role: "admin" });
+      }),
+    );
+    expect(withAdmin?.constraint).toBe("organization_owner_required");
+    await db.transaction(async (tx) => {
+      const [ws] = await tx
+        .insert(organization)
+        .values({ name: "Con owner", slug: "con-owner", key: "COW" })
+        .returning({ id: organization.id });
+      await tx
+        .insert(member)
+        .values({ organizationId: ws!.id, userId: world.people.admin, role: "owner" });
+    });
+    expect(await db.$count(organization, eq(organization.key, "COW"))).toBe(1);
+    expect(await db.$count(organization, eq(organization.key, "SOW"))).toBe(0);
   });
 
   test("borrar el workspace entero sí se lleva al owner (la cascada no cuenta)", async () => {

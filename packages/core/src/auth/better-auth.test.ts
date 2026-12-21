@@ -44,12 +44,23 @@ const userCount = async (email: string) =>
 
 /** Workspace con una cuenta como miembro, escrito directamente (como hará `core`). */
 async function workspaceWith(userId: string, role: string, key: string) {
-  const [org] = await db
-    .insert(organization)
-    .values({ name: `Workspace ${key}`, slug: key.toLowerCase(), key })
-    .returning({ id: organization.id });
-  await db.insert(member).values({ organizationId: org!.id, userId, role });
-  return org!.id;
+  // La base exige un owner al confirmar: si la cuenta no lo es, se crea uno de relleno.
+  return db.transaction(async (tx) => {
+    const [org] = await tx
+      .insert(organization)
+      .values({ name: `Workspace ${key}`, slug: key.toLowerCase(), key })
+      .returning({ id: organization.id });
+    await tx.insert(member).values({ organizationId: org!.id, userId, role });
+    if (role !== "owner") {
+      const handle = `owner_${key.toLowerCase()}`;
+      const [owner] = await tx
+        .insert(user)
+        .values({ name: handle, email: `${handle}@foco.test`, handle, emailVerified: true })
+        .returning({ id: user.id });
+      await tx.insert(member).values({ organizationId: org!.id, userId: owner!.id, role: "owner" });
+    }
+    return org!.id;
+  });
 }
 
 async function invite(email: string, organizationId: string, inviterId: string, expiresIn: string) {
@@ -673,17 +684,20 @@ describe("set-active cuando la membresía desaparece a mitad", () => {
       .select({ id: user.id })
       .from(user)
       .where(eq(user.email, "sara@foco.test"));
-    const [first, second] = await db
-      .insert(organization)
-      .values([
-        { name: "Sara A", slug: "sara-a", key: "SAA" },
-        { name: "Sara B", slug: "sara-b", key: "SAB" },
-      ])
-      .returning({ id: organization.id });
-    await db.insert(member).values([
-      { organizationId: first!.id, userId: sara!.id, role: "owner" },
-      { organizationId: second!.id, userId: sara!.id, role: "owner" },
-    ]);
+    const [first, second] = await db.transaction(async (tx) => {
+      const orgs = await tx
+        .insert(organization)
+        .values([
+          { name: "Sara A", slug: "sara-a", key: "SAA" },
+          { name: "Sara B", slug: "sara-b", key: "SAB" },
+        ])
+        .returning({ id: organization.id });
+      await tx.insert(member).values([
+        { organizationId: orgs[0]!.id, userId: sara!.id, role: "owner" },
+        { organizationId: orgs[1]!.id, userId: sara!.id, role: "owner" },
+      ]);
+      return orgs;
+    });
     const toFirst = await t.call("/organization/set-active", {
       body: { organizationId: first!.id },
       cookies,

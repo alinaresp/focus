@@ -1,5 +1,6 @@
 // Postgres real del servicio de compose con una base efímera por archivo de test (TRD D29), para lo
 // que PGlite, con una sola sesión, no puede mostrar: varias conexiones y transacciones concurrentes.
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { fileURLToPath } from "node:url";
@@ -41,4 +42,24 @@ export async function createPgTestDb(options: { sessionSql?: string } = {}) {
     await admin.end();
   };
   return Object.assign(db, { close });
+}
+
+/**
+ * Espera a que otra conexión de la base de test esté en `pg_sleep` (un trigger lento de test) o
+ * esperando un candado del tipo dado: así una carrera empieza siempre en el punto buscado, sin
+ * esperas fijas que fallan en una máquina lenta.
+ */
+export async function waitForBackend(
+  db: Awaited<ReturnType<typeof createPgTestDb>>,
+  what: "PgSleep" | "advisory" | "transactionid" | "tuple",
+): Promise<void> {
+  for (let i = 0; i < 500; i++) {
+    const result = await db.execute<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event = ${what}`,
+    );
+    if ((result.rows[0]?.n ?? 0) > 0) return;
+    await Bun.sleep(10);
+  }
+  throw new Error(`ninguna conexión esperando ${what}`);
 }

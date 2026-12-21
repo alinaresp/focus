@@ -27,16 +27,18 @@ test("transferencias simultáneas a dos admins: exactamente un owner", async () 
     .returning({ id: user.id });
   const [owner, adminA, adminB] = people.map((p) => p.id) as [string, string, string];
   for (let round = 0; round < 5; round++) {
-    const [ws] = await db
-      .insert(organization)
-      .values({ name: `R${round}`, slug: `r${round}`, key: `R${"ABCDE"[round]}` })
-      .returning({ id: organization.id });
-    const workspaceId = ws!.id;
-    await db.insert(member).values([
-      { organizationId: workspaceId, userId: owner, role: "owner" },
-      { organizationId: workspaceId, userId: adminA, role: "admin" },
-      { organizationId: workspaceId, userId: adminB, role: "admin" },
-    ]);
+    const workspaceId = await db.transaction(async (tx) => {
+      const [ws] = await tx
+        .insert(organization)
+        .values({ name: `R${round}`, slug: `r${round}`, key: `R${"ABCDE"[round]}` })
+        .returning({ id: organization.id });
+      await tx.insert(member).values([
+        { organizationId: ws!.id, userId: owner, role: "owner" },
+        { organizationId: ws!.id, userId: adminA, role: "admin" },
+        { organizationId: ws!.id, userId: adminB, role: "admin" },
+      ]);
+      return ws!.id;
+    });
     const actor = { via: "session" as const, userId: owner, activeWorkspaceId: null };
     const results = await Promise.allSettled(
       [adminA, adminB].map((toUserId) =>

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { organization as organizationPlugin } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { schema } from "../db/client";
 import { invitation, member, organization, session, user } from "../db/schema/auth";
 import { APP_URL, createTestAuth, STRONG_PASSWORD } from "../../test/auth";
@@ -16,6 +16,9 @@ import { organizationSchema, userAdditionalFields } from "./schema-options";
 let db: TestDb;
 beforeAll(async () => {
   db = await createTestDb();
+  // Estas pruebas miden el plugin de serie, que crea el workspace y su owner en escrituras
+  // separadas (H2): con la comprobación de owner al confirmar de Foco, su alta fallaría siempre.
+  await db.execute(sql`ALTER TABLE organization DISABLE TRIGGER organization_owner_required`);
 });
 afterAll(() => db.close());
 
@@ -224,11 +227,14 @@ describe("H4: la cookie cacheada y el workspace activo", () => {
       .select({ id: user.id })
       .from(user)
       .where(eq(user.email, "ana@foco.test"));
-    const [org] = await db
-      .insert(organization)
-      .values({ name: "H4 Foco", slug: "h4-foco", key: "HCF" })
-      .returning({ id: organization.id });
-    await db.insert(member).values({ organizationId: org!.id, userId: owner!.id, role: "owner" });
+    const org = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(organization)
+        .values({ name: "H4 Foco", slug: "h4-foco", key: "HCF" })
+        .returning({ id: organization.id });
+      await tx.insert(member).values({ organizationId: row!.id, userId: owner!.id, role: "owner" });
+      return row;
+    });
     // Lo que hará `workspaces.create`: escribir el activo en la sesión, directamente.
     await db
       .update(session)

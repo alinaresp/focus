@@ -149,7 +149,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): 👔 crear, borrar y transferir workspaces desde casos de uso`
 
 #### F0-T12 · Invitaciones, membresías y grants
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** invitar (rol o guest con grant), cancelar, reenviar con datos vigentes, aceptar en una sola transacción de `core` ([TRD §9](../TRD.md#9-autenticación-por-cliente), D21), quitar miembros (borra grants) y cambiar roles. Al terminar: membresía, invitación aceptada, grant y evento en la misma transacción de core; sin auth.api.acceptInvitation: si algo falla no queda nada a medias.
 - **Tests primero:** `auth.forged-invitation-id`, `auth.invitation-accepted-by-other-email`, `auth.expired-invitation-rejected`, `auth.accept-invitation-idempotent`, `auth.accept-invitation-partial-failure-safe`, `auth.accept-invitation-adds-grants`, `auth.grant-json-tampering`, `auth.invite-resend-uses-current-data`, `auth.remove-member-deletes-grants`.
 - **Commit:** `feat(core): 🛂 aceptar invitaciones con grant en una sola transacción`
@@ -279,9 +279,12 @@ prd: docs/PRD.md
 | 37 | Revisión de F0-T09: `image` admite 2048 caracteres que JSON escapa, y la cookie de sesión cacheada puede pasar de 16 KiB; `name: null` en `update-user` llega a la base como error en vez de 400. | `image` solo como URL `https:` ASCII (o fuera de la caché de sesión) y `name` no nulo, validados en el router de cuenta; tests de ambos límites. | F0-T13 |
 | 38 | Revisión de F0-T10: `createDevMailbox` acepta una transacción como `Db`; dentro de ella `save` abre un savepoint y Drizzle ignora el aislamiento pedido, así que dos transacciones REPEATABLE READ concurrentes podrían dejar 501 emails. | Que el buzón solo se cree con la conexión de nivel superior (tipo o comprobación que rechace una transacción); test. | F0-T14 |
 | 39 | Revisión de F0-T10: `EmailSendError` copia `error.name` y `statusCode` tal como los devuelve Resend, sin validar su forma. | Mapear los nombres a una lista de códigos conocidos, aceptar solo estados HTTP numéricos y usar un motivo fijo para lo demás; test con respuestas malformadas. | F0-T14 |
-| 40 | Revisión de F0-T11: el trigger `member_owner_required` vigila cambios y bajas de un owner, pero un `INSERT` en `organization` sin membresía owner al confirmar no se comprueba. | Trigger diferido también sobre `organization` (pasando los fixtures de tests a insertar workspace y owner en una transacción); test que inserta un workspace sin owner. | F0-T12 |
+| 40 | Revisión de F0-T11: el trigger `member_owner_required` vigila cambios y bajas de un owner, pero un `INSERT` en `organization` sin membresía owner al confirmar no se comprueba. | Trigger diferido también sobre `organization` (pasando los fixtures de tests a insertar workspace y owner en una transacción); test que inserta un workspace sin owner. | F0-T12 (resuelto) |
 | 41 | Revisión de F0-T11: si una misma sesión activa C mientras otra petición a B falla por perder la membresía, el plugin vacía C y el hook devuelve A. | Cambio de activo atómico en `core` (comprobación y escritura en una transacción) o condición sobre el valor exacto que vació el plugin; test con dos `set-active` solapados. | F0-T13 |
 | 42 | Revisión de F0-T11: `workspaces.suggestKey` exige sesión pero no la lista permitida, así que cualquier cuenta puede sondear qué claves están ocupadas. | Aplicar la misma comprobación que `workspaces.create` (404 fuera de la lista); test. | F0-T13 |
+| 43 | Revisión de F0-T12: los eventos `invitation.*`, `grant.created` y `member.role_changed` llevan ids de invitación, roles y grants que un member no puede ver (DP-06), y el canal del workspace llega a los members. | Reparto y bitácora de esos eventos solo para quien tiene `members.manage` (o versión recortada para el resto); test de que un member no los recibe ni los lee. | F0-T17 |
+| 44 | Revisión de F0-T12: `invitations.resend` renueva una invitación de guest sin validar su grant (esquema y workspace del recurso), así que puede reactivar una manipulada o cuyo recurso ya no existe. | Validar rol y grant como al aceptar (404 si no cuadran) antes de renovar; test. | F0-T13 |
+| 45 | Revisión de F0-T12: el trigger `organization_owner_required` solo mira inserciones nuevas; una base con un workspace sin owner anterior a la migración 0006 lo conserva. | Comprobación en la migración (o en el arranque) que falle con un diagnóstico si hay workspaces sin owner; test sobre una base con uno. | F0-T19 |
 
 
 ## §5. Checklist de salida
