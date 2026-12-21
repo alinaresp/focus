@@ -87,6 +87,7 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | `bun run test` | Tests de dominio, API y worker (con `--timeout 30000` por PGlite; `bunfig.toml` no admite ese ajuste) |
 | `docker compose -f compose.dev.yml --profile e2e run --build --rm e2e` | E2E, lanzados **desde el equipo** (no desde `dev`): el servicio `e2e` (Playwright + Bun) ejecuta `bun run test:e2e`, que construye y arranca la web con `FOCO_ENV=test` y corre Playwright contra ella |
 | `bun run db:generate` · `bun run db:migrate` | Generar y aplicar migraciones de Drizzle |
+| `bun run db:auth-schema` | Regenera las tablas de Better Auth en `packages/core/src/db/schema/auth.generated.ts` (ignorado por git) para trasladar a mano a `auth.ts` lo que cambie |
 | `bun run db:seed` | Datos de ejemplo |
 | `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` (desde F2) |
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |

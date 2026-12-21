@@ -101,7 +101,7 @@ prd: docs/PRD.md
 **Objetivo:** el esquema de identidad y acceso, los eventos de dominio con outbox, `can()` y los errores de dominio, probados en `core` sin web ni worker.
 
 #### F0-T05 · Esquema de identidad, workspaces y grants
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** esquema Drizzle de [TRD §5](../TRD.md#5-modelo-de-datos) para identidad y acceso: tablas de Better Auth (generadas con `npx auth` y extendidas), `user.handle` y `user.timezone`, `organization.key` y `next_task_number`, `member` con índice parcial de owner, `invitation.grant`, `grants`. Primera migración con drizzle-kit. Utilidad de tests con PGlite y el **mundo estándar** de [TESTING-ADVERSARIAL §2](../TESTING-ADVERSARIAL.md#2-capas-y-herramientas) (sin tareas todavía). Al terminar: extiende user (handle, timezone) y organization (key, next_task_number); índice único parcial para un solo owner por workspace y tabla grants; migración inicial y mundo de pruebas sobre PGlite.
 - **Tests primero:** `auth.single-owner` (a nivel de índice), `auth.handle-unique-case-insensitive`.
 - **Commit:** `feat(db): 🗃️ esquema de identidad, workspaces, membresías y grants`
@@ -252,11 +252,16 @@ prd: docs/PRD.md
 | 10 | Revisión de F0-T01: con `FOCO_ENV=test` el envío va siempre al buzón local aunque haya `RESEND_API_KEY` (el servicio `e2e` monta el clon y su `.env`), y la imagen `e2e` lleva el mismo Node mayor que la web (26) en vez del que trae Playwright. | `email.dev-mailbox-absent-in-production` y un E2E con `RESEND_API_KEY` definida. | F0-T14 |
 | 11 | Revisión de F0-T01: `scripts/check-secrets.sh` debe guardar la ruta absoluta de su carpeta temporal (un `TMPDIR` relativo lo rompe al cambiar de directorio). | Escenario nuevo en `scripts/check-secrets.test.sh`. | F0-T20 |
 | 12 | Revisión de F0-T03: `check-commit-msg.ts` quita solo comentarios con `#`; debe respetar `core.commentChar` si alguien lo configura. | Caso en `scripts/check-commit-msg.test.ts`. | F0-T20 |
-| 13 | Revisión de F0-T04: `loadEnv("migrate")` no debe validar `FOCO_ENV`, que en la tabla del README es solo de web y worker. | Caso en `env.missing-variable-fails-fast`. | F0-T05 |
+| 13 | Revisión de F0-T04: `loadEnv("migrate")` no debe validar `FOCO_ENV`, que en la tabla del README es solo de web y worker. | Caso en `env.missing-variable-fails-fast`. | F0-T05 (resuelto) |
 | 14 | Revisión de F0-T04: con `WS_PATH=//` la comprobación de ruta canónica lanza `new URL` fuera de Zod; hay que guardar el parse para que `loadEnvOrExit` nombre la variable. | Caso en `env.missing-variable-fails-fast`. | F0-T17 |
 | 15 | Revisión de F0-T04: `log.ts` debe ocultar también cabeceras `Cookie:` y `Set-Cookie:` escritas dentro de un mensaje o de un error. | Caso en `logs.redact-secrets`. | F0-T17 |
 | 16 | Revisión de F0-T04b: con remoto, el hito se fusiona por PR con rebase y `develop` local se sincroniza después; la fusión local por avance rápido de CLAUDE.md vale solo mientras no hay remoto, o las dos `develop` divergen. | CLAUDE.md y ESTANDARES §9 distinguen el cierre sin remoto del cierre por PR. | F0-T20 |
-| 17 | Revisión de F0-T04b: en el paso 7 del [ciclo](./README.md#ciclo-de-una-tarea), `.git/<id-de-tarea>.msg` copiado tal cual en Bash es una redirección. | Ejemplo ejecutable (`.git/F0-T05.msg`). | F0-T05 |
+| 17 | Revisión de F0-T04b: en el paso 7 del [ciclo](./README.md#ciclo-de-una-tarea), `.git/<id-de-tarea>.msg` copiado tal cual en Bash es una redirección. | Ejemplo ejecutable con `TAREA=F0-T05`. | F0-T05 (resuelto) |
+| 18 | F0-T05: la base no impide cambiar `organization.key`, que el TRD §5 declara inmutable; ningún caso de uso debe ofrecerlo. | Test de que renombrar un workspace no cambia su clave. | F0-T11 |
+| 19 | F0-T05: la base no impide un grant para quien no es guest del workspace (DP-12); lo garantizan los casos de uso. | Caso en los tests de invitaciones y grants. | F0-T12 |
+| 20 | F0-T05: el mundo estándar aún no tiene tokens (TESTING-ADVERSARIAL §2); la tabla `api_tokens` llega en F2. | El mundo añade los tokens de cada combinación de scopes, uno revocado y uno caducado. | F2-T06 |
+| 21 | Revisión de F0-T05: `src/db/migrate.ts` usa un `Pool`; si Postgres rechaza el `BEGIN` sin cerrar la conexión, el cliente no vuelve al pool y `pool.end()` espera para siempre. | Un `Client` dedicado que se cierra en `finally`; test con un servidor que rechaza el `BEGIN`. | F0-T19 |
+| 22 | Revisión de F0-T05: la migración crea tablas sin esquema y las FK apuntan a `public`; con un rol cuyo esquema va antes en `search_path`, la primera migración falla. | `search_path=public` fijado en la conexión de `migrate`; prueba con ese rol. | F0-T19 |
 
 ## §5. Checklist de salida
 

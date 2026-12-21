@@ -128,7 +128,10 @@ const schemas = {
 };
 
 type Schemas = typeof schemas;
-export type Env<S extends Service> = z.infer<Schemas[S]> & { FOCO_ENV: FocoEnv };
+/** `migrate` no lee FOCO_ENV: en la tabla del README es solo de web y worker. */
+export type Env<S extends Service> = S extends "migrate"
+  ? z.infer<Schemas[S]>
+  : z.infer<Schemas[S]> & { FOCO_ENV: FocoEnv };
 
 /** Error de configuración: su mensaje nombra cada variable, nunca su valor. */
 export class EnvError extends Error {
@@ -152,8 +155,9 @@ export function loadEnv<S extends Service>(
   source: Record<string, string | undefined> = process.env,
 ): Env<S> {
   const problems: string[] = [];
-  const focoEnv = resolveFocoEnv(source);
-  if (focoEnv === undefined) {
+  const usesFocoEnv = service !== "migrate";
+  const focoEnv = usesFocoEnv ? resolveFocoEnv(source) : undefined;
+  if (usesFocoEnv && focoEnv === undefined) {
     problems.push(`FOCO_ENV: debe ser ${FOCO_ENVS.join(", ")}`);
   }
 
@@ -181,10 +185,10 @@ export function loadEnv<S extends Service>(
     problems.push("BETTER_AUTH_SECRET: es el valor público de .env.example; genera uno propio");
   }
 
-  if (problems.length > 0 || !result.success || focoEnv === undefined) {
+  if (problems.length > 0 || !result.success || (usesFocoEnv && focoEnv === undefined)) {
     throw new EnvError(problems);
   }
-  return { ...result.data, FOCO_ENV: focoEnv } as Env<S>;
+  return (usesFocoEnv ? { ...result.data, FOCO_ENV: focoEnv } : result.data) as Env<S>;
 }
 
 /** Para el arranque de un servicio: si la configuración no vale, lo dice y sale con 1. */

@@ -56,6 +56,13 @@ describe("env.missing-variable-fails-fast", () => {
     );
   });
 
+  test("migrate no lee FOCO_ENV: un valor inválido no lo detiene", () => {
+    const env = loadEnv("migrate", { DATABASE_URL: base.DATABASE_URL, FOCO_ENV: "staging" });
+    expect(env.DATABASE_URL).toBe(base.DATABASE_URL);
+    expect("FOCO_ENV" in env).toBe(false);
+    expect(() => loadEnv("web", { ...base, FOCO_ENV: "staging" })).toThrow(EnvError);
+  });
+
   test("el worker no exige FOCO_SIGNUP_EMAILS", () => {
     const { FOCO_SIGNUP_EMAILS: _omit, ...worker } = base;
     expect(loadEnv("worker", worker).WORKER_PORT).toBe(3001);
@@ -189,9 +196,10 @@ describe("valores", () => {
         .filter((line) => line !== "" && !line.startsWith("#"))
         .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
     );
-    for (const service of ["web", "worker", "migrate"] as const) {
+    for (const service of ["web", "worker"] as const) {
       expect(loadEnv(service, source).FOCO_ENV).toBe("development");
     }
+    expect(loadEnv("migrate", source).DATABASE_URL).toBe(String(source["DATABASE_URL"]));
   });
   test("valores por defecto", () => {
     const env = loadEnv("worker", base);

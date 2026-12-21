@@ -52,7 +52,8 @@ Se ejecuta completo para cada tarea. Todos los comandos corren en el contenedor 
    ```bash
    # en el equipo del autor, no en el contenedor
    # Sin tubería: así el código de salida es el de Codex, y si falla no se sigue.
-   mkdir -p .reviews && codex review --uncommitted > .reviews/<id-de-tarea>.md 2>&1 && tail -n 60 .reviews/<id-de-tarea>.md
+   TAREA=F0-T05   # la tarea en curso
+   mkdir -p .reviews && codex review --uncommitted > ".reviews/$TAREA.md" 2>&1 && tail -n 60 ".reviews/$TAREA.md"
    ```
    (`.reviews/` está en `.gitignore`.) **Criterio de corte:**
    - **P0 y P1** (bloqueante; seguridad o permisos, pérdida de datos, test que no prueba lo que dice, violación de ESTANDARES §1): se corrigen siempre, con su test, y se repite la revisión desde el paso 4.
@@ -61,8 +62,10 @@ Se ejecuta completo para cada tarea. Todos los comandos corren en el contenedor 
 6. **Marcar.** Cambiar `- [ ]` por `- [x]` en la tarea dentro de su plan.
 7. **Commit.** Con el formato de ESTANDARES §9. La cabecera es la que propone la tarea; el cuerpo se escribe con lo que de verdad se hizo:
    ```bash
+   # en el contenedor dev; el mensaje se escribe antes en .git/<tarea>.msg
+   TAREA=F0-T05   # la tarea en curso
    git add -A
-   git commit -F .git/<id-de-tarea>.msg   # mensaje escrito en ese archivo, que luego se borra
+   git commit -F ".git/$TAREA.msg" && rm ".git/$TAREA.msg"
    ```
    El hook `commit-msg` valida tipo, ámbito, gitmoji, cuerpo y pies. El pie `Revisión` dice el resultado real, por ejemplo `Codex (sin hallazgos)` o `Codex (3 rondas; última sin P0 ni P1, 1 P2 anotado en el plan)`.
 

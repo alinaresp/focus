@@ -14,5 +14,8 @@ test-results/
 .env*
 !.env.example
 
+# Esquema de Better Auth regenerado para comparar con auth.ts (README, db:auth-schema).
+packages/core/src/db/schema/auth.generated.ts
+
 # Datos locales de desarrollo (adjuntos).
 .data/

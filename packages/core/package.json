@@ -7,10 +7,21 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun src/db/migrate.ts",
+    "db:auth-schema": "bunx auth@1.7.31 generate --config src/auth/auth.config.ts --adapter drizzle --dialect postgresql --output src/db/schema/auth.generated.ts -y"
   },
   "dependencies": {
+    "better-auth": "1.7.31",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
     "pino": "10.4.0",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11"
   }
 }
