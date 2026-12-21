@@ -24,6 +24,13 @@ describe("buzón de desarrollo", () => {
     expect(() => createDevMailbox(db, "production")).toThrow(DevMailboxInProduction);
   });
 
+  test("con una transacción no se puede crear: solo con la conexión de nivel superior", async () => {
+    await db.transaction(async (tx) => {
+      expect(() => createDevMailbox(tx, "development")).toThrow(TypeError);
+    });
+    expect(() => createDevMailbox(db, "development")).not.toThrow();
+  });
+
   test("guarda y lista los más recientes primero, filtrando por destinatario", async () => {
     const mailbox = createDevMailbox(db, "test");
     await mailbox.save(mail("Ana@Foco.test", "uno"));

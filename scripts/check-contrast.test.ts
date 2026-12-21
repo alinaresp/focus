@@ -97,6 +97,17 @@ describe("a11y.contrast-tokens", () => {
     );
   });
 
+  test("un segundo bloque de tema en tokens.css es un error (podría redefinir un color)", () => {
+    for (const extra of [
+      "\n@theme static {\n  --color-primary: #0d9488;\n}\n",
+      "\n.dark {\n  --color-link: #2dd4bf;\n}\n",
+      "\n  .dark {\n  --color-link: #2dd4bf;\n}\n",
+      "\n\t.dark{--color-link: #2dd4bf;}\n",
+    ]) {
+      expect(() => checkContrast(designSystem, tokens + extra)).toThrow("un solo bloque");
+    }
+  });
+
   test("una razón documentada que no es la calculada falla", () => {
     const doc = designSystem.replace(
       "| on-focus / focus | 4,5 | 5,40 | 8,49 |",

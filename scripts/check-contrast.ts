@@ -103,8 +103,14 @@ export function parseTokensCss(source: string): Palette {
   // Sin comentarios: una declaración comentada no es la que ve el navegador.
   const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
   const block = (selector: RegExp) => {
-    const match = selector.exec(css);
-    if (match === null) throw new Error(`tokens.css sin el bloque ${selector.source}`);
+    // Un solo bloque de cada tema: un segundo podría redefinir un color sin que se comprobase.
+    const found = [...css.matchAll(new RegExp(selector.source, "g"))];
+    if (found.length !== 1) {
+      throw new Error(
+        `tokens.css debe tener un solo bloque ${selector.source} (tiene ${found.length})`,
+      );
+    }
+    const match = found[0]!;
     const start = match.index + match[0].length;
     return css.slice(start, css.indexOf("}", start));
   };
@@ -115,7 +121,10 @@ export function parseTokensCss(source: string): Palette {
         value!.trim().toLowerCase(),
       ]),
     );
-  return { light: read(block(/@theme(?:\s+static)?\s*\{/)), dark: read(block(/\n\.dark\s*\{/)) };
+  return {
+    light: read(block(/@theme(?:\s+static)?\s*\{/)),
+    dark: read(block(/(?:^|[\n;}])\s*\.dark\s*\{/)),
+  };
 }
 
 function luminance(hex: string): number {

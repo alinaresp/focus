@@ -171,6 +171,35 @@ describe("envío", () => {
     expect(String((failure as Error).message)).not.toContain("eva@foco.test");
   });
 
+  test("un error de Resend con forma inesperada no se copia: motivo fijo y sin estado", async () => {
+    const cases: [unknown, string, number | null][] = [
+      [{ name: "validation_error", statusCode: 422 }, "validation_error", 422],
+      [{ name: `eva@foco.test ${FAKE_KEY}`, statusCode: 422 }, "unknown_error", 422],
+      [{ name: 42, statusCode: "500" }, "unknown_error", null],
+      [{ name: "rate_limit_exceeded", statusCode: 4290 }, "rate_limit_exceeded", null],
+      [{ name: "rate_limit_exceeded", statusCode: 429.5 }, "rate_limit_exceeded", null],
+      [{ name: "__proto__" }, "unknown_error", null],
+      ["texto suelto", "unknown_error", null],
+    ];
+    for (const [error, reason, statusCode] of cases) {
+      const resend = fakeResend({ data: null, error } as never);
+      const transport = resendTransport({ apiKey: FAKE_KEY, from: FROM, client: resend.client });
+      const failure = await transport
+        .send({
+          to: "eva@foco.test",
+          subject: "s",
+          html: "<p>h</p>",
+          text: "t",
+          kind: "verify-email",
+        })
+        .catch((caught: unknown) => caught);
+      expect(failure).toBeInstanceOf(EmailSendError);
+      expect((failure as EmailSendError).reason).toBe(reason);
+      expect((failure as EmailSendError).statusCode).toBe(statusCode);
+      expect((failure as Error).message).not.toContain("eva@foco.test");
+    }
+  });
+
   test("un fallo de red del cliente también sale como EmailSendError sin detalles", async () => {
     const client: ResendClient = {
       emails: {

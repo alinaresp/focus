@@ -1,6 +1,7 @@
 // Buzón local de desarrollo (TRD D32). Lo usan el transporte de `@foco/email` (para guardar) y la
 // página /dev/buzon (para leer). Fuera de producción, y solo ahí: crearlo en producción falla.
 import { desc, eq, lt, sql } from "drizzle-orm";
+import { PgTransaction } from "drizzle-orm/pg-core";
 import type { Db } from "../db/client";
 import { devMail } from "../db/schema/dev-mailbox";
 import type { FocoEnv } from "../env";
@@ -39,6 +40,11 @@ export class DevMailboxInProduction extends Error {
 
 export function createDevMailbox(db: Db, focoEnv: FocoEnv): DevMailbox {
   if (focoEnv === "production") throw new DevMailboxInProduction();
+  // Dentro de una transacción, `save` abriría un savepoint y Drizzle ignoraría el READ COMMITTED
+  // que necesita el recorte: solo la conexión de nivel superior.
+  if (db instanceof PgTransaction) {
+    throw new TypeError("El buzón de desarrollo se crea con la conexión, no con una transacción");
+  }
   const columns = {
     id: devMail.id,
     kind: devMail.kind,

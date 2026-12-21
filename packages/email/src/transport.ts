@@ -24,8 +24,52 @@ export interface ResendClient {
       options?: { idempotencyKey?: string },
     ): Promise<{
       data: unknown;
-      error: { name: string; statusCode?: number | null } | null;
+      // Se valida al leerlo (`resendFailure`): el tipo del SDK no garantiza la forma real.
+      error: unknown;
     }>;
+  };
+}
+
+/** Motivos de error que publica Resend (`RESEND_ERROR_CODE_KEY` del SDK). Cualquier otro nombre
+ * llega como `unknown_error`: lo que no está en la lista no se copia al log. */
+const RESEND_REASONS = new Set([
+  "invalid_idempotency_key",
+  "validation_error",
+  "missing_api_key",
+  "restricted_api_key",
+  "invalid_api_key",
+  "not_found",
+  "method_not_allowed",
+  "invalid_idempotent_request",
+  "concurrent_idempotent_requests",
+  "invalid_attachment",
+  "invalid_from_address",
+  "invalid_access",
+  "invalid_parameter",
+  "invalid_region",
+  "missing_required_field",
+  "monthly_quota_exceeded",
+  "daily_quota_exceeded",
+  "rate_limit_exceeded",
+  "run_quota_exceeded",
+  "resource_in_use",
+  "security_error",
+  "application_error",
+  "internal_server_error",
+]);
+
+/** Motivo y estado de un error de Resend, solo si tienen la forma esperada. */
+export function resendFailure(error: unknown): { reason: string; statusCode: number | null } {
+  const fields =
+    typeof error === "object" && error !== null ? (error as Record<string, unknown>) : {};
+  const name = fields["name"];
+  const status = fields["statusCode"];
+  return {
+    reason: typeof name === "string" && RESEND_REASONS.has(name) ? name : "unknown_error",
+    statusCode:
+      typeof status === "number" && Number.isInteger(status) && status >= 100 && status <= 599
+        ? status
+        : null,
   };
 }
 
@@ -72,7 +116,8 @@ export function resendTransport(options: {
         throw new EmailSendError("resend", "request_failed", null);
       }
       if (result.error !== null && result.error !== undefined) {
-        throw new EmailSendError("resend", result.error.name, result.error.statusCode ?? null);
+        const { reason, statusCode } = resendFailure(result.error);
+        throw new EmailSendError("resend", reason, statusCode);
       }
       // Sin id no hay envío: el SDK devuelve `{ data: null, error: null }` ante un rechazo sin cuerpo.
       const data = result.data as { id?: unknown } | null;

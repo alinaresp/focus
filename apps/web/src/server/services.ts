@@ -11,6 +11,8 @@ function build() {
   const { db } = connectDb(env.DATABASE_URL, {
     onIdleError: (error) => log.warn({ err: error }, "se cayó una conexión inactiva a Postgres"),
   });
+  // El buzón de desarrollo (TRD D32) no existe en producción: allí /dev/buzon da 404.
+  const mailbox = env.FOCO_ENV === "production" ? null : createDevMailbox(db, env.FOCO_ENV);
   const mailer = createMailer(
     chooseTransport({
       focoEnv: env.FOCO_ENV,
@@ -32,7 +34,7 @@ function build() {
     readSession: sessionReaderFrom(auth),
     log,
   });
-  return { env, log, auth, api };
+  return { env, log, auth, api, mailbox };
 }
 
 type Server = ReturnType<typeof build>;

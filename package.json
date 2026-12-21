@@ -14,9 +14,11 @@
     "db:migrate": "bun run --filter @foco/core db:migrate",
     "db:auth-schema": "bun run --filter @foco/core db:auth-schema",
     "build": "bun run --filter '@foco/web' build",
-    "check-contrast": "bun scripts/check-contrast.ts"
+    "check-contrast": "bun scripts/check-contrast.ts",
+    "test:e2e": "bun scripts/e2e.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/bun": "1.5.0",
     "@types/node": "26",
     "lefthook": "2.3.3",

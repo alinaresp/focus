@@ -1,0 +1,79 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useState } from "react";
+
+type State = "idle" | "pending" | "invalid" | "failed" | "alreadyVerified";
+
+/** Después de verificar, una cuenta nueva aún no tiene workspace (FLUJO, inicio tras entrar). */
+const AFTER_VERIFY = "/w/nuevo";
+
+/** Email al que va dirigido el enlace, leído (sin verificar la firma) del token: solo sirve para
+ * saber si la sesión que queda es la de esa cuenta. */
+function emailOf(token: string): string | null {
+  try {
+    const payload = token.split(".")[1] ?? "";
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const email = (JSON.parse(json) as { email?: unknown }).email;
+    return typeof email === "string" ? email.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function ConfirmEmail({ token }: { token: string }) {
+  const t = useTranslations("verify");
+  const [state, setState] = useState<State>("idle");
+
+  async function confirm() {
+    setState("pending");
+    try {
+      // Desde la página (Sec-Fetch-Site: same-origin) y con las cookies del navegador: Better Auth
+      // verifica y abre la sesión.
+      const response = await fetch(`/api/auth/verify-email?token=${encodeURIComponent(token)}`, {
+        credentials: "same-origin",
+      });
+      if (response.ok) {
+        // Un enlace ya usado también responde 200, sin abrir sesión: solo se entra si la sesión que
+        // queda es la de la cuenta del enlace (no otra que ya estuviera abierta en el navegador).
+        const session = await fetch("/api/auth/get-session", { credentials: "same-origin" });
+        if (!session.ok) {
+          setState("failed");
+          return;
+        }
+        const body = (await session.json()) as { user?: { email?: unknown } } | null;
+        const sessionEmail = body?.user?.email;
+        if (typeof sessionEmail === "string" && sessionEmail.toLowerCase() === emailOf(token)) {
+          window.location.assign(AFTER_VERIFY);
+          return;
+        }
+        setState("alreadyVerified");
+        return;
+      }
+      // Solo un token rechazado es «enlace no válido»; un 429 o un fallo del servidor se reintenta.
+      setState(
+        response.status >= 400 && response.status < 500 && response.status !== 429
+          ? "invalid"
+          : "failed",
+      );
+    } catch {
+      setState("failed");
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <button
+        type="button"
+        onClick={confirm}
+        disabled={state === "pending"}
+        className="bg-primary text-on-primary hover:bg-primary-hover min-h-12 rounded-control px-4 font-bold disabled:opacity-70 md:min-h-10"
+      >
+        {state === "pending" ? t("confirming") : t("confirm")}
+      </button>
+      <output className="text-destructive-text min-h-6">
+        {state === "idle" || state === "pending" ? null : t(state)}
+      </output>
+    </div>
+  );
+}

@@ -1,0 +1,13 @@
+// Direcciones de los servidores de los E2E y cuentas que pueden registrarse en ellos.
+export const WEB_URL = "http://localhost:3100";
+export const PRODUCTION_URL = "http://localhost:3101";
+
+/** FOCO_SIGNUP_EMAILS de los E2E: cada test usa la suya, así el orden no importa. */
+export const E2E_SIGNUP_EMAILS = [
+  "vera@foco.test",
+  "ivan@foco.test",
+  "olga@foco.test",
+  "rita@foco.test",
+];
+
+export const E2E_PASSWORD = "lámpara-verde-junto-al-río-7";

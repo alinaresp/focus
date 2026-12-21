@@ -8,5 +8,22 @@
     "title": "No encontramos esto",
     "body": "Puede que no exista o que no tengas acceso.",
     "home": "Ir a Mis tareas"
+  },
+  "verify": {
+    "title": "Confirma tu email",
+    "intro": "Pulsa el botón para confirmar tu dirección de email. Abrir el enlace no basta: así una vista previa del correo no la confirma por ti.",
+    "confirm": "Confirmar mi email",
+    "confirming": "Confirmando…",
+    "invalid": "El enlace no es válido o ha caducado.",
+    "failed": "No se ha podido confirmar. Inténtalo otra vez.",
+    "alreadyVerified": "Este email ya estaba confirmado. Entra con tu cuenta; si tu contraseña ya no vale, recupérala."
+  },
+  "devMailbox": {
+    "title": "Buzón de desarrollo",
+    "intro": "Emails guardados en lugar de enviarse. Solo existe fuera de producción.",
+    "empty": "Aún no hay emails.",
+    "to": "Para",
+    "date": "Fecha",
+    "preview": "Contenido del email"
   }
 }

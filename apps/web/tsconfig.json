@@ -5,5 +5,13 @@
     "types": ["node", "bun"],
     "plugins": [{ "name": "next" }]
   },
-  "include": ["next-env.d.ts", "next.config.ts", "src", "test", ".next/types/**/*.ts"]
+  "include": [
+    "next-env.d.ts",
+    "next.config.ts",
+    "playwright.config.ts",
+    "src",
+    "test",
+    "e2e",
+    ".next/types/**/*.ts"
+  ]
 }

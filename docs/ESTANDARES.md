@@ -10,7 +10,7 @@ Una regla que no se pueda comprobar automáticamente dice cómo se revisa.
 2. **Toda mutación de dominio emite su evento** en la misma transacción. Un caso de uso que escribe datos de dominio sin insertar en `events` es un bug. Un test de `core` recorre todos los casos de uso de escritura y lo comprueba. El estado de la sesión (workspace activo, ruta `set-active` de Better Auth) no es dominio y no emite evento.
 3. **Todo acceso pasa por `can()`**, con el recurso resuelto por `core` desde la base, nunca por ids que manda el cliente.
 4. **Sin acceso, `NOT_FOUND`.** Nunca se revela que existe algo que el actor no puede ver.
-5. **Ningún texto visible en componentes.** Todo lo que lee una persona sale de `apps/web/messages/es.json`. Lo vigila la regla `react/jsx-no-literals` en `apps/web`, si se confirma que basta (hipótesis H8 del TRD); si no, un test que recorre los componentes.
+5. **Ningún texto visible en componentes.** Todo lo que lee una persona sale de `apps/web/messages/es.json`. Lo vigilan la regla `react/jsx-no-literals` en `apps/web` (texto escrito en JSX) y el comprobador de texto visible de los E2E (`i18n.no-literal-text-in-components`), que compara con el catálogo todo texto y etiqueta accesible de cada página visitada, también el que llega por una variable. Lo que es dato (de una persona, de un email, una fecha formateada) va dentro de un elemento con `data-user-content`.
 6. **Fuente única por dato** (sección 8): si un dato ya vive en otro documento, se enlaza, no se copia.
 7. **Bug encontrado a mano, test antes del arreglo.** El test falla primero y pasa después.
 
