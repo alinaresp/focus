@@ -1,0 +1,12 @@
+{
+  "app": {
+    "name": "Foco",
+    "titleTemplate": "%s · Foco",
+    "description": "Tareas en Kanban en tiempo real y sesiones de foco ligadas a cada tarea."
+  },
+  "notFound": {
+    "title": "No encontramos esto",
+    "body": "Puede que no exista o que no tengas acceso.",
+    "home": "Ir a Mis tareas"
+  }
+}

@@ -1,0 +1,115 @@
+/*
+ * Tokens del sistema de diseño (docs/DESIGN-SYSTEM.md §2–§4). Los valores son copia de ese documento,
+ * que manda: `bun run check-contrast` comprueba que coinciden y que cada par cumple su contraste.
+ * Solo estos colores existen en Tailwind: la paleta por defecto se borra con `--color-*: initial`.
+ */
+/* `static`: todas las variables llegan al CSS compilado, se usen o no en una clase. */
+@theme static {
+  --color-*: initial;
+  --color-background: #f0fdfa;
+  --color-foreground: #134e4a;
+  --color-card: #ffffff;
+  --color-muted: #e8f1f4;
+  --color-muted-foreground: #475569;
+  --color-border: #d5eeea;
+  --color-input: #0d9488;
+  --color-ring: #0d9488;
+  --color-primary: #0f766e;
+  --color-primary-hover: #115e59;
+  --color-on-primary: #ffffff;
+  --color-link: #0f766e;
+  --color-brand-soft: #ccfbf1;
+  --color-on-brand-soft: #0f766e;
+  --color-focus: #ea580c;
+  --color-on-focus: #1c0a00;
+  --color-focus-text: #c2410c;
+  --color-focus-soft: #ffedd5;
+  --color-on-focus-soft: #9a3412;
+  --color-destructive: #dc2626;
+  --color-on-destructive: #ffffff;
+  --color-destructive-text: #b91c1c;
+  --color-destructive-soft: #fee2e2;
+  --color-on-destructive-soft: #b91c1c;
+  --color-success-text: #166534;
+  --color-success-soft: #dcfce7;
+  --color-on-success-soft: #166534;
+  --color-warning-text: #854d0e;
+  --color-overlay: rgb(0 0 0 / 0.5);
+  --color-warning-soft: #fef3c7;
+  --color-on-warning-soft: #854d0e;
+
+  --font-*: initial;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  /* Escala tipográfica: 12 · 14 · 16 (cuerpo) · 18 · 22 · 28 · 32 px. */
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.25;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 1.25;
+
+  /* Espaciado: la unidad de Tailwind es 4 px, así p-1 = --space-1, p-2 = --space-2… */
+  --spacing: 4px;
+
+  --radius-*: initial;
+  --radius-control: 6px;
+  --radius-surface: 8px;
+  --radius-sheet: 16px;
+
+  --shadow-*: initial;
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+}
+
+.dark {
+  --color-background: #0f1f1e;
+  --color-foreground: #e6fffa;
+  --color-card: #162a28;
+  --color-muted: #1e3634;
+  --color-muted-foreground: #a3c4bf;
+  --color-border: #2a4845;
+  --color-input: #5b8c86;
+  --color-ring: #2dd4bf;
+  --color-primary: #2dd4bf;
+  --color-primary-hover: #5eead4;
+  --color-on-primary: #042f2e;
+  --color-link: #5eead4;
+  --color-brand-soft: #134e4a;
+  --color-on-brand-soft: #ccfbf1;
+  --color-focus: #fb923c;
+  --color-on-focus: #1c0a00;
+  --color-focus-text: #fdba74;
+  --color-focus-soft: #431407;
+  --color-on-focus-soft: #fdba74;
+  --color-destructive: #f87171;
+  --color-on-destructive: #1c0a00;
+  --color-destructive-text: #fca5a5;
+  --color-destructive-soft: #450a0a;
+  --color-on-destructive-soft: #fca5a5;
+  --color-success-text: #4ade80;
+  --color-success-soft: #052e16;
+  --color-on-success-soft: #86efac;
+  --color-warning-text: #facc15;
+  --color-overlay: rgb(0 0 0 / 0.6);
+  --color-warning-soft: #422006;
+  --color-on-warning-soft: #fde68a;
+}

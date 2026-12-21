@@ -19,3 +19,8 @@ packages/core/src/db/schema/auth.generated.ts
 
 # Datos locales de desarrollo (adjuntos).
 .data/
+
+# Tipos que genera Next (next typegen / next build).
+next-env.d.ts
+# Next, dentro de Docker, crea aquí el almacén de su telemetría (desactivada con NEXT_TELEMETRY_DISABLED).
+apps/web/cache/

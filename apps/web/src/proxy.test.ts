@@ -1,0 +1,102 @@
+// auth.protected-route-redirects: sin sesión, una página protegida lleva a /entrar?volver=<ruta>;
+// las de cuenta e invitación se abren, y con cookie de sesión se pasa (la página la valida).
+import { describe, expect, test } from "bun:test";
+import { NextRequest } from "next/server";
+import { join } from "node:path";
+import { proxy } from "./proxy";
+
+const ORIGIN = "http://foco.test";
+const request = (path: string, cookie?: string) =>
+  new NextRequest(`${ORIGIN}${path}`, cookie === undefined ? {} : { headers: { cookie } });
+
+describe("auth.protected-route-redirects", () => {
+  test.each(["/", "/me", "/w/estudio/ajustes/personas", "/t/FOC-42", "/w/nuevo"])(
+    "sin sesión, %s lleva a /entrar con la ruta en volver",
+    (path) => {
+      const response = proxy(request(path));
+      expect(response.status).toBe(307);
+      const location = new URL(response.headers.get("location") ?? "");
+      expect(location.origin).toBe(ORIGIN);
+      expect(location.pathname).toBe("/entrar");
+      expect(location.searchParams.get("volver")).toBe(path);
+    },
+  );
+
+  test("la consulta de la ruta viaja en volver, codificada", () => {
+    const response = proxy(request("/w/estudio/p/web/b/tablero?vista=lista&orden=fecha"));
+    const location = new URL(response.headers.get("location") ?? "");
+    expect(location.searchParams.get("volver")).toBe(
+      "/w/estudio/p/web/b/tablero?vista=lista&orden=fecha",
+    );
+    expect([...location.searchParams.keys()]).toEqual(["volver"]);
+  });
+
+  test("un Host ajeno no cambia el destino: la redirección es al origen de la petición", () => {
+    const response = proxy(
+      new NextRequest(`${ORIGIN}/me`, {
+        headers: { host: "malicioso.test", "x-forwarded-host": "malicioso.test" },
+      }),
+    );
+    expect(new URL(response.headers.get("location") ?? "").host).toBe("foco.test");
+  });
+
+  test.each([
+    "/entrar",
+    "/registro",
+    "/verificar",
+    "/recuperar",
+    "/recuperar/abc",
+    "/invitacion/0190",
+  ])("%s se abre sin sesión", (path) => {
+    const response = proxy(request(path));
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  test("rutas que solo se parecen a las de cuenta siguen protegidas", () => {
+    for (const path of ["/entrarx", "/registro-falso", "/me/entrar"]) {
+      expect(proxy(request(path)).status).toBe(307);
+    }
+  });
+
+  test("con cookie de sesión pasa (también con el prefijo __Secure- de HTTPS)", () => {
+    for (const cookie of [
+      "better-auth.session_token=abc.def",
+      "__Secure-better-auth.session_token=abc.def",
+    ]) {
+      const response = proxy(request("/me", cookie));
+      expect(response.headers.get("location")).toBeNull();
+    }
+  });
+
+  test("otra cookie cualquiera no cuenta como sesión", () => {
+    expect(proxy(request("/me", "better-auth.session_data=xyz; tema=oscuro")).status).toBe(307);
+  });
+
+  test("el matcher deja fuera la API, los recursos de Next y el buzón, y cubre las páginas", () => {
+    const pages = ["/", "/me", "/w/estudio/ajustes/general", "/t/FOC-42", "/entrar"];
+    const outside = [
+      "/api/trpc/workspaces.list",
+      "/api/auth/get-session",
+      "/_next/static/a.js",
+      "/dev/buzon",
+      "/favicon.ico",
+    ];
+    const run = Bun.spawnSync(
+      ["bun", join(import.meta.dir, "..", "test", "proxy-matcher.ts"), ...pages, ...outside],
+      {
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    expect(run.stderr.toString()).toBe("");
+    const matched = JSON.parse(run.stdout.toString()) as Record<string, boolean>;
+    const matches = (url: string) => matched[url];
+    for (const path of pages) {
+      expect(matches(path)).toBe(true);
+    }
+    for (const path of outside) {
+      expect(matches(path)).toBe(false);
+    }
+  });
+});

@@ -2,7 +2,7 @@
 
 [lint]
 # Los fixtures de lint fallan a propósito; scripts/lint-rules.test.ts los analiza aparte.
-ignorePatterns = ["scripts/fixtures/", ".spikes/"]
+ignorePatterns = ["scripts/fixtures/", ".spikes/", "**/next-env.d.ts"]
 
 [lint.rules]
 # Accesibilidad: todas las de jsx_a11y.

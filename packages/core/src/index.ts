@@ -26,6 +26,8 @@ export { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./auth/
 export type { PasswordProblem } from "./auth/password-policy";
 export type { Actor } from "./auth/can";
 export type { Db } from "./db/client";
+export { connectDb } from "./db/connect";
+export type { DbConnection } from "./db/connect";
 export type { InvitationEmail } from "./invitations/message";
 export { listWorkspaces } from "./usecases/workspaces/list";
 export { suggestWorkspaceKey } from "./usecases/workspaces/suggest-key";

@@ -6,7 +6,7 @@ prd: docs/PRD.md
 
 # Plan F0 — Fundaciones
 
-**Fase:** F0 · **Hitos:** 5 · **Estado:** en curso (hito 1 hecho) · **Última actualización:** 2026-12-21
+**Fase:** F0 · **Hitos:** 5 · **Estado:** en curso (hitos 1 a 3 hechos) · **Última actualización:** 2026-12-21
 **Fuente normativa:** [PRD](../PRD.md) [§4 Fases](../PRD.md#4-fases-de-entrega), [§5 Modelo de acceso](../PRD.md#5-modelo-de-acceso), [§6 Cuentas, workspaces y acceso](../PRD.md#6-cuentas-workspaces-y-acceso), [§9 Tiempo real](../PRD.md#9-tiempo-real) (base), [§18 Requisitos no funcionales](../PRD.md#18-requisitos-no-funcionales)
 **Documentos vinculantes:** [AGENTS](../../AGENTS.md), [TRD](../TRD.md) §2–§9, §13–§16, [ESTANDARES](../ESTANDARES.md), [FLUJO](../FLUJO.md) §1–§5, [DESIGN-SYSTEM](../DESIGN-SYSTEM.md), [TESTING-ADVERSARIAL](../TESTING-ADVERSARIAL.md) §4.1–§4.3, §4.7, §4.12 y §4.13
 
@@ -56,8 +56,8 @@ prd: docs/PRD.md
 |---|---|---|---|
 | 1 · Repositorio y entorno | T01–T04b | `fase-0/hito-1` | Hecho |
 | 2 · Núcleo: datos, eventos y permisos | T05–T08 | `fase-0/hito-2` | Hecho |
-| 3 · Identidad y workspaces | T09–T13 | `fase-0/hito-3` | En curso |
-| 4 · Web y worker | T14–T18 | `fase-0/hito-4` | — |
+| 3 · Identidad y workspaces | T09–T13 | `fase-0/hito-3` | Hecho |
+| 4 · Web y worker | T14–T18 | `fase-0/hito-4` | En curso |
 | 5 · Despliegue y CI | T19–T23 | `fase-0/hito-5` | — |
 
 ### Hito 1 · Repositorio y entorno
@@ -167,10 +167,16 @@ prd: docs/PRD.md
 **Objetivo:** la web con sus pantallas de cuenta, workspace y personas, y el worker con WebSocket, consumidor del outbox, jobs y salud separada.
 
 #### F0-T14 · Web base: tokens, tema, textos y protección de rutas
-- [ ] Hecha
-- **Hace:** `apps/web` con Next (App Router, standalone), `styles/tokens.css` desde [DESIGN-SYSTEM §2](../DESIGN-SYSTEM.md#2-color), fuentes con `next/font`, `next-themes`, `next-intl` con `es.json`, `proxy.ts` y la ruta de Better Auth. `scripts/check-contrast.ts` con los pares del sistema de diseño. Infraestructura de E2E: `playwright.config.ts` con `webServer` (build y `next start` con `FOCO_ENV=test`), script `test:e2e` que crea, migra y borra la base `foco_e2e_<aleatorio>`, y un primer E2E que lo ejercita. Al terminar: variables CSS del sistema de diseño y verificación de contraste en CI; next-intl con es.json; ningún texto literal en componentes; proxy.ts redirige a /entrar?volver= sin sesión; E2E listos: Playwright arranca la web con FOCO_ENV=test sobre una base efímera.
-- **Tests primero:** `auth.protected-route-redirects`, `a11y.contrast-tokens`, `i18n.no-literal-text-in-components`, `email.dev-mailbox-absent-in-production` (build de producción: `/dev/buzon` da 404 y sin `RESEND_API_KEY` no arranca).
+- [x] Hecha
+- **Hace:** `apps/web` con Next (App Router, standalone), `styles/tokens.css` desde [DESIGN-SYSTEM §2](../DESIGN-SYSTEM.md#2-color), fuentes con `next/font`, `next-themes`, `next-intl` con `es.json`, `proxy.ts`, la ruta de Better Auth y la de tRPC. `scripts/check-contrast.ts` con los pares del sistema de diseño. Al terminar: variables CSS del sistema de diseño y verificación de contraste (`bun run check-contrast`, que CI ejecutará desde F0-T20); next-intl con es.json; ningún texto literal en JSX; proxy.ts redirige a /entrar?volver= sin sesión; `bun run build` produce el servidor standalone.
+- **Tests primero:** `auth.protected-route-redirects` (el proxy, con peticiones construidas), `a11y.contrast-tokens`.
 - **Commit:** `feat(web): 💄 crear base web con tokens, temas y textos en español`
+
+#### F0-T14b · E2E sobre el build de producción y buzón de desarrollo
+- [ ] Hecha
+- **Hace:** infraestructura de E2E: `playwright.config.ts` con `webServer` (build y `next start` con `FOCO_ENV=test`), script `test:e2e` que crea, migra y borra la base `foco_e2e_<aleatorio>`, y un primer E2E que lo ejercita. Página `/dev/buzon` fuera de producción y `/verificar` con su botón. Al terminar: E2E listos: Playwright arranca la web con FOCO_ENV=test sobre una base efímera; ningún texto visible que no salga de `es.json`, tampoco por variables; `/dev/buzon` no existe en producción.
+- **Tests primero:** `auth.protected-route-redirects` (E2E), `i18n.no-literal-text-in-components` (texto visible de las páginas contra `es.json`), `email.dev-mailbox-absent-in-production` (build de producción: `/dev/buzon` da 404 y sin `RESEND_API_KEY` no arranca).
+- **Commit:** `test(web): ✅ E2E sobre el build de producción y buzón de desarrollo`
 
 #### F0-T15 · Pantallas de cuenta
 - [ ] Hecha
@@ -245,11 +251,11 @@ prd: docs/PRD.md
 | 3 | H3: las rutas HTTP del plugin `organization` no miran el rol. | `auth.organization-http-routes-closed`. | F0-T09 (resuelto) |
 | 4 | H4: `createOrganization` no reescribe la cookie cacheada. | Test de cambio de workspace activo. | F0-T09 (resuelto) |
 | 5 | H5: `resend` reenvía la invitación con su rol y grant antiguos. | `auth.invite-resend-uses-current-data`. | F0-T09 (confirmada), F0-T12 |
-| 6 | H6: `next dev` recompila durante los E2E. | E2E contra `next build` y `next start` con artefactos fuera de `apps/web`. | F0-T14 |
+| 6 | H6: `next dev` recompila durante los E2E. | E2E contra `next build` y `next start` con artefactos fuera de `apps/web`. | F0-T14b |
 | 7 | H7: el hook `afterAddMember` no sabe quién actúa. | Eventos de membresía emitidos por el caso de uso de `core`. | F0-T09 (resuelto) |
-| 8 | H8 (en parte): `react/jsx-no-literals` detecta texto escrito en JSX, pero no el que llega por una variable. | Test que recorre los componentes de `apps/web` y falla con texto visible que no sale de `messages/es.json`, también en variables (`i18n.no-literal-text-in-components`). | F0-T14 |
+| 8 | H8 (en parte): `react/jsx-no-literals` detecta texto escrito en JSX, pero no el que llega por una variable. | Test que recorre los componentes de `apps/web` y falla con texto visible que no sale de `messages/es.json`, también en variables (`i18n.no-literal-text-in-components`). | F0-T14b |
 | 9 | H10: Coolify respeta `depends_on` con `service_completed_successfully` para `migrate`. | Despliegue real con una migración. | F0-T22 |
-| 10 | Revisión de F0-T01: con `FOCO_ENV=test` el envío va siempre al buzón local aunque haya `RESEND_API_KEY` (el servicio `e2e` monta el clon y su `.env`), y la imagen `e2e` lleva el mismo Node mayor que la web (26) en vez del que trae Playwright. | `email.dev-mailbox-absent-in-production` y un E2E con `RESEND_API_KEY` definida. La elección del transporte ya la hace `chooseTransport` (F0-T10, con test); falta el E2E. | F0-T14 |
+| 10 | Revisión de F0-T01: con `FOCO_ENV=test` el envío va siempre al buzón local aunque haya `RESEND_API_KEY` (el servicio `e2e` monta el clon y su `.env`), y la imagen `e2e` lleva el mismo Node mayor que la web (26) en vez del que trae Playwright. | `email.dev-mailbox-absent-in-production` y un E2E con `RESEND_API_KEY` definida. La elección del transporte ya la hace `chooseTransport` (F0-T10, con test); falta el E2E. | F0-T14b |
 | 11 | Revisión de F0-T01: `scripts/check-secrets.sh` debe guardar la ruta absoluta de su carpeta temporal (un `TMPDIR` relativo lo rompe al cambiar de directorio). | Escenario nuevo en `scripts/check-secrets.test.sh`. | F0-T20 |
 | 12 | Revisión de F0-T03: `check-commit-msg.ts` quita solo comentarios con `#`; debe respetar `core.commentChar` si alguien lo configura. | Caso en `scripts/check-commit-msg.test.ts`. | F0-T20 |
 | 13 | Revisión de F0-T04: `loadEnv("migrate")` no debe validar `FOCO_ENV`, que en la tabla del README es solo de web y worker. | Caso en `env.missing-variable-fails-fast`. | F0-T05 (resuelto) |
@@ -272,22 +278,25 @@ prd: docs/PRD.md
 | 30 | F0-T09: el límite por IP lee `x-forwarded-for`; detrás del proxy de Coolify hay que comprobar que el proxy sustituye la cabecera del cliente en vez de añadirle valores. | Petición con `x-forwarded-for` falso contra el despliegue real; si no la sustituye, configurar `advanced.ipAddress.trustedProxies`. | F0-T22 |
 | 31 | Revisión de F0-T09: dos altas simultáneas del mismo email con handles distintos pueden pasar la búsqueda de Better Auth a la vez; la perdedora recibe 422 en vez del acuse neutro. | En el hook `after`, ante el 422 de alta fallida, comprobar si el email ya existe y responder el acuse; test con altas concurrentes contra Postgres real (`test/pg.ts`). | F0-T19 |
 | 32 | Revisión de F0-T09: la comprobación de membresía de `set-active` y la del plugin no son atómicas; si la membresía desaparece entre ambas, el plugin responde 403 y vacía el activo. | Hacer el cambio de activo en `core` (misma transacción que la comprobación) o volver a fijar el activo anterior; test que quita la membresía entre ambas. | F0-T11 (resuelto) |
-| 33 | F0-T09 (D31): el enlace de verificación lleva a `/verificar?token=…`, que aún no existe. | Página con «Confirmar mi email» que llama a `/api/auth/verify-email` al pulsar; E2E que abre el enlace sin pulsar (no verifica) y pulsando (verifica y entra). | F0-T14 |
+| 33 | F0-T09 (D31): el enlace de verificación lleva a `/verificar?token=…`, que aún no existe. | Página con «Confirmar mi email» que llama a `/api/auth/verify-email` al pulsar; E2E que abre el enlace sin pulsar (no verifica) y pulsando (verifica y entra). | F0-T14b |
 | 34 | Revisión de F0-T09: dos respuestas de alta del mismo email que se solapan en un navegador pueden dejar la cookie simulada encima de la real; y un alta por `auth.api` sin petición no guarda prueba (Foco no la usa). | Conservar la prueba real ante respuestas solapadas (p. ej., no sobrescribir una cookie más reciente) y exigir petición en el alta; tests de ambos casos. | F0-T19 |
 | 35 | Revisión de F0-T09: los tests de `auth.password-change-closes-sessions` prueban los triggers por SQL, no una carrera real a dos conexiones (inicio de sesión con la contraseña antigua solapado con un restablecimiento) a través del manejador. | Test determinista contra Postgres real (`test/pg.ts`) que detiene el inicio de sesión entre leer la contraseña y crear la sesión, restablece y comprueba que no queda sesión. | F0-T13 (resuelto) |
 | 36 | Revisión de F0-T09: si la petición de alta ya trae una cookie de prueba para ese email, el alta real la sustituye y la simulada la conserva; el `Set-Cookie` delata que la cuenta existía. | El alta real reutiliza como prueba la cookie que ya traiga la petición (guardando su hash), para que ambas respuestas dejen la misma cookie; test que compara los `Set-Cookie` de ambos casos. | F0-T19 |
 | 37 | Revisión de F0-T09: `image` admite 2048 caracteres que JSON escapa, y la cookie de sesión cacheada puede pasar de 16 KiB; `name: null` en `update-user` llega a la base como error en vez de 400. | `image` solo como URL `https:` ASCII (o fuera de la caché de sesión) y `name` no nulo, validados en el router de cuenta; tests de ambos límites. | F0-T13 (resuelto) |
-| 38 | Revisión de F0-T10: `createDevMailbox` acepta una transacción como `Db`; dentro de ella `save` abre un savepoint y Drizzle ignora el aislamiento pedido, así que dos transacciones REPEATABLE READ concurrentes podrían dejar 501 emails. | Que el buzón solo se cree con la conexión de nivel superior (tipo o comprobación que rechace una transacción); test. | F0-T14 |
-| 39 | Revisión de F0-T10: `EmailSendError` copia `error.name` y `statusCode` tal como los devuelve Resend, sin validar su forma. | Mapear los nombres a una lista de códigos conocidos, aceptar solo estados HTTP numéricos y usar un motivo fijo para lo demás; test con respuestas malformadas. | F0-T14 |
+| 38 | Revisión de F0-T10: `createDevMailbox` acepta una transacción como `Db`; dentro de ella `save` abre un savepoint y Drizzle ignora el aislamiento pedido, así que dos transacciones REPEATABLE READ concurrentes podrían dejar 501 emails. | Que el buzón solo se cree con la conexión de nivel superior (tipo o comprobación que rechace una transacción); test. | F0-T14b |
+| 39 | Revisión de F0-T10: `EmailSendError` copia `error.name` y `statusCode` tal como los devuelve Resend, sin validar su forma. | Mapear los nombres a una lista de códigos conocidos, aceptar solo estados HTTP numéricos y usar un motivo fijo para lo demás; test con respuestas malformadas. | F0-T14b |
 | 40 | Revisión de F0-T11: el trigger `member_owner_required` vigila cambios y bajas de un owner, pero un `INSERT` en `organization` sin membresía owner al confirmar no se comprueba. | Trigger diferido también sobre `organization` (pasando los fixtures de tests a insertar workspace y owner en una transacción); test que inserta un workspace sin owner. | F0-T12 (resuelto) |
 | 41 | Revisión de F0-T11: si una misma sesión activa C mientras otra petición a B falla por perder la membresía, el plugin vacía C y el hook devuelve A. | Cambio de activo atómico en `core` (comprobación y escritura en una transacción) o condición sobre el valor exacto que vació el plugin; test con dos `set-active` solapados. | F0-T16 |
 | 42 | Revisión de F0-T11: `workspaces.suggestKey` exige sesión pero no la lista permitida, así que cualquier cuenta puede sondear qué claves están ocupadas. | Aplicar la misma comprobación que `workspaces.create` (404 fuera de la lista); test. | F0-T13 (resuelto) |
 | 43 | Revisión de F0-T12: los eventos `invitation.*`, `grant.created` y `member.role_changed` llevan ids de invitación, roles y grants que un member no puede ver (DP-06), y el canal del workspace llega a los members. | Reparto y bitácora de esos eventos solo para quien tiene `members.manage` (o versión recortada para el resto); test de que un member no los recibe ni los lee. | F0-T17 |
 | 44 | Revisión de F0-T12: `invitations.resend` renueva una invitación de guest sin validar su grant (esquema y workspace del recurso), así que puede reactivar una manipulada o cuyo recurso ya no existe. | Validar rol y grant como al aceptar (404 si no cuadran) antes de renovar; test. | F0-T13 (resuelto) |
 | 45 | Revisión de F0-T12: el trigger `organization_owner_required` solo mira inserciones nuevas; una base con un workspace sin owner anterior a la migración 0006 lo conserva. | Comprobación en la migración (o en el arranque) que falle con un diagnóstico si hay workspaces sin owner; test sobre una base con uno. | F0-T19 |
-| 46 | Revisión de F0-T13: `sessionReaderFrom` descarta las cabeceras de `getSession`; las respuestas de tRPC no renuevan la cookie cacheada ni la de sesión cuando Better Auth la extiende. | `getSession` con `returnHeaders` y copiar sus `Set-Cookie` a `resHeaders` del adaptador; test que comprueba la cookie renovada en una respuesta de tRPC. | F0-T14 |
+| 46 | Revisión de F0-T13: `sessionReaderFrom` descarta las cabeceras de `getSession`; las respuestas de tRPC no renuevan la cookie cacheada ni la de sesión cuando Better Auth la extiende. | `getSession` con `returnHeaders` y copiar sus `Set-Cookie` a `resHeaders` del adaptador; test que comprueba la cookie renovada en una respuesta de tRPC. | F0-T14 (resuelto) |
 | 47 | Revisión de F0-T13: `workspaces.transferOwnership` con un `toUserId` mal formado da 500 (comparación con la columna uuid) y con uno que no es miembro, 400. | Resolver el destino en `core`: 404 si no es uuid o no es miembro; `target_not_admin` solo para un miembro visible que no es admin; test. | F0-T16 |
 | 48 | Revisión de F0-T13: el email de transferencia enlaza a `/w/<slug>`, que no está en el mapa de rutas de F0. | Enlazar a una ruta del mapa (`/w/<slug>/ajustes/propiedad` o la de inicio del workspace cuando exista); test del enlace. | F0-T16 |
+| 49 | Revisión de F0-T14: el árbol de `.next/standalone` no incluye `.next/static` (ni `public/`); servido con `node apps/web/server.js`, CSS, fuentes y scripts darían 404. | La imagen de la web copia `.next/static` (y `public/` si existe) junto a `server.js`; comprobación de que la página carga su CSS desde la imagen. | F0-T19 |
+| 50 | Revisión de F0-T14: una respuesta de tRPC que renovó `session_data` y llega después de un `set-active` devuelve al navegador la cookie cacheada con el workspace anterior, hasta que caduca (60 s). | Junto con la fila 41: el cambio de activo en `core` y el workspace activo leído de la base en toda mutación; test con las respuestas fuera de orden. | F0-T16 |
+| 51 | Revisión de F0-T14: `check-contrast` solo lee el primer bloque `@theme` y el primer `.dark` de `tokens.css`; un segundo bloque que redefina un color no se comprobaría. | Leer todos los bloques (o fallar si hay más de uno de cada); test. | F0-T14b |
 
 
 ## §5. Checklist de salida

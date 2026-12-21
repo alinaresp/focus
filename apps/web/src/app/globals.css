@@ -1,0 +1,24 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+/* Tema oscuro por clase (next-themes la pone en <html>). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  /* Inputs a 16 px: iOS no hace zoom al enfocarlos (DESIGN-SYSTEM §3). */
+  input,
+  select,
+  textarea {
+    font-size: var(--text-base);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}
