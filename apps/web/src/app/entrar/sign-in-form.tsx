@@ -12,7 +12,7 @@ import { AccountShell, FormMessage } from "../../components/account/account-shel
 import { authPost } from "../../components/account/auth-api";
 import { ResendVerification } from "../../components/account/resend-verification";
 import { useHydrated } from "../../components/account/use-hydrated";
-import { Button } from "../../components/ui/button";
+import { Button, buttonClass } from "../../components/ui/button";
 import { TextField } from "../../components/ui/text-field";
 
 type Outcome = "wrong" | "unverified" | "tooMany" | "failed";
@@ -98,6 +98,9 @@ export function SignInForm({ returnPath }: { returnPath: string }) {
         </Button>
       </form>
       {outcome?.kind === "unverified" ? <ResendVerification email={outcome.email} /> : null}
+      <Link href="/recuperar" className={buttonClass("ghost", "self-start px-0")}>
+        {t("forgot")}
+      </Link>
       <p>
         {t("noAccount")}{" "}
         <Link href="/registro" className="text-link underline">

@@ -1,7 +1,7 @@
 // Registro y entrada (FLUJO §1): alta sin enumeración, registro limitado, handle en vivo y la
 // entrada con sus respuestas.
 import { linkFromMailbox, sessionEmail, signUp } from "./support/account";
-import { E2E_PASSWORD, OUTSIDER_EMAIL } from "./support/env";
+import { E2E_PASSWORD, OUTSIDER_EMAIL, WEB_URL } from "./support/env";
 import { signUpWithForm } from "./support/sign-up-form";
 import { expect, test } from "./support/test";
 import { textOutsideCatalog } from "./support/visible-text";
@@ -168,6 +168,17 @@ test.describe("entrar", () => {
     await page.getByRole("button", { name: "Entrar" }).click();
     await page.waitForURL("**/w/estudio?pestana=x");
     expect((await sessionEmail(page))?.email).toBe("sara@foco.test");
+
+    // Un `volver` de otro sitio no se sigue ni tras entrar bien: se queda en la web.
+    await page.request.post("/api/auth/sign-out", {
+      headers: { origin: new URL(page.url()).origin },
+    });
+    await page.goto("/entrar?volver=%2F.%2F%2Fmalo.test%2F");
+    await page.getByLabel("Email").fill("sara@foco.test");
+    await page.getByLabel("Contraseña").fill(E2E_PASSWORD);
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await page.waitForURL((url) => url.pathname === "/me");
+    expect(new URL(page.url()).host).toBe(new URL(WEB_URL).host);
   });
 
   test("contraseña equivocada: mensaje neutro; `volver` externo no se sigue", async ({ page }) => {
@@ -179,6 +190,107 @@ test.describe("entrar", () => {
       "Email o contraseña incorrectos.",
     );
     expect(new URL(page.url()).pathname).toBe("/entrar");
+    expect(await textOutsideCatalog(page)).toEqual([]);
+  });
+});
+
+test.describe("auth.password-reset-flow", () => {
+  // Contraseña de prueba; montada por partes, como en core, para no parecer una clave.
+  const NEW_PASSWORD = ["tejado", "azul", "sobre", "la", "colina", "9"].join("-");
+  const SENT_RESET = "Si hay una cuenta con ese email, te hemos enviado un enlace.";
+
+  test("pedir el enlace, elegir la nueva y entrar; las demás sesiones se cierran", async ({
+    page,
+    browser,
+  }) => {
+    // Cuenta verificada con la sesión abierta en este navegador.
+    await signUp(page, "ursula@foco.test");
+    await page.goto(await linkFromMailbox(page, "ursula@foco.test", "/verificar?token="));
+    await page.getByRole("button", { name: "Confirmar mi email" }).click();
+    await page.waitForURL("**/w/nuevo");
+
+    // En otro dispositivo, sin recordar la contraseña.
+    const other = await browser.newPage();
+    await other.context().setExtraHTTPHeaders({ "x-forwarded-for": "10.201.0.1" });
+    await other.goto("/entrar");
+    await other.getByRole("link", { name: "¿Olvidaste tu contraseña?" }).click();
+    await other.waitForURL("**/recuperar");
+    await other.getByLabel("Email").fill("ursula@foco.test");
+    await other.getByRole("button", { name: "Enviar enlace" }).click();
+    await expect(other.getByText(SENT_RESET, { exact: false })).toBeVisible();
+    expect(await textOutsideCatalog(other)).toEqual([]);
+
+    const link = await linkFromMailbox(other, "ursula@foco.test", "/recuperar?token=");
+    expect(new URL(link).origin).toBe(WEB_URL);
+    await other.goto(link);
+    await expect(other.getByRole("heading", { name: "Elige una contraseña nueva" })).toBeVisible();
+    expect(await textOutsideCatalog(other)).toEqual([]);
+    await other.getByLabel("Contraseña nueva").fill(NEW_PASSWORD);
+    await other.getByRole("button", { name: "Guardar contraseña" }).click();
+    await other.waitForURL((url) => url.pathname === "/me");
+    expect((await sessionEmail(other))?.email).toBe("ursula@foco.test");
+
+    // La sesión del primer navegador se cerró; la contraseña vieja ya no vale y la nueva sí.
+    expect(await sessionEmail(page)).toBeNull();
+    const signIn = (password: string) =>
+      page.request.post("/api/auth/sign-in/email", {
+        headers: { origin: WEB_URL },
+        data: { email: "ursula@foco.test", password },
+      });
+    expect((await signIn(E2E_PASSWORD)).status()).toBe(401);
+    expect((await signIn(NEW_PASSWORD)).status()).toBe(200);
+
+    // El enlace sirve una sola vez.
+    await other.goto(link);
+    await other.getByLabel("Contraseña nueva").fill("otra-contraseña-larga-77");
+    await other.getByRole("button", { name: "Guardar contraseña" }).click();
+    await expect(other.getByText("El enlace no es válido o ha caducado.")).toBeVisible();
+    await expect(other.getByRole("link", { name: "Pedir otro enlace" })).toBeVisible();
+    expect(await textOutsideCatalog(other)).toEqual([]);
+    await other.close();
+  });
+
+  test("un email sin cuenta ve el mismo mensaje y no recibe nada", async ({ page }) => {
+    await page.goto("/recuperar");
+    await page.getByLabel("Email").fill("nadie-sin-cuenta@foco.test");
+    const response = page.waitForResponse((r) =>
+      r.url().endsWith("/api/auth/request-password-reset"),
+    );
+    await page.getByRole("button", { name: "Enviar enlace" }).click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByText(SENT_RESET, { exact: false })).toBeVisible();
+    await page.goto("/dev/buzon");
+    await expect(
+      page.getByTestId("mail-to").getByText("nadie-sin-cuenta@foco.test", { exact: true }),
+    ).toHaveCount(0);
+  });
+
+  test("sin verificar, con otra sesión abierta: cambia la contraseña sin entrar en esa sesión", async ({
+    page,
+  }) => {
+    // Este navegador tiene abierta la sesión de Teo (verificada).
+    await signUp(page, "teo@foco.test");
+    await page.goto(await linkFromMailbox(page, "teo@foco.test", "/verificar?token="));
+    await page.getByRole("button", { name: "Confirmar mi email" }).click();
+    await page.waitForURL("**/w/nuevo");
+
+    // Wendy se registró pero no confirmó su email; restablece su contraseña desde aquí.
+    await signUp(page, "wendy@foco.test");
+    expect(
+      (
+        await page.request.post("/api/auth/request-password-reset", {
+          headers: { origin: WEB_URL },
+          data: { email: "wendy@foco.test" },
+        })
+      ).status(),
+    ).toBe(200);
+    await page.goto(await linkFromMailbox(page, "wendy@foco.test", "/recuperar?token="));
+    await page.getByLabel("Contraseña nueva").fill(NEW_PASSWORD);
+    await page.getByRole("button", { name: "Guardar contraseña" }).click();
+    await expect(page.getByText("Contraseña cambiada. Ya puedes entrar con ella.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ir a Entrar" })).toBeFocused();
+    expect(new URL(page.url()).pathname).toBe("/recuperar");
+    expect((await sessionEmail(page))?.email).toBe("teo@foco.test");
     expect(await textOutsideCatalog(page)).toEqual([]);
   });
 });

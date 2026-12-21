@@ -14,7 +14,7 @@ import { authPost } from "../../components/account/auth-api";
 import { ResendVerification } from "../../components/account/resend-verification";
 import { useHydrated } from "../../components/account/use-hydrated";
 import { useHandleAvailability } from "../../components/account/use-handle-availability";
-import { Button } from "../../components/ui/button";
+import { Button, buttonClass } from "../../components/ui/button";
 import { TextField } from "../../components/ui/text-field";
 
 const PASSWORD_PROBLEMS = ["too_short", "too_long", "too_common", "contains_identity"] as const;
@@ -51,6 +51,7 @@ export function SignUpForm() {
     setError,
     setValue,
     getFieldState,
+    getValues,
     watch,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -73,6 +74,8 @@ export function SignUpForm() {
     }
     const field = result.code === null ? undefined : SERVER_FIELD_ERRORS[result.code];
     if (result.status === 400 && field !== undefined) {
+      // Si el campo cambió mientras se enviaba, el error es del valor anterior: no se aplica.
+      if (getValues(field) !== values[field]) return;
       setError(
         field,
         { type: "server", message: result.code === "HANDLE_TAKEN" ? "taken" : "" },
@@ -112,7 +115,7 @@ export function SignUpForm() {
       <AccountShell title={t("sentTitle")} titleRef={sentTitle}>
         <FormMessage kind="info">{t("sent")}</FormMessage>
         <ResendVerification email={sentTo} />
-        <Link href="/entrar" className="text-link self-start underline">
+        <Link href="/entrar" className={buttonClass("secondary")}>
           {t("signIn")}
         </Link>
       </AccountShell>

@@ -5,13 +5,22 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { organization as organizationPlugin } from "better-auth/plugins";
 import { and, eq, sql } from "drizzle-orm";
 import { pgFailure } from "../../test/db";
-import { account, invitation, member, organization, session, user } from "../db/schema/auth";
+import {
+  account,
+  invitation,
+  member,
+  organization,
+  session,
+  user,
+  verification,
+} from "../db/schema/auth";
 import { createTestDb, type TestDb } from "../../test/db";
 import {
   APP_URL,
   createTestAuth,
   freshIp,
   NEW_STRONG_PASSWORD,
+  resetTokenOf,
   STRONG_PASSWORD,
 } from "../../test/auth";
 import {
@@ -21,6 +30,7 @@ import {
   organizationRoutes,
   RATE_LIMITS,
   sanitizeAuthLog,
+  RESET_PAGE_PATH,
   VERIFY_PAGE_PATH,
 } from "./better-auth";
 import { checkPassword } from "./password-policy";
@@ -278,7 +288,7 @@ describe("auth.password-policy", () => {
     });
     expect(request.status).toBe(200);
     const mail = t.mails.findLast((sent) => sent.kind === "reset" && sent.to === "gala@foco.test");
-    const token = new URL(mail!.url).pathname.split("/").at(-1)!;
+    const token = resetTokenOf(mail!.url);
     const withHandle = await t.call("/reset-password", {
       body: { token, newPassword: `la-${"gala"}-de-siempre-2025` },
     });
@@ -365,7 +375,7 @@ describe("auth.signup-password-needs-mailbox", () => {
       body: { email: "mia@foco.test", redirectTo: "/restablecer" },
     });
     const mail = t.mails.findLast((sent) => sent.kind === "reset" && sent.to === "mia@foco.test");
-    const token = new URL(mail!.url).pathname.split("/").at(-1)!;
+    const token = resetTokenOf(mail!.url);
     const reset = await t.call("/reset-password", {
       body: { token, newPassword: STRONG_PASSWORD },
     });
@@ -590,7 +600,7 @@ describe("auth.password-change-closes-sessions", () => {
     const mail = t.mails.findLast(
       (sent) => sent.kind === "reset" && sent.to === "quique@foco.test",
     );
-    const token = new URL(mail!.url).pathname.split("/").at(-1)!;
+    const token = resetTokenOf(mail!.url);
     expect(
       (await t.call("/reset-password", { body: { token, newPassword: STRONG_PASSWORD } })).status,
     ).toBe(200);
@@ -791,5 +801,91 @@ describe("auth.handle-available-rate-limited", () => {
   test("solo GET: un POST no existe", async () => {
     const response = await t.call(HANDLE_AVAILABLE_PATH, { body: { handle: "libre_post" } });
     expect([404, 405]).toContain(response.status);
+  });
+});
+
+describe("auth.password-reset-signs-in-only-verified", () => {
+  const requestReset = async (email: string) => {
+    expect((await t.call("/request-password-reset", { body: { email } })).status).toBe(200);
+    const mail = t.mails.findLast((sent) => sent.kind === "reset" && sent.to === email);
+    return mail!.url;
+  };
+  const sessionsOf = async (email: string) => {
+    const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    return db.select({ token: session.token }).from(session).where(eq(session.userId, row!.id));
+  };
+
+  test("el enlace lleva a la página /recuperar de la web, no a la API", async () => {
+    expect((await t.signUp("teo@foco.test")).status).toBe(200);
+    const link = new URL(await requestReset("teo@foco.test"));
+    expect(link.origin).toBe(APP_URL);
+    expect(link.pathname).toBe(RESET_PAGE_PATH);
+    expect([...link.searchParams.keys()]).toEqual(["token"]);
+  });
+
+  test("verificada: cierra las demás sesiones y entra con una nueva", async () => {
+    const before = await t.signedIn("ursula@foco.test");
+    const token = resetTokenOf(await requestReset("ursula@foco.test"));
+    const reset = await t.call("/reset-password", {
+      body: { token, newPassword: NEW_STRONG_PASSWORD },
+    });
+    expect(reset.status).toBe(200);
+    expect(reset.body).toEqual({ status: true, signedIn: true });
+    // Sin la cookie cacheada: la primera lectura de la sesión va a la base.
+    const cache = reset.headers.getSetCookie().filter((cookie) => cookie.includes("session_data="));
+    expect(cache.length).toBeGreaterThan(0);
+    expect(/max-age=0/i.test(cache.at(-1)!)).toBe(true);
+    const left = await sessionsOf("ursula@foco.test");
+    expect(left).toHaveLength(1);
+    expect(reset.cookies.join(";")).toContain(left[0]!.token);
+    // La sesión nueva vale; la anterior, no.
+    const now = await t.call("/get-session?disableCookieCache=true", { cookies: reset.cookies });
+    expect((now.body as { user: { email: string } }).user.email).toBe("ursula@foco.test");
+    const old = await t.call("/get-session?disableCookieCache=true", { cookies: before });
+    expect(old.body).toBeNull();
+  });
+
+  test("sin verificar: cambia la contraseña pero no abre sesión (entrar sigue pidiendo verificar)", async () => {
+    expect((await t.signUp("vito@foco.test")).status).toBe(200);
+    const token = resetTokenOf(await requestReset("vito@foco.test"));
+    const reset = await t.call("/reset-password", {
+      body: { token, newPassword: NEW_STRONG_PASSWORD },
+    });
+    expect(reset.status).toBe(200);
+    expect(reset.body).toEqual({ status: true, signedIn: false });
+    expect(reset.cookies.filter((cookie) => cookie.includes("session_token="))).toEqual([]);
+    expect(await sessionsOf("vito@foco.test")).toEqual([]);
+    expect((await t.signIn("vito@foco.test", NEW_STRONG_PASSWORD)).status).toBe(403);
+  });
+
+  test("un enlace caducado sin usar no cambia la contraseña ni abre sesión", async () => {
+    await t.signedIn("wanda@foco.test");
+    const token = resetTokenOf(await requestReset("wanda@foco.test"));
+    await db
+      .update(verification)
+      .set({ expiresAt: sql`now() - interval '1 minute'` })
+      .where(eq(verification.identifier, `reset-password:${token}`));
+    const reset = await t.call("/reset-password", {
+      body: { token, newPassword: "otra-clave-larga-del-todo-31" },
+    });
+    expect(reset.status).toBe(400);
+    expect(reset.cookies.filter((cookie) => cookie.includes("session_token="))).toEqual([]);
+    expect((await t.signIn("wanda@foco.test", "otra-clave-larga-del-todo-31")).status).toBe(401);
+  });
+
+  test("un token inválido o ya usado no abre sesión", async () => {
+    await t.signedIn("xena@foco.test");
+    const token = resetTokenOf(await requestReset("xena@foco.test"));
+    const first = await t.call("/reset-password", {
+      body: { token, newPassword: STRONG_PASSWORD },
+    });
+    expect(first.status).toBe(200);
+    for (const bad of [token, `${token}x`]) {
+      const again = await t.call("/reset-password", {
+        body: { token: bad, newPassword: NEW_STRONG_PASSWORD },
+      });
+      expect(again.status).toBe(400);
+      expect(again.cookies.filter((cookie) => cookie.includes("session_token="))).toEqual([]);
+    }
   });
 });

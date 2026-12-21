@@ -1,6 +1,13 @@
 // Esquemas de los formularios de cuenta: la misma regla que el servidor (better-auth.ts).
 import { describe, expect, test } from "bun:test";
-import { accountHandle, signInInput, signUpInput, suggestHandle } from "./account";
+import {
+  accountHandle,
+  newPasswordInput,
+  passwordResetRequestInput,
+  signInInput,
+  signUpInput,
+  suggestHandle,
+} from "./account";
 
 const valid = {
   name: "Ángel Ruiz",
@@ -53,5 +60,19 @@ describe("account forms", () => {
     const long = suggestHandle("Nombre ".repeat(10));
     expect(long.length).toBeLessThanOrEqual(30);
     expect(accountHandle.safeParse(long).success).toBe(true);
+  });
+
+  test("recuperar: email válido; contraseña nueva de 12 a 128 caracteres", () => {
+    expect(passwordResetRequestInput.safeParse({ email: "ana@foco.test" }).success).toBe(true);
+    expect(passwordResetRequestInput.safeParse({ email: "ana" }).success).toBe(false);
+    expect(newPasswordInput.safeParse({ password: "x".repeat(11) }).success).toBe(false);
+    expect(newPasswordInput.safeParse({ password: "ñ".repeat(12) }).success).toBe(true);
+    expect(newPasswordInput.safeParse({ password: "😀".repeat(128) }).success).toBe(true);
+    expect(
+      newPasswordInput.safeParse({ password: "😀".repeat(129) }).error?.issues[0]?.message,
+    ).toBe("too_long");
+    expect(newPasswordInput.safeParse({ password: "corta" }).error?.issues[0]?.message).toBe(
+      "too_short",
+    );
   });
 });

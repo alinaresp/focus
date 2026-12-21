@@ -36,6 +36,11 @@ const PAGES: { name: string; open: (page: Page) => Promise<void> }[] = [
   },
   { name: "verificar sin token", open: async (page) => void (await page.goto("/verificar")) },
   { name: "verificar", open: async (page) => void (await page.goto("/verificar?token=x.y.z")) },
+  { name: "recuperar", open: async (page) => void (await page.goto("/recuperar")) },
+  {
+    name: "recuperar: contraseña nueva",
+    open: async (page) => void (await page.goto("/recuperar?token=x")),
+  },
   { name: "404", open: async (page) => void (await page.goto("/invitacion/no/existe")) },
 ];
 
@@ -58,9 +63,17 @@ test.describe("a11y.touch-targets", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      for (const path of ["/registro", "/entrar", "/verificar?token=x.y.z"]) {
+      for (const path of [
+        "/registro",
+        "/entrar",
+        "/verificar",
+        "/verificar?token=x.y.z",
+        "/recuperar",
+        "/recuperar?token=x",
+      ]) {
         await page.goto(path);
-        const controls = page.locator("main button, main input");
+        // Botones, inputs y enlaces sueltos (los que van dentro de una frase quedan exentos).
+        const controls = page.locator("main button, main input, main a:not(p a)");
         expect(await controls.count()).toBeGreaterThan(0);
         for (const control of await controls.all()) {
           const box = await control.boundingBox();

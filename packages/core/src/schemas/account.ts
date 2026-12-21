@@ -2,7 +2,12 @@
 // antes de enviar. Solo Zod y la política de contraseñas, sin nada de servidor: la web lo importa
 // en el navegador por `@foco/core/account-forms`.
 import { z } from "zod";
-import { checkPassword, type PasswordProblem } from "../auth/password-policy";
+import {
+  checkPassword,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  type PasswordProblem,
+} from "../auth/password-policy";
 
 /** Forma del handle (CONTEXT): minúsculas, dígitos y guion bajo, de 3 a 30. */
 export const HANDLE_PATTERN = /^[a-z0-9_]{3,30}$/;
@@ -36,6 +41,20 @@ export type SignUpInput = z.output<typeof signUpInput>;
 
 export const signInInput = z.object({ email: accountEmail, password: z.string().min(1) });
 export type SignInInput = z.output<typeof signInInput>;
+
+/** Pedir el enlace de recuperación. */
+export const passwordResetRequestInput = z.object({ email: accountEmail });
+export type PasswordResetRequestInput = z.output<typeof passwordResetRequestInput>;
+
+/** Contraseña nueva desde el enlace: la longitud aquí; el resto de la política, en el servidor,
+ * que conoce el email y el handle de la cuenta. */
+export const newPasswordInput = z.object({
+  password: z
+    .string()
+    .refine((value) => [...value].length >= PASSWORD_MIN_LENGTH, { message: "too_short" })
+    .refine((value) => [...value].length <= PASSWORD_MAX_LENGTH, { message: "too_long" }),
+});
+export type NewPasswordInput = z.output<typeof newPasswordInput>;
 
 export type { PasswordProblem };
 

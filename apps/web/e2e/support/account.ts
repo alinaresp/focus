@@ -35,7 +35,8 @@ export async function linkFromMailbox(page: Page, to: string, path: string): Pro
 export async function sessionEmail(
   page: Page,
 ): Promise<{ email: string; emailVerified: boolean } | null> {
-  const response = await page.request.get("/api/auth/get-session");
+  // Sin la cookie cacheada (60 s): una sesión cerrada se ve cerrada al momento.
+  const response = await page.request.get("/api/auth/get-session?disableCookieCache=true");
   const body = (await response.json()) as {
     user?: { email: string; emailVerified: boolean };
   } | null;

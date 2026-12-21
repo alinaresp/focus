@@ -37,7 +37,7 @@
       "action": "Reenviar enlace",
       "sending": "Enviando…",
       "sent": "Si la cuenta está pendiente de confirmar, te llegará un enlace nuevo (como mucho uno por minuto).",
-      "wait": "Ya te enviamos un enlace hace poco. Espera un minuto antes de pedir otro."
+      "wait": "Espera un minuto antes de pedir otro enlace."
     }
   },
   "signUp": {
@@ -58,7 +58,25 @@
     "unverified": "Confirma tu email para entrar: busca el enlace en tu correo o pide uno nuevo.",
     "noAccount": "¿No tienes cuenta?",
     "signUp": "Crear cuenta",
-    "tooMany": "Demasiados intentos. Espera unos minutos y vuelve a probar."
+    "tooMany": "Demasiados intentos. Espera unos minutos y vuelve a probar.",
+    "forgot": "¿Olvidaste tu contraseña?"
+  },
+  "recover": {
+    "title": "Recuperar contraseña",
+    "intro": "Escribe el email de tu cuenta y te enviaremos un enlace para elegir una contraseña nueva.",
+    "submit": "Enviar enlace",
+    "submitting": "Enviando…",
+    "sent": "Si hay una cuenta con ese email, te hemos enviado un enlace. Sirve una vez y caduca en una hora.",
+    "newTitle": "Elige una contraseña nueva",
+    "newIntro": "Al guardarla se cierran las sesiones abiertas en otros dispositivos.",
+    "newPassword": "Contraseña nueva",
+    "save": "Guardar contraseña",
+    "saving": "Guardando…",
+    "invalid": "El enlace no es válido o ha caducado.",
+    "requestAgain": "Pedir otro enlace",
+    "done": "Contraseña cambiada. Ya puedes entrar con ella.",
+    "signIn": "Ir a Entrar",
+    "superseded": "La contraseña volvió a cambiar justo después desde otro enlace, así que la que acabas de elegir ya no vale. Pide otro enlace."
   },
   "verify": {
     "title": "Confirma tu email",

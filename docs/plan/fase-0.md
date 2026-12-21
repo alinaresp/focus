@@ -185,7 +185,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): ✨ registro y entrada con handle validado en vivo`
 
 #### F0-T15b · Recuperar la contraseña
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `/recuperar` según [FLUJO §1](../FLUJO.md#1-registro-y-verificación): pedir el enlace (mensaje neutro) y, con `?token=`, fijar la contraseña nueva; el enlace del email lleva a esa página, no a la API. Al terminar: se cierran las demás sesiones y, si el email está verificado, se entra con una sesión nueva; enlace «¿Olvidaste tu contraseña?» en `/entrar`.
 - **Tests primero:** `auth.password-reset-flow` (E2E), `auth.password-reset-signs-in-only-verified`, `a11y.axe-pages` (recuperar).
 - **Commit:** `feat(web): ✨ recuperar la contraseña desde el email`
@@ -311,10 +311,13 @@ prd: docs/PRD.md
 | 57 | Revisión de F0-T14b: check-contrast cuenta `@theme` y `@theme static`, pero no un `@theme inline` (u otro modificador) que redefina un color. | Contar los bloques `@theme` con cualquier modificador y un caso de regresión. | F0-T15 (resuelto) |
 | 58 | Revisión de F0-T14b: el botón «Confirmar mi email» baja a 40 px desde `md`; DESIGN-SYSTEM pide 44 px de zona táctil aunque se vea de 40. | Zona táctil de 44 px en los botones de las pantallas de cuenta. | F0-T15 (resuelto) |
 | 59 | Revisión de F0-T15: tras entrar sin `volver`, `/entrar` lleva a `/` (y de ahí a `/me`); quien no tiene ningún workspace debería ir a `/w/nuevo` y un guest a `/compartido` (FLUJO, inicio tras entrar). | `/me` resuelve el destino desde las membresías de la sesión y un E2E de cada caso. | F0-T16 |
-| 60 | Revisión de F0-T15: si el handle cambia mientras el alta está en curso, un `HANDLE_TAKEN` tardío marca como ocupado el valor nuevo. | Aplicar los errores del servidor solo si el campo conserva el valor enviado. | F0-T15b |
-| 61 | Revisión de F0-T15: el 429 del reenvío (límite por IP) dice «Ya te enviamos un enlace hace poco» aunque quien comparte IP no haya recibido nada. | Texto que pida esperar sin afirmar un envío. | F0-T15b |
-| 62 | Revisión de F0-T15: los enlaces sueltos de las pantallas de cuenta («Ir a Entrar», «Entrar») no tienen zona táctil de 44 px. | Enlaces independientes con 44 px y el test de zonas táctiles ampliado a enlaces. | F0-T15b |
-| 63 | Revisión de F0-T15: el E2E del `volver` externo usa credenciales incorrectas, así que no prueba la navegación tras un 200. | Entrar con una cuenta verificada y `volver` externo, y comprobar que acaba en una ruta propia. | F0-T15b |
+| 60 | Revisión de F0-T15: si el handle cambia mientras el alta está en curso, un `HANDLE_TAKEN` tardío marca como ocupado el valor nuevo. | Aplicar los errores del servidor solo si el campo conserva el valor enviado. | F0-T15b (resuelto) |
+| 61 | Revisión de F0-T15: el 429 del reenvío (límite por IP) dice «Ya te enviamos un enlace hace poco» aunque quien comparte IP no haya recibido nada. | Texto que pida esperar sin afirmar un envío. | F0-T15b (resuelto) |
+| 62 | Revisión de F0-T15: los enlaces sueltos de las pantallas de cuenta («Ir a Entrar», «Entrar») no tienen zona táctil de 44 px. | Enlaces independientes con 44 px y el test de zonas táctiles ampliado a enlaces. | F0-T15b (resuelto) |
+| 63 | Revisión de F0-T15: el E2E del `volver` externo usa credenciales incorrectas, así que no prueba la navegación tras un 200. | Entrar con una cuenta verificada y `volver` externo, y comprobar que acaba en una ruta propia. | F0-T15b (resuelto) |
+| 64 | Revisión de F0-T15b: al cambiar la contraseña sin entrar, `/recuperar` monta la confirmación y lleva el foco a «Ir a Entrar» a la vez; un lector de pantalla puede leer solo el enlace. | Región de estado presente antes de enviar (o confirmación asociada al enlace enfocado), como patrón común de los formularios. | F0-T16 |
+| 65 | Revisión de F0-T15b: si otra sesión revoca la recién creada antes de atarla, la respuesta dice `superseded` aunque la contraseña siga vigente. | Comprobar que la credencial cambió de verdad (como en el camino de error) antes de responder `superseded`. | F0-T23 |
+| 66 | Revisión de F0-T15b: en «Pedir el enlace», si se corrige el email mientras la petición está en curso, la confirmación aparece bajo el email nuevo. | Campo de solo lectura durante el envío o confirmación ligada al valor enviado. | F0-T16 |
 
 
 ## §5. Checklist de salida

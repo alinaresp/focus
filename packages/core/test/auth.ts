@@ -10,6 +10,13 @@ import {
 import type { Db } from "../src/db/client";
 
 export const APP_URL = "http://foco.test";
+/** Token del enlace de recuperación: la página `/recuperar?token=…` de la web. */
+export function resetTokenOf(url: string): string {
+  const token = new URL(url).searchParams.get("token");
+  if (token === null) throw new Error(`enlace de recuperación sin token: ${url}`);
+  return token;
+}
+
 export const SIGNUP_EMAILS = [
   "ana@foco.test",
   "bea@foco.test",
@@ -30,6 +37,11 @@ export const SIGNUP_EMAILS = [
   "quique@foco.test",
   "rita@foco.test",
   "sara@foco.test",
+  "teo@foco.test",
+  "ursula@foco.test",
+  "vito@foco.test",
+  "wanda@foco.test",
+  "xena@foco.test",
 ] as const;
 export const STRONG_PASSWORD = "lámpara-verde-junto-al-río-7";
 /** Otra contraseña fuerte, para cambiarla. */

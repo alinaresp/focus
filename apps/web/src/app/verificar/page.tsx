@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { AccountShell } from "../../components/account/account-shell";
+import { buttonClass } from "../../components/ui/button";
 import { ConfirmEmail } from "./confirm-email";
 
 // Destino del enlace de verificación (TRD D31): abrirlo no cambia nada; verifica el botón.
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("verify");
-  return { title: t("title"), robots: { index: false } };
+  // Sin Referer: el token de la URL no sale hacia ningún otro sitio.
+  return { title: t("title"), referrer: "no-referrer", robots: { index: false } };
 }
 
 export default async function VerifyPage({
@@ -25,7 +27,7 @@ export default async function VerifyPage({
             {t("invalid")}
           </p>
           {/* Al entrar sin verificar, Better Auth envía un enlace nuevo. */}
-          <Link href="/entrar" className="text-link self-start underline">
+          <Link href="/entrar" className={buttonClass("secondary")}>
             {t("signIn")}
           </Link>
         </>

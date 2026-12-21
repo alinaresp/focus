@@ -16,6 +16,7 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
 } from "better-auth/api";
+import { expireCookie, setSessionCookie } from "better-auth/cookies";
 import { organization } from "better-auth/plugins";
 import type { Logger } from "pino";
 import { RateLimiterMemory, RateLimiterRes } from "rate-limiter-flexible";
@@ -56,6 +57,8 @@ export interface AuthDeps {
   testHooks?: {
     afterSetActiveCheck?: () => Promise<void>;
     beforeSessionCreate?: () => Promise<void>;
+    /** Tras escribir la contraseña de un restablecimiento y antes de abrir su sesión. */
+    beforeResetSignIn?: () => Promise<void>;
   };
 }
 
@@ -68,6 +71,12 @@ export const AUTH_BASE_PATH = "/api/auth";
 export const VERIFY_PAGE_PATH = "/verificar";
 export const verifyPageUrl = (appUrl: string, token: string) =>
   `${appUrl}${VERIFY_PAGE_PATH}?token=${encodeURIComponent(token)}`;
+
+/** Página de la web donde se elige la contraseña nueva (FLUJO §1): el enlace del email va ahí, no a
+ * la API, y la página envía el token con la contraseña. */
+export const RESET_PAGE_PATH = "/recuperar";
+export const resetPageUrl = (appUrl: string, token: string) =>
+  `${appUrl}${RESET_PAGE_PATH}?token=${encodeURIComponent(token)}`;
 
 /** Rutas del plugin `organization` abiertas por HTTP: solo elegir el workspace activo. */
 export const ORGANIZATION_OPEN_ROUTES = ["/organization/set-active"] as const;
@@ -164,6 +173,11 @@ const proofByRequest = new WeakMap<object, string>();
 const activeBeforeSetActive = new WeakMap<object, { sessionId: string; previous: string | null }>();
 /** Inicio (reloj de la base) de cada inicio de sesión, para la sesión que abra (`authenticatedAt`). */
 const authenticatedAtByRequest = new WeakMap<object, Date>();
+/** Cuenta cuyo token de recuperación trae la petición, leída antes de que Better Auth lo consuma. */
+const resetUserByRequest = new WeakMap<object, string>();
+/** Hash de la contraseña que escribió la petición (hook de `account`): ata la sesión a ese cambio. */
+const writtenPasswordByRequest = new WeakMap<object, string>();
+
 /** `password_changed_at` leído al comprobar la contraseña actual en `change-password`. */
 const passwordChangedAtByRequest = new WeakMap<object, Date>();
 
@@ -285,6 +299,119 @@ export function createAuth(deps: AuthDeps) {
         "envío de verificación fallido",
       ),
     );
+  }
+
+  /**
+   * Reloj de la base (`clock_timestamp()`), el mismo que usan los triggers de contraseña, en
+   * milisegundos: `floor` para un instante que no puede ser posterior al real (inicio de sesión) y
+   * `ceil` para uno que no puede ser anterior.
+   */
+  async function databaseNow(round: "floor" | "ceil" = "floor"): Promise<Date> {
+    const result = (await deps.db.execute(
+      sql`SELECT (extract(epoch FROM clock_timestamp()) * 1000000)::bigint::text AS micros`,
+    )) as unknown as { rows: [{ micros: string }] };
+    const micros = BigInt(result.rows[0].micros);
+    const millis = micros / 1000n + (round === "ceil" && micros % 1000n !== 0n ? 1n : 0n);
+    return new Date(Number(millis));
+  }
+
+  /** Dueño del token de recuperación del cuerpo o de la URL (la misma elección que Better Auth). */
+  async function resetOwner(
+    ctx: AuthContext,
+    body: Record<string, unknown>,
+  ): Promise<string | null> {
+    const query = (ctx.query ?? {}) as Record<string, unknown>;
+    const token = body["token"] || query["token"];
+    if (typeof token !== "string") return null;
+    const found = await ctx.context.internalAdapter.findVerificationValue(
+      `reset-password:${token}`,
+    );
+    return found === null ? null : found.value;
+  }
+
+  /**
+   * Tras fijar la contraseña nueva se entra (FLUJO §1): Better Auth ya cerró las demás sesiones y
+   * aquí se abre una para quien restableció. Solo con el email verificado: recuperar la contraseña
+   * no sustituye a la verificación (sin ella, entrar sigue respondiendo 403).
+   */
+  async function signInAfterReset(ctx: AuthContext) {
+    if (ctx.context.returned instanceof Error || ctx.request === undefined) return;
+    // `superseded`: otro cambio llegó antes que la sesión de este; la contraseña recién elegida ya
+    // no es la vigente y hay que pedir otro enlace.
+    const done = (signedIn: boolean, superseded = false) =>
+      ctx.json({ status: true, signedIn, ...(superseded ? { superseded: true } : {}) });
+    const userId = resetUserByRequest.get(ctx.request);
+    const written = writtenPasswordByRequest.get(ctx.request);
+    if (userId === undefined || written === undefined) return done(false);
+    await deps.testHooks?.beforeResetSignIn?.();
+    // La contraseña ya cambió y el enlace se consumió: desde aquí ningún fallo hace parecer fallido
+    // el restablecimiento; como mucho, no se entra.
+    try {
+      const owner = await ctx.context.internalAdapter.findUserById(userId);
+      if (owner === null || !owner.emailVerified) return done(false);
+      // Nace con el reloj de la base redondeado al milisegundo siguiente: nunca antes del cambio
+      // (un `Date` pierde los microsegundos de `password_changed_at`).
+      authenticatedAtByRequest.set(ctx.request, await databaseNow("ceil"));
+      const created = await ctx.context.internalAdapter.createSession(userId);
+      // Y se ata a ESTE cambio: toma su `password_changed_at` solo si la contraseña sigue siendo la
+      // que escribió esta petición. FOR SHARE espera a un cambio en curso y relee su resultado. Si
+      // otro restablecimiento llegó antes, no hay fila y la sesión se borra; si llega después, su
+      // trigger la borra (`authenticated_at <= password_changed_at`).
+      //
+      // Bloqueos: aquí credencial → sesión; un restablecimiento de Better Auth, sesiones →
+      // credencial. Para que dos solapados no se interbloqueen, este paso siempre cede: espera como
+      // mucho 100 ms (menos que el `deadlock_timeout` de 1 s), y si no puede, renuncia a la sesión.
+      let bound: boolean;
+      try {
+        bound = await deps.db.transaction(async (tx) => {
+          await tx.execute(sql`SET LOCAL lock_timeout = '100ms'`);
+          const result = (await tx.execute(sql`
+            WITH credential AS (
+              SELECT password_changed_at FROM account
+              WHERE user_id = ${userId} AND provider_id = 'credential' AND password = ${written}
+              FOR SHARE
+            )
+            UPDATE session SET authenticated_at = credential.password_changed_at
+            FROM credential WHERE session.id = ${created.id}
+            RETURNING session.id
+          `)) as unknown as { rows: unknown[] };
+          return result.rows.length > 0;
+        });
+      } catch (error) {
+        await deps.db.delete(session).where(eq(session.id, created.id));
+        throw error;
+      }
+      if (!bound) {
+        await deps.db.delete(session).where(eq(session.id, created.id));
+        return done(false, true);
+      }
+      await setSessionCookie(ctx, { session: created, user: owner });
+      // Sin cookie cacheada: si un cambio posterior la cierra ya, la siguiente lectura va a la base.
+      expireCookie(ctx, ctx.context.authCookies.sessionData);
+      return done(true);
+    } catch (error) {
+      deps.log.debug(
+        { source: "better-auth", errors: errorDiagnostics(error, { messages: false }) },
+        "sin sesión tras restablecer",
+      );
+      // Sin sesión. Si además otro cambio pisó esta contraseña (el trigger pudo rechazar la sesión
+      // por eso), hay que decirlo: la recién elegida ya no vale.
+      return done(false, !(await stillCurrent(userId, written)));
+    }
+  }
+
+  /** ¿Sigue siendo `written` la contraseña de la cuenta? Ante la duda, sí (no se afirma nada). */
+  async function stillCurrent(userId: string, written: string): Promise<boolean> {
+    try {
+      const [credential] = await deps.db
+        .select({ password: account.password })
+        .from(account)
+        .where(and(eq(account.userId, userId), eq(account.providerId, "credential")))
+        .limit(1);
+      return credential === undefined || credential.password === written;
+    } catch {
+      return true;
+    }
   }
 
   /** Handle y email de la cuenta cuya contraseña se cambia: de la sesión o del token de reset. */
@@ -443,8 +570,12 @@ export function createAuth(deps: AuthDeps) {
       maxPasswordLength: PASSWORD_MAX_LENGTH * 2,
       resetPasswordTokenExpiresIn: 60 * 60,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: ({ user, url }) =>
-        deps.mailer.resetPassword({ to: user.email, name: user.name, url }),
+      sendResetPassword: ({ user, token }) =>
+        deps.mailer.resetPassword({
+          to: user.email,
+          name: user.name,
+          url: resetPageUrl(deps.appUrl, token),
+        }),
     },
     emailVerification: {
       sendOnSignUp: true,
@@ -539,6 +670,9 @@ export function createAuth(deps: AuthDeps) {
           // dueño: la prueba se borra en la misma escritura.
           before: async (changes, context) => {
             if (!("password" in changes)) return;
+            if (context?.request !== undefined && typeof changes.password === "string") {
+              writtenPasswordByRequest.set(context.request, changes.password);
+            }
             const expected = context?.request && passwordChangedAtByRequest.get(context.request);
             return {
               data: {
@@ -572,6 +706,7 @@ export function createAuth(deps: AuthDeps) {
           if (ctx.context.returned instanceof Error) return undoFailedSetActive(ctx);
           return;
         }
+        if (ctx.path === "/reset-password") return signInAfterReset(ctx);
         if (ctx.path !== "/sign-up/email") return;
         const returned = ctx.context.returned;
         if (returned instanceof APIError || returned instanceof Error) return;
@@ -598,13 +733,7 @@ export function createAuth(deps: AuthDeps) {
         const body = (ctx.body ?? {}) as Record<string, unknown>;
         if (ctx.path === "/sign-in/email" && ctx.request !== undefined) {
           // Antes de leer la contraseña: si cambia después, la sesión que abra no nacerá.
-          const result = (await deps.db.execute(
-            sql`SELECT clock_timestamp() AS now`,
-          )) as unknown as {
-            rows: [{ now: string | Date }];
-          };
-          const [{ now }] = result.rows;
-          authenticatedAtByRequest.set(ctx.request, new Date(now));
+          authenticatedAtByRequest.set(ctx.request, await databaseNow());
         }
         if (ctx.path === "/sign-in/email" && typeof body["email"] === "string") {
           try {
@@ -661,6 +790,10 @@ export function createAuth(deps: AuthDeps) {
           if (problem !== null) {
             throw reject("BAD_REQUEST", `PASSWORD_${problem.toUpperCase()}`, "Weak password");
           }
+        }
+        if (ctx.path === "/reset-password" && ctx.request !== undefined) {
+          const owner = await resetOwner(ctx, body);
+          if (owner !== null) resetUserByRequest.set(ctx.request, owner);
         }
         if (ctx.path === "/change-password" && fresh !== undefined && ctx.request !== undefined) {
           // La escritura llevará este instante: si un restablecimiento cambia la contraseña antes,
