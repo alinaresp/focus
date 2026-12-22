@@ -69,6 +69,28 @@ export const eventPayloads = {
   "board.deleted": z.strictObject({}),
   "tag.created": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
   "tag.renamed": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
+  "column.created": z.strictObject({
+    columnId: uuid,
+    name: z.string().min(1),
+    category: columnCategory,
+    position: z.string().min(1),
+  }),
+  "column.renamed": z.strictObject({ columnId: uuid, name: z.string().min(1) }),
+  "column.moved": z.strictObject({ columnId: uuid, position: z.string().min(1) }),
+  "column.category_changed": z.strictObject({ columnId: uuid, category: columnCategory }),
+  "column.deleted": z.strictObject({
+    columnId: uuid,
+    targetColumnId: uuid.nullable(),
+    movedTasks: z.number().int().nonnegative(),
+  }),
+  // Una tarea cambia de columna dentro de su tablero. F1-T06 lo emite al moverla; al borrar una
+  // columna lo emite el sistema por cada tarea que pasa a la columna destino.
+  "task.moved": z.strictObject({
+    title: z.string().min(1),
+    fromColumnId: uuid.nullable(),
+    toColumnId: uuid,
+    position: z.string().min(1),
+  }),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventPayloads;

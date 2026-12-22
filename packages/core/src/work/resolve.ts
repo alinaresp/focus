@@ -10,6 +10,8 @@
 //   archive o se borre hasta que confirme.
 // - `no key update`: archivar, desarchivar o renombrar el proyecto; espera a quien crea dentro.
 // - `update`: borrar una carpeta o un tablero; tras el bloqueo, comprueba que siga vacío.
+// Las columnas de un tablero se gestionan con el tablero en `no key update` (work/columns.ts): un
+// cambio de columnas a la vez, y espera a quien crea o mueve tareas en él (`share`).
 import { and, eq, sql } from "drizzle-orm";
 import type { ResolvedResource } from "../auth/can";
 import { lockWorkspaceForWrite } from "../auth/resolve";
@@ -124,13 +126,20 @@ export async function lockBoard(tx: Tx, boardId: string, lock: LockMode): Promis
  * leerían la misma última posición y guardarían la misma clave. Se toma tras bloquear el proyecto.
  */
 export async function lockSiblingPositions(tx: Tx, projectId: string): Promise<void> {
-  // Con una instantánea fija (una transacción exterior en REPEATABLE READ, donde `writeUseCase` solo
-  // abre un savepoint) el turno no basta: la lectura siguiente no vería el alta de quien lo tuvo.
+  await requireReadCommitted(tx);
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`foco.structure:${projectId}`}))`);
+}
+
+/**
+ * Elegir una posición tras esperar un bloqueo exige ver lo que confirmó quien lo tenía. Con una
+ * instantánea fija (una transacción exterior en REPEATABLE READ, donde `writeUseCase` solo abre un
+ * savepoint) la lectura siguiente no lo vería y repetiría clave.
+ */
+export async function requireReadCommitted(tx: Tx): Promise<void> {
   const { rows } = (await tx.execute(
     sql`SELECT current_setting('transaction_isolation') AS level`,
   )) as unknown as { rows: { level: string }[] };
   if (rows[0]?.level !== "read committed") {
     throw new Error("las posiciones de la estructura necesitan READ COMMITTED");
   }
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`foco.structure:${projectId}`}))`);
 }
