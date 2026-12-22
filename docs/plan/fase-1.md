@@ -99,7 +99,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): ✨ mover tareas por posición y transferirlas entre tableros`
 
 #### F1-T07 · Papelera: enviar y restaurar
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `deleted_at` en tarea y subtareas, restaurar juntas (a la primera columna si la original ya no existe), y exclusión de la papelera en toda consulta de listado.
 - **Tests primero:** `idor.restore-task-of-other-workspace`, `race.trash-and-restore-concurrently`, `trash.hidden-everywhere` (núcleo y API).
 - **Commit:** `feat(core): ✨ enviar tareas a la papelera y restaurarlas`

@@ -168,6 +168,18 @@ export const eventPayloads = {
     // subtareas por el padre.
     subtasks: z.number().int().nonnegative(),
   }),
+  // Una tarea va a la papelera con sus subtareas (las que no lo estaban ya), o vuelve de ella con las
+  // que se fueron con ella (PRD §8.3). Solo cuántas, por el límite del socket (TRD §8).
+  "task.trashed": z.strictObject({
+    title: z.string().min(1),
+    subtasks: z.number().int().nonnegative(),
+  }),
+  "task.restored": z.strictObject({
+    title: z.string().min(1),
+    columnId: uuid,
+    position: z.string().min(1),
+    subtasks: z.number().int().nonnegative(),
+  }),
   // Una tarea cambia de columna dentro de su tablero. F1-T06 lo emite al moverla; al borrar una
   // columna lo emite el sistema por cada tarea que pasa a la columna destino.
   "task.moved": z.strictObject({

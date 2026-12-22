@@ -16,7 +16,7 @@ import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { columnIn, columnsOf } from "../../work/columns";
 import { lockBoard, resolveBoard, resolveProject } from "../../work/resolve";
-import { lockColumnPositions, writableTask } from "../../work/tasks";
+import { lockColumnPositions, lockSubtasks, writableTask } from "../../work/tasks";
 import { writeUseCase } from "../define";
 
 /** Si el actor entra al workspace como guest (por su rol, no por los scopes de su token). */
@@ -35,15 +35,11 @@ export const transferTask = writeUseCase(
     { tx, emit },
     input: { actor: Actor; taskId: string; boardId: string; columnId?: string | null },
   ): Promise<{ boardId: string; columnId: string }> => {
-    const task = await writableTask(tx, input.actor, input.taskId, "update");
+    const task = await writableTask(tx, input.actor, input.taskId, { lock: "update" });
     if (task.parentTaskId !== null) throw new Invalid("subtask_follows_parent", ["taskId"]);
     // Las subtareas, antes que nada del destino: así dos transferencias o un movimiento de una
     // subtarea no se cruzan con el turno de una columna (TRD D47).
-    await tx
-      .select({ id: tasks.id })
-      .from(tasks)
-      .where(eq(tasks.parentId, task.taskId))
-      .for("no key update");
+    await lockSubtasks(tx, task.taskId);
     const target = await resolveBoard(tx, input.boardId).catch(() => {
       throw new NotFound("board");
     });

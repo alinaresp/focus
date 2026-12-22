@@ -1,10 +1,10 @@
 // Qué tags ve un actor (TRD D43, D46): quien ve el workspace entero (owner, admin, member) ve todos;
 // un guest solo los que lleva alguna tarea que puede leer. Un tag que no ve no existe para él, ni al
 // añadirlo ni al quitarlo.
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { type Actor, can } from "../auth/can";
 import type { Tx } from "../db/client";
-import { taskTags } from "../db/schema/work";
+import { taskTags, tasks } from "../db/schema/work";
 import { resolveTask } from "./tasks";
 
 /** Tareas con el tag que se revisan como mucho para un guest. */
@@ -20,13 +20,17 @@ export async function tagVisibleTo(
   ) {
     return true;
   }
+  // Una tarea en la papelera no cuenta: no aparece en ningún sitio (trash.hidden-everywhere).
   const carriers = await tx
     .select({ taskId: taskTags.taskId })
     .from(taskTags)
-    .where(eq(taskTags.tagId, tag.id))
+    .innerJoin(tasks, eq(tasks.id, taskTags.taskId))
+    .where(and(eq(taskTags.tagId, tag.id), isNull(tasks.deletedAt)))
     .limit(GUEST_TAG_SCAN);
   for (const { taskId } of carriers) {
-    if (await can(tx, actor, "task.read", await resolveTask(tx, taskId))) return true;
+    const carrier = await resolveTask(tx, taskId);
+    // Pudo irse a la papelera entre las dos lecturas.
+    if (!carrier.trashed && (await can(tx, actor, "task.read", carrier))) return true;
   }
   return false;
 }

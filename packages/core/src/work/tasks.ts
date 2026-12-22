@@ -95,13 +95,15 @@ export async function resolveTask(
  * misma tarea van de uno en uno, y una transferencia (que cambia su tablero) espera. La
  * transferencia pide `update`: cambiar `board_id` toca la clave `(id, board_id)` de las subtareas, y
  * tomarlo desde el principio evita subir de `NO KEY UPDATE` a `UPDATE` con otro esperando.
+ * Restaurar pide `allowTrashed`: es lo único que se hace con una tarea en la papelera.
  */
 export async function writableTask(
   tx: Tx,
   actor: Actor,
   ref: string,
-  lock: "no key update" | "update" = "no key update",
+  options: { lock?: "no key update" | "update"; allowTrashed?: boolean } = {},
 ): Promise<ResolvedTask> {
+  const { lock = "no key update", allowTrashed = false } = options;
   const found = await resolveTask(tx, ref);
   const project = await resolveProject(tx, found.projectId, "share");
   await authorize(tx, actor, "task.write", found);
@@ -110,10 +112,19 @@ export async function writableTask(
   const task = await resolveTask(tx, found.taskId, lock);
   // Se transfirió entre la resolución y el bloqueo: se reintenta desde fuera.
   if (task.boardId !== found.boardId) throw new Conflict("task_changed");
-  if (task.trashed) throw new Conflict("task_trashed");
+  if (task.trashed && !allowTrashed) throw new Conflict("task_trashed");
   // El bloqueo solo ordena; para contar y posicionar hay que ver lo confirmado.
   await requireReadCommitted(tx);
   return task;
+}
+
+/** Bloquea (`FOR NO KEY UPDATE`) las subtareas de `parentId`, tras su padre (TRD D47). */
+export async function lockSubtasks(tx: Tx, parentId: string): Promise<void> {
+  await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(eq(tasks.parentId, parentId))
+    .for("no key update");
 }
 
 /**
