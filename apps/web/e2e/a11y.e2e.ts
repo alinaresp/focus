@@ -115,6 +115,18 @@ for (const scheme of ["light", "dark"] as const) {
       await check("tablero con una tarjeta y el alta abierta");
       await todo.getByRole("button", { name: "Acciones de la columna Por hacer" }).click();
       await check("tablero con las acciones de una columna");
+      await page.keyboard.press("Escape");
+      const card = todo.getByRole("button", { name: /^Acciones de [A-Z]+-1$/ });
+      await card.click();
+      await check("tablero con las acciones de una tarjeta");
+      await page.getByRole("button", { name: "Mover a…" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await check("diálogo Mover a");
+      await page.keyboard.press("Escape");
+      await expect(card).toBeFocused();
+      await page.goto("/ajustes/atajos");
+      await check("/ajustes/atajos");
+      await page.goBack();
       // Tablet: barra de iconos y el árbol en un panel; móvil: barra superior.
       await page.setViewportSize({ width: 800, height: 900 });
       await page.getByRole("button", { name: "Proyectos", exact: true }).click();

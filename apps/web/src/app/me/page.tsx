@@ -38,6 +38,9 @@ export default async function MyTasksPage() {
       >
         {t("settings")}
       </Link>
+      <Link href="/ajustes/atajos" className={buttonClass("ghost", "self-start")}>
+        {t("shortcuts")}
+      </Link>
     </AppShell>
   );
 }

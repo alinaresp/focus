@@ -119,7 +119,8 @@
   "myTasks": {
     "title": "Mis tareas",
     "empty": "Aún no tienes tareas.",
-    "settings": "Ajustes del workspace"
+    "settings": "Ajustes del workspace",
+    "shortcuts": "Atajos de teclado"
   },
   "shared": {
     "title": "Compartido conmigo",
@@ -354,9 +355,41 @@
     "retry": "Reintentar",
     "dragHint": "Arrastra para mover; con teclado, usa «Mover a».",
     "movedShort": "{key} movida a {column}",
-    "movePlaceGone": "No se ha podido mover {key}: el hueco elegido ya no existe. Suéltala de nuevo."
+    "movePlaceGone": "No se ha podido mover {key}: el hueco elegido ya no existe. Suéltala de nuevo.",
+    "cardActions": "Acciones de {key}",
+    "moveTo": "Mover a…",
+    "moveTitle": "Mover {key}",
+    "moveColumn": "Columna",
+    "moveCurrent": "(actual)",
+    "movePosition": "Posición",
+    "moveTop": "Arriba",
+    "moveBottom": "Abajo",
+    "moveSubmit": "Mover",
+    "shortcutsLink": "Atajos de teclado"
   },
   "toast": {
     "close": "Cerrar aviso"
+  },
+  "shortcuts": {
+    "title": "Atajos de teclado",
+    "intro": "Funcionan con el foco dentro del tablero y nunca mientras escribes. Se guardan en este dispositivo.",
+    "singleKey": "Activar los atajos de una sola tecla",
+    "moveKey": "Tecla para «Mover a»",
+    "moveKeyHint": "Una letra sin acento o un número.",
+    "moveKeyInvalid": "Escribe una letra sin acento o un número.",
+    "alwaysOn": "Siempre activos",
+    "keys": {
+      "altLeftRight": "Alt + ← / →",
+      "altUpDown": "Alt + ↑ / ↓",
+      "menu": "Mayús + F10"
+    },
+    "does": {
+      "altLeftRight": "Lleva la tarjeta a la columna anterior o siguiente",
+      "altUpDown": "Sube o baja la tarjeta en su columna",
+      "menu": "Abre las acciones de la tarjeta"
+    },
+    "save": "Guardar",
+    "saved": "Atajos guardados en este dispositivo.",
+    "unsaved": "Este navegador no deja guardar los ajustes. Revisa si bloquea el almacenamiento del sitio."
   }
 }

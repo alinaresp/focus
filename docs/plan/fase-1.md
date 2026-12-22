@@ -147,7 +147,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): 🚸 arrastrar tarjetas entre columnas con movimiento optimista`
 
 #### F1-T14 · Mover a y atajos de teclado
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** menú "Mover a" (botón `⋯`, `Shift+F10`, `M`), atajos con modificador y de una tecla desactivables en `/ajustes/atajos`, anuncios en la región `role="status"`. «Mover a» elige columna y posición desde ratón, táctil y teclado; los atajos de una tecla cumplen WCAG 2.1.4.
 - **Tests primero:** `a11y.shortcuts-ignored-in-inputs`, `a11y.axe-pages`.
 - **Commit:** `feat(web): ♿️ menú Mover a, atajos desactivables y anuncios accesibles`

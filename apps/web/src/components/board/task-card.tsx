@@ -5,6 +5,7 @@
 import type { TaskCard as Card } from "@foco/core";
 import { CalendarDays, ListChecks, ListTree } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { Avatar } from "../settings/avatar";
 import { formatDay } from "./format";
 
@@ -47,11 +48,14 @@ export function TaskCardView({
   card,
   people,
   dragging = false,
+  actions = null,
 }: {
   card: Card;
   people: ReadonlyMap<string, CardPerson>;
   /** La tarjeta que se arrastra: borde de 2 px en `primary` y opacidad 0,9 (DESIGN-SYSTEM §4). */
   dragging?: boolean;
+  /** El botón `⋯` de la tarjeta, si quien mira puede actuar sobre ella. */
+  actions?: ReactNode;
 }) {
   const t = useTranslations("board");
   const assignees = card.assigneeIds
@@ -69,9 +73,12 @@ export function TaskCardView({
         dragging ? "border-primary border-2 opacity-90" : "border-border border"
       }`}
     >
-      <p className="text-muted-foreground font-mono text-xs tabular-nums" data-user-content>
-        {card.key}
-      </p>
+      <div className="-my-2 -mr-2 flex min-h-11 items-center justify-between gap-2">
+        <p className="text-muted-foreground font-mono text-xs tabular-nums" data-user-content>
+          {card.key}
+        </p>
+        {actions}
+      </div>
       <h3
         dir="auto"
         className="line-clamp-3 font-semibold wrap-anywhere [unicode-bidi:isolate]"

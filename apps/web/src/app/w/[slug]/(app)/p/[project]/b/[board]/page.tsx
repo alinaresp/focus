@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { buttonClass } from "../../../../../../../../components/ui/button";
 import { BoardView } from "../../../../../../../../components/board/board-view";
 import { projectPath } from "../../../../../../../../components/shell/paths";
 import { loadFromApi } from "../../../../../../../../server/api";
@@ -46,9 +47,14 @@ export default async function BoardPage(props: Params) {
           <span data-user-content>{project.name}</span>
         </Link>
       </nav>
-      <h1 className="text-2xl font-semibold wrap-anywhere" data-user-content>
-        {board.name}
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold wrap-anywhere" data-user-content>
+          {board.name}
+        </h1>
+        <Link href="/ajustes/atajos" className={buttonClass("ghost")}>
+          {t("shortcutsLink")}
+        </Link>
+      </div>
       <BoardView boardId={board.boardId} initial={list} />
     </>
   );

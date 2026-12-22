@@ -123,4 +123,39 @@ test("arrastrar mueve entre columnas y dentro de una; si falla, vuelve con «Rei
     columns: { id: string }[];
   }>(page, "tasks.list", { boardId: board.boardId });
   expect(after.tasks.find((task) => task.id === ids["Tres"])!.columnId).toBe(after.columns[0]!.id);
+
+  // En cola con un servidor lento: mientras «A» se guarda, «B» espera y «D» se suelta encima de «C».
+  // La vecina de «C» se busca al mover «D» (ya no es «B»), y quien se fue a escribir conserva el foco.
+  const keys: Record<string, string> = {};
+  for (const title of ["Pieza A", "Pieza B", "Pieza C", "Pieza D"]) {
+    keys[title] = (
+      await mutate<{ key: string }>(page, "tasks.create", { boardId: board.boardId, title })
+    ).key;
+  }
+  await page.reload();
+  await expect(titlesIn(page, "Por hacer")).toHaveCount(5);
+  await page.route("**/api/trpc/tasks.move*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await route.continue();
+  });
+  for (const title of ["Pieza A", "Pieza B"]) {
+    await page.getByRole("button", { name: `Acciones de ${keys[title]}`, exact: true }).focus();
+    await page.keyboard.press("Alt+ArrowRight");
+  }
+  await card(page, "Pieza D").dragTo(card(page, "Pieza C"), { targetPosition: { x: 20, y: 4 } });
+  await page.getByRole("button", { name: "Nueva tarea en Por hacer" }).click();
+  const draft = page.getByLabel("Título de la tarea");
+  await draft.fill("Un borrador");
+  // El borrador se escribió con «B» aún en la cola: si no, la prueba no diría nada.
+  await expect(titlesIn(page, "En progreso")).toHaveText(["Pieza A", "Dos"]);
+  await expect(titlesIn(page, "Por hacer")).toHaveText(["Tres", "Pieza D", "Pieza C"], {
+    timeout: 15_000,
+  });
+  await expect(titlesIn(page, "En progreso")).toHaveText(["Pieza B", "Pieza A", "Dos"]);
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("Un borrador");
+  // El alta rápida tiene su propio `output`: el de los toasts es el que lleva la lista.
+  const toasts = page.locator("output").filter({ has: page.locator("ul") });
+  await expect(toasts).toContainText(`${keys["Pieza D"]} movida a Por hacer`);
+  await expect(page.locator("output li")).toHaveCount(0);
 });

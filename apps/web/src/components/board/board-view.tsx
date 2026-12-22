@@ -22,9 +22,16 @@ import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
 import { useToasts } from "../ui/toast";
 import { CardSlot, ColumnTarget, dropPlace, isCardDrag } from "./drag";
+import { type MoveChoice, MoveDialog } from "./move-dialog";
+import { isTyping, useShortcutPrefs } from "./shortcuts";
 import { type CardPerson, TaskCardView } from "./task-card";
 
 type Column = TaskList["columns"][number];
+/** Destino de un movimiento, calculado con el tablero del momento; `null`, nada que mover. */
+type MovePlan = (
+  current: TaskList,
+  card: TaskList["tasks"][number],
+) => { columnId: string; afterTaskId: string | null | undefined } | null;
 type Category = "not_started" | "active" | "done" | "closed";
 const CATEGORIES: readonly Category[] = ["not_started", "active", "done", "closed"];
 
@@ -76,23 +83,41 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   const [instance] = useState(() => Symbol("tablero"));
   const scroller = useRef<HTMLElement>(null);
   const moveTask = useMutation(trpc.tasks.move.mutationOptions());
-  // Un movimiento a la vez: el siguiente partiría de un estado que el servidor aún no tiene, y
-  // deshacer uno restauraría también los demás.
-  const moving = useRef(false);
+  // Los movimientos van en cola, uno tras otro: el siguiente partiría de un estado que el servidor
+  // aún no tiene, y deshacer uno restauraría también los demás. Ninguno se pierde (un Alt+↑ justo
+  // tras un Alt+↓ se aplica cuando el primero termina).
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const retry = useRef<(taskId: string, plan: MovePlan, focusId?: string) => void>(() => {});
+  // Control que recupera el foco cuando el tablero se pinta con el movimiento (la caché avisa en
+  // otra vuelta del bucle de eventos, así que se hace en un efecto, no al escribirla). Solo si el foco
+  // se perdió al cambiar la tarjeta de lista: quien ya está en otro control no lo pierde.
+  const focusAfter = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusAfter.current === null) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      document.getElementById(focusAfter.current)?.focus();
+    }
+    focusAfter.current = null;
+  }, [board.tasks]);
 
   /** Mueve en la caché, llama al servidor y, si falla, deshace y avisa con «Reintentar». */
-  const moveCard = useCallback(
-    async (taskId: string, columnId: string, afterTaskId: string | null | undefined) => {
-      if (moving.current) return;
-      moving.current = true;
+  const runMove = useCallback(
+    async (
+      taskId: string,
+      /** El destino se calcula al salir de la cola, con el tablero que dejó el movimiento anterior. */
+      plan: MovePlan,
+      /** Control que recupera el foco tras pintar el movimiento (la tarjeta cambia de lista). */
+      focusId?: string,
+    ) => {
       const key = listOptions.queryKey;
       await queryClient.cancelQueries({ queryKey: key });
       const before = queryClient.getQueryData<TaskList>(key);
       const card = before?.tasks.find((task) => task.id === taskId);
-      if (before === undefined || card === undefined) {
-        moving.current = false;
-        return;
-      }
+      if (before === undefined || card === undefined) return;
+      const target = plan(before, card);
+      if (target === null) return;
+      const { columnId, afterTaskId } = target;
       const rest = before.tasks.filter((task) => task.id !== taskId);
       const inColumn = rest.filter((task) => task.columnId === columnId);
       let at: number;
@@ -108,6 +133,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       const moved = { ...card, columnId };
       const tasks = [...rest.slice(0, at), moved, ...rest.slice(at)];
       queryClient.setQueryData<TaskList>(key, { ...before, tasks });
+      if (focusId !== undefined) focusAfter.current = focusId;
       try {
         await moveTask.mutateAsync({
           taskId,
@@ -129,6 +155,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         );
       } catch (error) {
         queryClient.setQueryData<TaskList>(key, before);
+        if (focusId !== undefined) focusAfter.current = focusId;
         const { code } = apiError(error);
         if (code === "NOT_FOUND") {
           // La tarea, la columna o la tarjeta de referencia ya no están: reintentar lo mismo no
@@ -143,17 +170,27 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
             message: t("moveFailed", { key: card.key }),
             action: {
               label: t("retry"),
-              run: () => void moveCard(taskId, columnId, afterTaskId),
+              // A la cola, como cualquier otro movimiento.
+              run: () => void retry.current(taskId, plan, focusId),
             },
           });
         }
       } finally {
-        moving.current = false;
         await queryClient.invalidateQueries({ queryKey: key });
       }
     },
     [announce, listOptions.queryKey, moveTask, queryClient, t, toast],
   );
+  const moveCard = useCallback(
+    (...args: Parameters<typeof runMove>): Promise<void> => {
+      queue.current = queue.current.then(() => runMove(...args));
+      return queue.current;
+    },
+    [runMove],
+  );
+  useEffect(() => {
+    retry.current = (...args) => void moveCard(...args);
+  }, [moveCard]);
 
   useEffect(() => {
     const element = scroller.current;
@@ -169,31 +206,32 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
           const place = dropPlace(location.current.dropTargets);
           const taskId = source.data.taskId as string;
           if (place === null || place.card?.taskId === taskId) return;
-          const current = queryClient.getQueryData<TaskList>(listOptions.queryKey);
-          if (current === undefined) return;
-          const column = current.tasks.filter(
-            (task) => task.columnId === place.columnId && task.id !== taskId,
-          );
-          let after: string | null | undefined;
-          if (place.card === null) after = undefined;
-          else if (place.card.edge === "bottom") after = place.card.taskId;
-          else {
-            const index = column.findIndex((task) => task.id === place.card!.taskId);
-            after = index <= 0 ? null : column[index - 1]!.id;
-          }
-          // Soltar en su mismo sitio no es un movimiento.
-          const self = current.tasks.find((task) => task.id === taskId);
-          if (self?.columnId === place.columnId) {
-            const own = current.tasks.filter((task) => task.columnId === place.columnId);
-            const index = own.findIndex((task) => task.id === taskId);
-            const previous = index <= 0 ? null : own[index - 1]!.id;
-            if (after === previous || (after === undefined && index === own.length - 1)) return;
-          }
-          void moveCard(taskId, place.columnId, after);
+          const { columnId, card: over } = place;
+          // La vecina se busca al salir de la cola: un movimiento anterior puede habérsela llevado.
+          void moveCard(taskId, (current, card) => {
+            const own = current.tasks.filter((task) => task.columnId === columnId);
+            const others = own.filter((task) => task.id !== taskId);
+            let after: string | null | undefined;
+            if (over !== null) {
+              const index = others.findIndex((task) => task.id === over.taskId);
+              // Si la tarjeta señalada ya no está, el servidor lo dice y un toast lo explica.
+              if (over.edge === "bottom" || index === -1) after = over.taskId;
+              else after = index === 0 ? null : others[index - 1]!.id;
+            }
+            // Soltar en su mismo sitio no es un movimiento.
+            if (card.columnId === columnId) {
+              const index = own.findIndex((task) => task.id === taskId);
+              const previous = index <= 0 ? null : own[index - 1]!.id;
+              if (after === previous || (after === undefined && index === own.length - 1)) {
+                return null;
+              }
+            }
+            return { columnId, afterTaskId: after };
+          });
         },
       }),
     );
-  }, [instance, listOptions.queryKey, moveCard, queryClient, write]);
+  }, [instance, moveCard, write]);
 
   const people = useMemo(
     () => new Map<string, CardPerson>(board.people.map((person) => [person.userId, person])),
@@ -234,6 +272,124 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       setMenu(null);
     }, [menu, prefix]),
   );
+
+  // Menú `⋯` de una tarjeta y diálogo «Mover a» (FLUJO §8). Al cerrar cualquiera de los dos, el
+  // foco vuelve al botón `⋯` de la tarjeta.
+  const cardButton = useCallback((taskId: string) => `${prefix}-tarjeta-${taskId}`, [prefix]);
+  const [cardMenu, setCardMenu] = useState<string | null>(null);
+  const [moveFor, setMoveFor] = useState<string | null>(null);
+  useEscape(
+    cardMenu !== null,
+    useCallback(() => {
+      if (cardMenu !== null) document.getElementById(cardButton(cardMenu))?.focus();
+      setCardMenu(null);
+    }, [cardMenu, cardButton]),
+  );
+  const closeMove = useCallback(() => {
+    setMoveFor((current) => {
+      if (current !== null) {
+        requestAnimationFrame(() => document.getElementById(cardButton(current))?.focus());
+      }
+      return null;
+    });
+  }, [cardButton]);
+
+  /** Mueve por «Mover a»: la tarjeta conserva el foco en su botón `⋯`. */
+  const moveByChoice = useCallback(
+    (taskId: string, choice: MoveChoice) => {
+      void moveCard(
+        taskId,
+        (current) => {
+          const own = current.tasks.filter((task) => task.columnId === choice.columnId);
+          const index = own.findIndex((task) => task.id === taskId);
+          // Ya está ahí: arriba siendo la primera, o abajo siendo la última (si se sabe: con el
+          // tablero recortado puede haber más tarjetas debajo).
+          if (
+            index !== -1 &&
+            (choice.position === "top"
+              ? index === 0
+              : !current.truncated && index === own.length - 1)
+          ) {
+            return null;
+          }
+          // Abajo es «al final» para el servidor, que conoce la columna entera.
+          return {
+            columnId: choice.columnId,
+            afterTaskId: choice.position === "top" ? null : undefined,
+          };
+        },
+        cardButton(taskId),
+      );
+    },
+    [cardButton, moveCard],
+  );
+
+  // Atajos (DESIGN-SYSTEM §7): solo con el foco dentro del tablero, y nunca al escribir
+  // (a11y.shortcuts-ignored-in-inputs). Con modificador, siempre; los de una tecla, si están activos.
+  const prefs = useShortcutPrefs();
+  useEffect(() => {
+    const element = scroller.current;
+    if (element === null || !write) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (isTyping(event.target) || !(event.target instanceof HTMLElement)) return;
+      const taskId = event.target.closest<HTMLElement>("[data-task-id]")?.dataset.taskId;
+      if (taskId === undefined) return;
+      const plain = !event.altKey && !event.ctrlKey && !event.metaKey;
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          const step = event.key === "ArrowLeft" ? -1 : 1;
+          // La columna vecina se busca al salir de la cola: dos Alt+→ seguidos avanzan dos.
+          void moveCard(
+            taskId,
+            (current, card) => {
+              const index = current.columns.findIndex((column) => column.id === card.columnId);
+              const next = index === -1 ? undefined : current.columns[index + step];
+              return next === undefined ? null : { columnId: next.id, afterTaskId: null };
+            },
+            cardButton(taskId),
+          );
+          return;
+        }
+        if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          const up = event.key === "ArrowUp";
+          void moveCard(
+            taskId,
+            (current, card) => {
+              if (card.columnId === null) return null;
+              const own = current.tasks.filter((task) => task.columnId === card.columnId);
+              const index = own.findIndex((task) => task.id === taskId);
+              if (up ? index <= 0 : index >= own.length - 1) return null;
+              // Arriba: tras la que va dos por encima; abajo: tras la siguiente.
+              const after = up ? (index >= 2 ? own[index - 2]!.id : null) : own[index + 1]!.id;
+              return { columnId: card.columnId, afterTaskId: after };
+            },
+            cardButton(taskId),
+          );
+          return;
+        }
+      }
+      if ((event.shiftKey && event.key === "F10" && plain) || event.key === "ContextMenu") {
+        event.preventDefault();
+        setCardMenu(taskId);
+        return;
+      }
+      if (
+        prefs.singleKey &&
+        plain &&
+        event.key.toLowerCase() === prefs.moveKey &&
+        // Un dígito puede necesitar Mayús (AZERTY); una letra con Mayús no es el atajo.
+        (!event.shiftKey || /^[0-9]$/.test(prefs.moveKey))
+      ) {
+        event.preventDefault();
+        setCardMenu(null);
+        setMoveFor(taskId);
+      }
+    };
+    element.addEventListener("keydown", onKey);
+    return () => element.removeEventListener("keydown", onKey);
+  }, [board.columns, board.tasks, cardButton, moveByChoice, moveCard, prefs, write]);
 
   const mutations = {
     createTask: useMutation(trpc.tasks.create.mutationOptions()),
@@ -597,7 +753,49 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                       {cards.map((card) => (
                         <CardSlot key={card.id} board={instance} taskId={card.id} enabled={write}>
                           {({ dragging }) => (
-                            <TaskCardView card={card} people={people} dragging={dragging} />
+                            <div data-task-id={card.id} className="flex flex-col gap-1">
+                              <TaskCardView
+                                card={card}
+                                people={people}
+                                dragging={dragging}
+                                actions={
+                                  write ? (
+                                    <button
+                                      id={cardButton(card.id)}
+                                      type="button"
+                                      className={iconButtonClass}
+                                      aria-label={t("cardActions", { key: card.key })}
+                                      aria-expanded={cardMenu === card.id}
+                                      aria-controls={`${cardButton(card.id)}-menu`}
+                                      onClick={() =>
+                                        setCardMenu(cardMenu === card.id ? null : card.id)
+                                      }
+                                    >
+                                      <MoreHorizontal aria-hidden="true" className="size-5" />
+                                    </button>
+                                  ) : null
+                                }
+                              />
+                              {cardMenu === card.id && write ? (
+                                <ul
+                                  id={`${cardButton(card.id)}-menu`}
+                                  className="bg-card flex flex-col rounded-control border border-border p-1"
+                                >
+                                  <li>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCardMenu(null);
+                                        setMoveFor(card.id);
+                                      }}
+                                      className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
+                                    >
+                                      {t("moveTo")}
+                                    </button>
+                                  </li>
+                                </ul>
+                              ) : null}
+                            </div>
                           )}
                         </CardSlot>
                       ))}
@@ -625,6 +823,17 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
           </div>
         ) : null}
       </section>
+      {(() => {
+        const card = board.tasks.find((task) => task.id === moveFor);
+        return card === undefined || !write ? null : (
+          <MoveDialog
+            card={card}
+            columns={board.columns}
+            onClose={closeMove}
+            onMove={(choice) => moveByChoice(card.id, choice)}
+          />
+        );
+      })()}
     </div>
   );
 }
