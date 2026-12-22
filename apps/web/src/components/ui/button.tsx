@@ -1,6 +1,6 @@
 // Botón de DESIGN-SYSTEM §6: alto de 48 px en móvil y 44 px desde tablet (la zona táctil nunca
 // baja de 44 px), radio de control, peso 700 y transición de color de 150 ms.
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
 
@@ -17,7 +17,7 @@ export function buttonClass(variant: ButtonVariant = "primary", extra = ""): str
   return [
     "inline-flex min-h-12 min-w-11 items-center justify-center gap-2 rounded-control px-4",
     "font-bold transition-colors duration-150 md:min-h-11",
-    "disabled:cursor-not-allowed disabled:opacity-60",
+    "disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:opacity-60",
     VARIANTS[variant],
     extra,
   ]
@@ -33,6 +33,7 @@ export function Button({
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & {
   variant?: ButtonVariant;
   type?: "button" | "submit";
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button

@@ -10,7 +10,7 @@ test("detecta texto suelto en el contenido y en las etiquetas accesibles", async
     const label = "Pulsa aquí"; // como si llegara por una variable
     document.body.insertAdjacentHTML(
       "beforeend",
-      `<p>${label}</p><button type="button" aria-label="Cerrar"></button>` +
+      `<p>${label}</p><button type="button" aria-label="Pulsar esto"></button>` +
         `<p data-user-content>Angel Martín</p><p>No encontramos esto</p>` +
         `<p hidden>Oculto</p><p style="visibility:hidden">Invisible</p>` +
         `<div style="display:contents"><span style="display:contents">Siguiente</span></div>` +
@@ -23,7 +23,7 @@ test("detecta texto suelto en el contenido y en las etiquetas accesibles", async
     "Pulsa aquí",
     "Siguiente",
     "x",
-    "Cerrar",
+    "Pulsar esto",
     "Borrar todo",
     "Enviar",
   ]);

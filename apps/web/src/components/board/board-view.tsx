@@ -11,16 +11,19 @@ import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import type { TaskList } from "@foco/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Circle, CircleDot, MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
+import { taskPath } from "../shell/paths";
 import { useEscape } from "../shell/use-escape";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
 import { useToasts } from "../ui/toast";
+import { CategoryIcon } from "./category-icon";
 import { CardSlot, ColumnTarget, dropPlace, isCardDrag } from "./drag";
 import { type MoveChoice, MoveDialog } from "./move-dialog";
 import { isTyping, useShortcutPrefs } from "./shortcuts";
@@ -34,19 +37,6 @@ type MovePlan = (
 ) => { columnId: string; afterTaskId: string | null | undefined } | null;
 type Category = "not_started" | "active" | "done" | "closed";
 const CATEGORIES: readonly Category[] = ["not_started", "active", "done", "closed"];
-
-function CategoryIcon({ category }: { category: string }) {
-  switch (category) {
-    case "active":
-      return <CircleDot aria-hidden="true" className="text-primary size-4 shrink-0" />;
-    case "done":
-      return <Check aria-hidden="true" className="text-success-text size-4 shrink-0" />;
-    case "closed":
-      return <Ban aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />;
-    default:
-      return <Circle aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />;
-  }
-}
 
 type Editing =
   | { kind: "task"; columnId: string }
@@ -63,6 +53,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   const t = useTranslations("board");
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const prefix = useId();
   const listOptions = trpc.tasks.list.queryOptions({ boardId });
   const { data } = useQuery({ ...listOptions, initialData: initial });
@@ -375,21 +366,27 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         setCardMenu(taskId);
         return;
       }
-      if (
+      const isKey = (key: string) =>
         prefs.singleKey &&
         plain &&
-        event.key.toLowerCase() === prefs.moveKey &&
+        event.key.toLowerCase() === key &&
         // Un dígito puede necesitar Mayús (AZERTY); una letra con Mayús no es el atajo.
-        (!event.shiftKey || /^[0-9]$/.test(prefs.moveKey))
-      ) {
+        (!event.shiftKey || /^[0-9]$/.test(key));
+      if (isKey(prefs.moveKey)) {
         event.preventDefault();
         setCardMenu(null);
         setMoveFor(taskId);
+      } else if (isKey(prefs.editKey)) {
+        const card = board.tasks.find((task) => task.id === taskId);
+        if (card === undefined) return;
+        event.preventDefault();
+        setCardMenu(null);
+        router.push(taskPath(card.key), { scroll: false });
       }
     };
     element.addEventListener("keydown", onKey);
     return () => element.removeEventListener("keydown", onKey);
-  }, [board.columns, board.tasks, cardButton, moveByChoice, moveCard, prefs, write]);
+  }, [board.columns, board.tasks, cardButton, moveByChoice, moveCard, prefs, router, write]);
 
   const mutations = {
     createTask: useMutation(trpc.tasks.create.mutationOptions()),

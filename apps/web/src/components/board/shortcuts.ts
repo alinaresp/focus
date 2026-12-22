@@ -10,9 +10,15 @@ export interface ShortcutPrefs {
   singleKey: boolean;
   /** Tecla de «Mover a»: una letra o un dígito, en minúscula. */
   moveKey: string;
+  /** Tecla que abre la tarea para editarla; distinta de la anterior. */
+  editKey: string;
 }
 
-export const DEFAULT_SHORTCUTS: ShortcutPrefs = { singleKey: true, moveKey: "m" };
+export const DEFAULT_SHORTCUTS: ShortcutPrefs = {
+  singleKey: true,
+  moveKey: "m",
+  editKey: "e",
+};
 
 const STORAGE_KEY = "foco.atajos";
 const CHANGED = "foco:atajos";
@@ -27,11 +33,16 @@ function parse(raw: string | null): ShortcutPrefs {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== "object" || value === null) return DEFAULT_SHORTCUTS;
-    const { singleKey, moveKey } = value as Record<string, unknown>;
+    const { singleKey, moveKey, editKey } = value as Record<string, unknown>;
+    const move =
+      typeof moveKey === "string" && validKey(moveKey) ? moveKey : DEFAULT_SHORTCUTS.moveKey;
+    const edit =
+      typeof editKey === "string" && validKey(editKey) ? editKey : DEFAULT_SHORTCUTS.editKey;
     return {
       singleKey: typeof singleKey === "boolean" ? singleKey : DEFAULT_SHORTCUTS.singleKey,
-      moveKey:
-        typeof moveKey === "string" && validKey(moveKey) ? moveKey : DEFAULT_SHORTCUTS.moveKey,
+      moveKey: move,
+      // Lo guardado antes de existir `editKey` puede usar ya su tecla para mover: esa manda.
+      editKey: edit !== move ? edit : move === "e" ? "m" : "e",
     };
   } catch {
     return DEFAULT_SHORTCUTS;

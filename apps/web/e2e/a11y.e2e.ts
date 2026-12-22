@@ -56,6 +56,8 @@ for (const scheme of ["light", "dark"] as const) {
   test.describe(`a11y.axe-pages con sesión (${scheme})`, () => {
     test.use({ colorScheme: scheme });
     test("crear workspace, Mis tareas y Compartido conmigo", async ({ page }) => {
+      // Más de veinte análisis seguidos: en una máquina cargada pasan de los 30 s de serie.
+      test.setTimeout(90_000);
       const check = async (where: string) => {
         await expect(page.locator("html")).toHaveClass(new RegExp(scheme));
         expect(await violations(page), where).toEqual([]);

@@ -6,6 +6,7 @@ import {
   addTag,
   createTask,
   DUE_GROUPS,
+  getTask,
   listTasks,
   moveTask,
   myTasks,
@@ -25,6 +26,11 @@ const task = z.strictObject({ taskId: id });
 const taskTag = task.extend({ tagId: id });
 
 export const tasksRouter = router({
+  /** Por UUID o por clave (`FOC-42`). */
+  get: sessionProcedure
+    .input(task)
+    .query(({ ctx, input }) => getTask(ctx.services.db, { actor: ctx.actor, ...given(input) })),
+
   list: sessionProcedure
     .input(z.strictObject({ boardId: id, query: taskListQuery.optional() }))
     .query(({ ctx, input }) => listTasks(ctx.services.db, { actor: ctx.actor, ...given(input) })),
@@ -81,7 +87,13 @@ export const tasksRouter = router({
     ),
 
   setAssignees: sessionProcedure
-    .input(task.extend({ userIds: z.array(id).max(100) }))
+    // La lista entera, o a quién añadir y a quién quitar de la que haya.
+    .input(
+      z.union([
+        task.extend({ userIds: z.array(id).max(100) }),
+        task.extend({ add: z.array(id).max(100), remove: z.array(id).max(100) }),
+      ]),
+    )
     .mutation(({ ctx, input }) =>
       setAssignees(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),

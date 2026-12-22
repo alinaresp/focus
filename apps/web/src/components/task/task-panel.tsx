@@ -1,0 +1,96 @@
+"use client";
+
+// La tarea como panel lateral sobre su tablero (FLUJO §9, DESIGN-SYSTEM §5): 420 px desde tablet,
+// 560 px en escritorio amplio y a pantalla completa en móvil. Es un <dialog> modal: atrapa el foco,
+// se cierra con Escape y, al cerrarse, el foco vuelve a la tarjeta. Cerrar sustituye la entrada del
+// historial, y pasar a otra tarea dentro del panel también: «Atrás» desde el tablero no lo reabre.
+import type { TaskDetail } from "@foco/core";
+import { ArrowLeft } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { cardLinkId } from "../board/task-card";
+import { smallIconButton } from "./line-form";
+import { TaskView } from "./task-view";
+import { UnsavedProvider, useLeave } from "./unsaved";
+
+interface PanelProps {
+  task: TaskDetail;
+  boardHref: string;
+}
+
+export function TaskPanel(props: PanelProps) {
+  return (
+    <UnsavedProvider>
+      <PanelDialog {...props} />
+    </UnsavedProvider>
+  );
+}
+
+function PanelDialog({ task, boardHref }: PanelProps) {
+  const t = useTranslations("task");
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const guard = useLeave();
+  const leave = useCallback(
+    () => router.replace(boardHref, { scroll: false }),
+    [boardHref, router],
+  );
+  const askToLeave = useCallback(() => guard(leave), [guard, leave]);
+
+  // `useLayoutEffect`: al desmontar se cierra con el diálogo aún en la página, y el navegador
+  // devuelve el foco a lo que lo tenía. Si ya no está (se llegó desde otra tarea), va a la tarjeta.
+  const parentKey = task.parent === null || task.parent === "hidden" ? null : task.parent.key;
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (element === null) return;
+    element.showModal();
+    return () => {
+      element.close();
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active !== null && active !== document.body) return;
+        const card =
+          document.getElementById(cardLinkId(task.key)) ??
+          (parentKey === null ? null : document.getElementById(cardLinkId(parentKey)));
+        card?.focus();
+      });
+    };
+  }, [task.key, parentKey]);
+  useEffect(() => {
+    const element = dialog.current;
+    if (element === null) return;
+    const cancelled = (event: Event) => {
+      event.preventDefault();
+      askToLeave();
+    };
+    // El navegador puede cerrarlo sin permitir evitarlo (Escape dos veces): la ruta lo sigue.
+    const closed = () => {
+      if (element.isConnected && !element.open) leave();
+    };
+    element.addEventListener("cancel", cancelled);
+    element.addEventListener("close", closed);
+    return () => {
+      element.removeEventListener("cancel", cancelled);
+      element.removeEventListener("close", closed);
+    };
+  }, [askToLeave, leave]);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={t("panel", { key: task.key })}
+      className="bg-card text-foreground border-border backdrop:bg-overlay m-0 ml-auto h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain p-4 md:w-[420px] md:border-l min-[1440px]:w-[560px]"
+    >
+      <button
+        type="button"
+        className={smallIconButton}
+        aria-label={t("backToBoard")}
+        onClick={askToLeave}
+      >
+        <ArrowLeft aria-hidden="true" className="size-5" />
+      </button>
+      <TaskView initial={task} heading="h2" />
+    </dialog>
+  );
+}

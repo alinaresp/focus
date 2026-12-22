@@ -1,0 +1,109 @@
+"use client";
+
+// Elegir varios de una lista (asignados, tags): un botón que despliega casillas, con un filtro
+// cuando son muchas. Cada casilla se guarda al marcarla.
+import { ChevronDown } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { type ReactNode, useId, useState } from "react";
+import { TextField } from "../ui/text-field";
+
+const FILTER_FROM = 8;
+
+export interface PickOption {
+  id: string;
+  name: string;
+  hint?: string;
+}
+
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+export function CheckPicker({
+  trigger,
+  legend,
+  empty,
+  options,
+  selected,
+  onToggle,
+  children = null,
+}: {
+  trigger: string;
+  legend: string;
+  empty: string;
+  options: readonly PickOption[];
+  selected: ReadonlySet<string>;
+  onToggle: (id: string, on: boolean) => void;
+  children?: ReactNode;
+}) {
+  const t = useTranslations("task");
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState("");
+  const wanted = plain(filter.trim());
+  const shown = options.filter(
+    (option) =>
+      wanted === "" ||
+      plain(option.name).includes(wanted) ||
+      plain(option.hint ?? "").includes(wanted),
+  );
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+        className="text-link hover:bg-muted -ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-control px-2 text-sm font-semibold"
+      >
+        {trigger}
+        <ChevronDown aria-hidden="true" className={`size-4 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? (
+        <div id={id} className="border-border flex flex-col gap-2 rounded-surface border p-3">
+          {options.length > FILTER_FROM ? (
+            <TextField
+              id={`${id}-filtro`}
+              label={t("filter")}
+              autoComplete="off"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+            />
+          ) : null}
+          <fieldset className="flex max-h-64 flex-col overflow-y-auto">
+            <legend className="sr-only">{legend}</legend>
+            {shown.length === 0 ? (
+              <p className="text-muted-foreground text-sm">
+                {options.length === 0 ? empty : t("noMatches")}
+              </p>
+            ) : null}
+            {shown.map((option) => (
+              <label
+                key={option.id}
+                className="hover:bg-muted flex min-h-11 items-center gap-3 rounded-control px-2"
+              >
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0"
+                  checked={selected.has(option.id)}
+                  onChange={(event) => onToggle(option.id, event.target.checked)}
+                />
+                <span className="min-w-0 wrap-anywhere" dir="auto" data-user-content>
+                  {option.name}
+                </span>
+                {option.hint === undefined ? null : (
+                  <span className="text-muted-foreground truncate text-sm" data-user-content>
+                    {option.hint}
+                  </span>
+                )}
+              </label>
+            ))}
+          </fieldset>
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}

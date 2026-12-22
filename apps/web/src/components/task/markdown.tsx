@@ -1,0 +1,86 @@
+// Markdown de una persona (PRD §7.2) pintado sin riesgo (xss.markdown-fixtures): `react-markdown` no
+// interpreta HTML (lo muestra como texto), quita los enlaces con protocolos peligrosos, y
+// `rehype-sanitize` deja solo etiquetas y atributos de su lista. Una imagen se muestra como enlace a
+// ella: cargarla sola avisaría a un tercero de quién lee la tarea. Los títulos bajan dos niveles
+// para no competir con los de la página.
+import type { ComponentPropsWithoutRef } from "react";
+import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
+import rehypeSanitize from "rehype-sanitize";
+import remarkGfm from "remark-gfm";
+
+export interface MarkdownLabels {
+  /** Título del bloque de notas al pie. */
+  footnotes: string;
+  /** Nombre accesible del enlace que vuelve de una nota al texto. */
+  back: string;
+  done: string;
+  pending: string;
+}
+
+const ID_PREFIX = "user-content-";
+
+/** Una ruta de esta web (`/t/FOC-42`); `//otro.sitio` y `/\otro.sitio` llevan fuera. */
+function isLocal(href: string): boolean {
+  return /^(?:#|\/(?![/\\]))/.test(href);
+}
+
+function Anchor({
+  node: _node,
+  href,
+  children,
+  ...rest
+}: ComponentPropsWithoutRef<"a"> & ExtraProps) {
+  if (href === undefined || href === "") return <span>{children}</span>;
+  // `rehype-sanitize` antepone este prefijo a los `id` (para que no pisen los de la página) pero no a
+  // los enlaces que los citan: sin él, una nota al pie no lleva a ningún sitio.
+  const target = href.startsWith("#") ? `#${ID_PREFIX}${href.slice(1)}` : href;
+  return (
+    <a
+      {...rest}
+      href={target}
+      {...(isLocal(href) ? {} : { target: "_blank", rel: "noopener noreferrer nofollow" })}
+    >
+      {children}
+    </a>
+  );
+}
+
+export function Markdown({ source, labels }: { source: string; labels: MarkdownLabels }) {
+  const components: Components = {
+    a: Anchor,
+    img: ({ src, alt }) => {
+      const href = typeof src === "string" ? src : "";
+      return <Anchor href={href}>{alt === undefined || alt === "" ? href : alt}</Anchor>;
+    },
+    h1: "h3",
+    h2: "h4",
+    h3: "h5",
+    h4: "h6",
+    h5: "h6",
+    // La casilla de una lista de tareas de GFM no se puede marcar aquí: es texto, no un control.
+    input: ({ checked }) => (
+      <span>
+        <span aria-hidden="true">{checked ? "☑" : "☐"}</span>
+        <span className="sr-only">{checked ? labels.done : labels.pending}</span>
+      </span>
+    ),
+    // Una tabla ancha se desplaza dentro de su caja, no la página.
+    table: ({ node: _node, ...props }) => (
+      <div className="overflow-x-auto">
+        <table {...props} />
+      </div>
+    ),
+  };
+  return (
+    <div className="markdown" dir="auto" data-user-content>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        remarkRehypeOptions={{ footnoteLabel: labels.footnotes, footnoteBackLabel: labels.back }}
+        rehypePlugins={[rehypeSanitize]}
+        components={components}
+      >
+        {source}
+      </ReactMarkdown>
+    </div>
+  );
+}

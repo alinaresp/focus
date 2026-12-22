@@ -2,6 +2,8 @@
 // puede leer la tarea; cualquier otro id (de otro workspace, sin grant que la cubra, inventado o mal
 // formado) no existe (idor.set-assignees-non-member), tampoco si ya estaba asignado y perdió el
 // acceso. Quitar a alguien no exige que lo conserve.
+// Con `add` y `remove` se cambia solo a esas personas sobre la lista del momento, con la tarea
+// bloqueada: quien marca a una no deshace lo que otro acaba de asignar.
 import { and, eq, inArray } from "drizzle-orm";
 import { type Actor, can } from "../../auth/can";
 import { taskAssignees } from "../../db/schema/work";
@@ -12,20 +14,28 @@ import { MAX_ASSIGNEES } from "../../work/task-limits";
 import { writableTask } from "../../work/tasks";
 import { NothingChanged, writeUseCase } from "../define";
 
+function idsOf(raws: readonly string[]): Set<string> {
+  if (raws.length > MAX_ASSIGNEES * 2) throw new Invalid("too_many", ["userIds"]);
+  const ids = new Set<string>();
+  for (const raw of raws) {
+    const id = uuidOrNull(raw)?.toLowerCase();
+    if (id === undefined) throw new NotFound("user");
+    ids.add(id);
+  }
+  return ids;
+}
+
 export const setAssignees = writeUseCase(
   "tasks.set-assignees",
   async (
     { tx, emit },
-    input: { actor: Actor; taskId: string; userIds: readonly string[] },
+    input: { actor: Actor; taskId: string } & (
+      { userIds: readonly string[] } | { add: readonly string[]; remove: readonly string[] }
+    ),
   ): Promise<{ userIds: string[] }> => {
-    if (input.userIds.length > MAX_ASSIGNEES * 2) throw new Invalid("too_many", ["userIds"]);
-    const wanted = new Set<string>();
-    for (const raw of input.userIds) {
-      const id = uuidOrNull(raw)?.toLowerCase();
-      if (id === undefined) throw new NotFound("user");
-      wanted.add(id);
-    }
-    if (wanted.size > MAX_ASSIGNEES) throw new Invalid("too_many", ["userIds"]);
+    const whole = "userIds" in input;
+    const asked = idsOf(whole ? input.userIds : input.add);
+    const dropped = idsOf(whole ? [] : input.remove);
 
     const task = await writableTask(tx, input.actor, input.taskId);
     const current = new Set(
@@ -36,11 +46,14 @@ export const setAssignees = writeUseCase(
           .where(eq(taskAssignees.taskId, task.taskId))
       ).map((row) => row.userId),
     );
+    const wanted = whole ? asked : new Set([...current, ...asked]);
+    for (const id of dropped) wanted.delete(id);
+    if (wanted.size > MAX_ASSIGNEES) throw new Invalid("too_many", ["userIds"]);
     const added = [...wanted].filter((id) => !current.has(id));
     const removed = [...current].filter((id) => !wanted.has(id));
     // Toda la lista pedida, no solo las altas: quien perdió el acceso no sigue asignado por
-    // quedarse en ella (se le quita omitiéndolo).
-    for (const userId of wanted) {
+    // quedarse en ella (se le quita omitiéndolo). Con `add`, los que se añaden.
+    for (const userId of whole ? wanted : asked) {
       const sees = await can(
         tx,
         { via: "session", userId, activeWorkspaceId: null },

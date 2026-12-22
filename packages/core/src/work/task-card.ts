@@ -6,6 +6,10 @@ import { tasks } from "../db/schema/work";
 import type { CardExtras } from "./cards";
 import type { DueGroup } from "../schemas/task-list";
 
+/** `HH:MM`, como se guarda: Postgres devuelve un `time` con segundos. */
+const hourAndMinute = (column: typeof tasks.startTime | typeof tasks.dueTime) =>
+  sql<string | null>`left(${column}::text, 5)`;
+
 /** Columnas comunes de la tarea para un `select`. */
 export const cardFields = {
   id: tasks.id,
@@ -17,9 +21,9 @@ export const cardFields = {
   position: tasks.position,
   priority: tasks.priority,
   startDate: tasks.startDate,
-  startTime: tasks.startTime,
+  startTime: hourAndMinute(tasks.startTime),
   dueDate: tasks.dueDate,
-  dueTime: tasks.dueTime,
+  dueTime: hourAndMinute(tasks.dueTime),
   estimateMinutes: tasks.estimateMinutes,
 };
 

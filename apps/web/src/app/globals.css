@@ -23,6 +23,60 @@
   }
 }
 
+/* Markdown de una persona: jerarquía y ritmo del texto con los tokens del sistema. */
+.markdown {
+  overflow-wrap: anywhere;
+  > * + * {
+    margin-top: 0.75rem;
+  }
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+  }
+  h3 {
+    font-size: var(--text-lg);
+  }
+  ul {
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  ul,
+  ol {
+    padding-inline-start: 1.5rem;
+  }
+  .contains-task-list {
+    list-style: none;
+    padding-inline-start: 0;
+  }
+  a {
+    color: var(--color-link);
+    text-decoration: underline;
+  }
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
+  pre {
+    background: var(--color-muted);
+    border-radius: var(--radius-control);
+    overflow-x: auto;
+    padding: 0.75rem;
+  }
+  blockquote {
+    border-inline-start: 3px solid var(--color-border);
+    padding-inline-start: 0.75rem;
+  }
+  th,
+  td {
+    border: 1px solid var(--color-border);
+    padding: 0.25rem 0.5rem;
+  }
+}
+
 /* Entrada de un toast (DESIGN-SYSTEM §8): 200 ms; con movimiento reducido, solo opacidad. */
 @keyframes toast-in {
   from {

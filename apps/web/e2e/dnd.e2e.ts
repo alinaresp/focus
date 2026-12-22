@@ -64,7 +64,10 @@ test("arrastrar mueve entre columnas y dentro de una; si falla, vuelve con «Rei
   await expect(titlesIn(page, "Por hacer")).toHaveText(["Tres", "Uno"]);
   await committed;
   // Soltarla sobre sí misma no la mueve (no se va al final de la columna).
-  await card(page, "Tres").dragTo(card(page, "Tres"));
+  await card(page, "Tres").dragTo(card(page, "Tres"), {
+    sourcePosition: { x: 20, y: 20 },
+    targetPosition: { x: 120, y: 60 },
+  });
   await page.waitForTimeout(300);
   await expect(titlesIn(page, "Por hacer")).toHaveText(["Tres", "Uno"]);
   await page.reload();

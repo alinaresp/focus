@@ -133,6 +133,8 @@ describe("listar tareas de un tablero", () => {
       query: { sort: "due", direction: "desc" },
     });
     expect(result.tasks.map((t) => t.title)).toEqual(["Tarde", "Mañana", "Sin hora", "Sin fecha"]);
+    // `HH:MM`, sin los segundos que añade Postgres.
+    expect(result.tasks.map((t) => t.dueTime)).toEqual(["17:00", "09:00", null, null]);
   });
 
   test("trash.hidden-everywhere (listado): una tarea en la papelera no sale con ningún filtro", async () => {

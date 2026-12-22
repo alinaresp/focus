@@ -6,3 +6,8 @@ export function projectPath(workspaceSlug: string, projectSlug: string): string 
 export function boardPath(workspaceSlug: string, projectSlug: string, boardSlug: string): string {
   return `${projectPath(workspaceSlug, projectSlug)}/b/${encodeURIComponent(boardSlug)}`;
 }
+
+/** Enlace canónico de una tarea, por su clave (`FOC-42`). */
+export function taskPath(key: string): string {
+  return `/t/${encodeURIComponent(key)}`;
+}

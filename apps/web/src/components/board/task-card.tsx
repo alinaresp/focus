@@ -5,8 +5,10 @@
 import type { TaskCard as Card } from "@foco/core";
 import { CalendarDays, ListChecks, ListTree } from "lucide-react";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Avatar } from "../settings/avatar";
+import { taskPath } from "../shell/paths";
 import { formatDay } from "./format";
 
 export interface CardPerson {
@@ -44,6 +46,9 @@ function PriorityBars({ filled }: { filled: number }) {
 
 const MAX_AVATARS = 3;
 
+/** Id del enlace de la tarjeta: al cerrar el panel de la tarea, el foco vuelve a él. */
+export const cardLinkId = (key: string) => `tarea-${key}`;
+
 export function TaskCardView({
   card,
   people,
@@ -69,7 +74,7 @@ export function TaskCardView({
 
   return (
     <article
-      className={`bg-card hover:border-primary flex flex-col gap-2 rounded-surface p-3 transition-colors duration-150 ${
+      className={`bg-card hover:border-primary relative flex flex-col gap-2 rounded-surface p-3 transition-colors duration-150 ${
         dragging ? "border-primary border-2 opacity-90" : "border-border border"
       }`}
     >
@@ -77,14 +82,26 @@ export function TaskCardView({
         <p className="text-muted-foreground font-mono text-xs tabular-nums" data-user-content>
           {card.key}
         </p>
-        {actions}
+        {/* Por encima del enlace, que ocupa toda la tarjeta. */}
+        {actions === null ? null : <div className="relative z-10">{actions}</div>}
       </div>
       <h3
         dir="auto"
         className="line-clamp-3 font-semibold wrap-anywhere [unicode-bidi:isolate]"
         data-user-content
       >
-        {card.title}
+        {/* Toda la tarjeta abre la tarea. No se arrastra como enlace: se arrastra la tarjeta. Sin
+            precarga: serían tantas lecturas como tarjetas a la vista. */}
+        <Link
+          id={cardLinkId(card.key)}
+          href={taskPath(card.key)}
+          prefetch={false}
+          scroll={false}
+          draggable={false}
+          className="after:absolute after:inset-0"
+        >
+          {card.title}
+        </Link>
       </h3>
       {/* Fila de metadatos siempre presente, con alto reservado para dos líneas: con todos los
           metadatos a la vez caben en dos en una columna de 288 px, y un cambio en vivo no

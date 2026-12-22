@@ -89,6 +89,33 @@ describe("asignados", () => {
     expect(await assignees(taskId)).toEqual([world.people.member]);
   });
 
+  test("añadir y quitar parte de la lista del momento: no deshace lo que otro acaba de asignar", async () => {
+    const taskId = world.work.tasks.texto.id;
+    const { owner, admin, member, outsider } = world.people;
+    const edit = (add: string[], remove: string[], by = member) =>
+      setAssignees(db, { actor: session(by), taskId, add, remove });
+    await edit([owner], []);
+    await edit([admin], [], owner);
+    await edit([member], [owner]);
+    expect(await assignees(taskId)).toEqual([admin, member].sort());
+    // Repetirlo, o quitar a quien no está, no cambia ni emite nada.
+    const before = await eventState(db);
+    await edit([member], [owner, outsider]);
+    expect(await eventState(db)).toEqual(before);
+    // Lo que se añade se comprueba igual que en la lista entera (idor.set-assignees-non-member).
+    for (const id of [outsider, crypto.randomUUID(), "no-es-un-uuid"]) {
+      await expect(edit([id], [])).rejects.toBeInstanceOf(NotFound);
+    }
+    expect(await assignees(taskId)).toEqual([admin, member].sort());
+    await expect(
+      edit(
+        Array.from({ length: 19 }, () => crypto.randomUUID()),
+        [],
+      ),
+    ).rejects.toBeInstanceOf(Invalid);
+    await edit([], [admin, member]);
+  });
+
   test("quien no puede editar la tarea no asigna; más de 20, Invalid", async () => {
     await expect(
       set(world.work.tasks.portada.id, [world.people.member], world.people.guestView),

@@ -1,0 +1,124 @@
+"use client";
+
+// Estado de la tarea abierta: la carga del servidor sobre TanStack Query y sus cambios en cola, uno
+// tras otro. `change` pinta el resultado al instante, encima de lo confirmado y sin mezclarse con
+// ello: si el servidor lo rechaza, se quita y la razón queda en `problem`, y ningún cambio posterior
+// parte de algo rechazado. `save` espera la respuesta y la devuelve al formulario, que conserva lo
+// escrito. Al vaciarse la cola se vuelve a pedir todo lo de `tasks` (también el tablero de detrás).
+import type { TaskDetail } from "@foco/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiError } from "../api/errors";
+import { useTRPC } from "../api/trpc";
+
+type Patch = (current: TaskDetail) => TaskDetail;
+/** Envía un cambio. */
+export type Send = () => Promise<unknown>;
+/** `null` si se guardó; si no, la razón de `core`, `gone` (ya no existe para quien mira) o `failed`. */
+export type Save = (send: Send) => Promise<string | null>;
+/** `patch` se aplica más de una vez (pintado y, al confirmarse, en la caché): ha de ser idempotente. */
+export type Change = (patch: Patch, send: Send) => void;
+
+/** Una cola por tarea, fuera del componente: cerrar y reabrir el panel no adelanta un cambio a otro
+ * que aún viaja. Se olvida al vaciarse. */
+interface Queue {
+  last: Promise<unknown>;
+  pending: number;
+}
+const queues = new Map<string, Queue>();
+
+function queueOf(taskId: string): Queue {
+  const known = queues.get(taskId);
+  if (known !== undefined) return known;
+  const created = { last: Promise.resolve(), pending: 0 };
+  queues.set(taskId, created);
+  return created;
+}
+
+function reasonOf(error: unknown): string {
+  const { code, reason } = apiError(error);
+  return reason ?? (code === "NOT_FOUND" ? "gone" : "failed");
+}
+
+export function useTask(initial: TaskDetail) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const options = trpc.tasks.get.queryOptions({ taskId: initial.taskId });
+  const { data, error } = useQuery({ ...options, initialData: initial });
+  // La última carga del servidor manda sobre la caché, que puede ser de una visita anterior.
+  const seen = useRef<TaskDetail | null>(null);
+  useEffect(() => {
+    if (seen.current === initial) return;
+    seen.current = initial;
+    queryClient.setQueryData(options.queryKey, initial);
+  }, [initial, queryClient, options.queryKey]);
+
+  /** Se queda hasta que se lee («Entendido»): otro cambio no puede tapar que uno se rechazó. */
+  const [problem, setProblem] = useState<string | null>(null);
+  /** Cambios pintados y aún no leídos del servidor, en orden. */
+  const [painted, setPainted] = useState<readonly Patch[]>([]);
+  const key = options.queryKey;
+  const all = trpc.tasks.pathFilter();
+
+  function enqueue(send: Send, patch?: Patch): Promise<string | null> {
+    const queue = queueOf(initial.taskId);
+    queue.pending += 1;
+    const job = queue.last.then(async () => {
+      let reason: string | null = null;
+      try {
+        // Una lectura anterior que llegara ahora pisaría lo que se confirme.
+        await queryClient.cancelQueries({ queryKey: key });
+        await send();
+        if (patch !== undefined) {
+          queryClient.setQueryData<TaskDetail>(key, (now) =>
+            now === undefined ? now : patch(now),
+          );
+        }
+      } catch (caught) {
+        reason = reasonOf(caught);
+      }
+      return reason;
+    });
+    queue.last = job;
+    return job;
+  }
+
+  /** Con la cola vacía se relee; lo pintado que ya está confirmado deja de hacer falta. */
+  async function settle() {
+    const queue = queueOf(initial.taskId);
+    queue.pending -= 1;
+    if (queue.pending > 0) return;
+    await queryClient.invalidateQueries(all);
+    if (queue.pending > 0) return;
+    queues.delete(initial.taskId);
+    setPainted([]);
+  }
+
+  const save: Save = async (send) => {
+    const reason = await enqueue(send);
+    await settle();
+    return reason;
+  };
+
+  const change: Change = (patch, send) => {
+    setPainted((current) => [...current, patch]);
+    void enqueue(send, patch).then((reason) => {
+      if (reason !== null) {
+        setPainted((current) => current.filter((other) => other !== patch));
+        setProblem(reason);
+      }
+      return settle();
+    });
+  };
+
+  const clearProblem = useCallback(() => setProblem(null), []);
+  return {
+    task: painted.reduce((current, patch) => patch(current), data ?? initial),
+    /** Dejó de existir para quien mira (perdió el acceso o se borró). */
+    gone: error !== null && apiError(error).code === "NOT_FOUND",
+    problem,
+    clearProblem,
+    save,
+    change,
+  };
+}

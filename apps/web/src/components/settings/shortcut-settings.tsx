@@ -1,7 +1,7 @@
 "use client";
 
-// Formulario de /ajustes/atajos: los atajos de una tecla se activan o desactivan y la tecla de
-// «Mover a» se reasigna (WCAG 2.1.4). Los de modificador se listan como referencia: no se apagan.
+// Formulario de /ajustes/atajos: los atajos de una tecla se activan o desactivan y las teclas
+// de «Mover a» y de editar se reasignan (WCAG 2.1.4). Los de modificador se listan como referencia: no se apagan.
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
 import { FormMessage } from "../account/account-shell";
@@ -14,22 +14,35 @@ export function ShortcutSettings() {
   const prefs = useShortcutPrefs();
   const [singleKey, setSingleKey] = useState(prefs.singleKey);
   const [moveKey, setMoveKey] = useState(prefs.moveKey);
-  const [state, setState] = useState<"idle" | "saved" | "invalid" | "unsaved">("idle");
+  const [editKey, setEditKey] = useState(prefs.editKey);
+  const [state, setState] = useState<
+    "idle" | "saved" | "invalidMove" | "invalidEdit" | "repeated" | "unsaved"
+  >("idle");
   // Lo guardado puede llegar tras hidratar (o cambiar en otra pestaña).
   useEffect(() => {
     setSingleKey(prefs.singleKey);
     setMoveKey(prefs.moveKey);
+    setEditKey(prefs.editKey);
   }, [prefs]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const key = moveKey.trim().toLowerCase();
-    // Desactivar no exige una tecla válida: se conserva la última buena.
-    if (singleKey && !validKey(key)) {
-      setState("invalid");
+    const move = moveKey.trim().toLowerCase();
+    const edit = editKey.trim().toLowerCase();
+    const problem = !validKey(move)
+      ? "invalidMove"
+      : !validKey(edit)
+        ? "invalidEdit"
+        : move === edit
+          ? "repeated"
+          : null;
+    if (singleKey && problem !== null) {
+      setState(problem);
       return;
     }
-    const saved = saveShortcutPrefs({ singleKey, moveKey: validKey(key) ? key : prefs.moveKey });
+    // Desactivar no exige teclas válidas: se conservan las últimas buenas.
+    const keys = problem === null ? { moveKey: move, editKey: edit } : prefs;
+    const saved = saveShortcutPrefs({ ...keys, singleKey });
     setState(saved ? "saved" : "unsaved");
   }
 
@@ -60,7 +73,27 @@ export function ShortcutSettings() {
           setMoveKey(event.target.value);
           setState("idle");
         }}
-        error={state === "invalid" ? t("moveKeyInvalid") : undefined}
+        error={state === "invalidMove" ? t("moveKeyInvalid") : undefined}
+      />
+      <TextField
+        id="atajo-editar"
+        label={t("editKey")}
+        hint={t("moveKeyHint")}
+        autoComplete="off"
+        maxLength={1}
+        disabled={!singleKey}
+        value={editKey}
+        onChange={(event) => {
+          setEditKey(event.target.value);
+          setState("idle");
+        }}
+        error={
+          state === "invalidEdit"
+            ? t("moveKeyInvalid")
+            : state === "repeated"
+              ? t("keyRepeated")
+              : undefined
+        }
       />
       <div className="flex flex-col gap-2">
         <h2 className="font-semibold">{t("alwaysOn")}</h2>

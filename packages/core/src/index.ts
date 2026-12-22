@@ -106,6 +106,8 @@ export { restoreTask } from "./usecases/tasks/restore";
 export { setAssignees } from "./usecases/tasks/set-assignees";
 export { addTag } from "./usecases/tasks/add-tag";
 export { removeTag } from "./usecases/tasks/remove-tag";
+export { getTask } from "./usecases/tasks/get";
+export type { TaskColumn, TaskDetail, TaskPerson, TaskTag } from "./usecases/tasks/get";
 export { listTasks } from "./usecases/tasks/list";
 export type { TaskList } from "./usecases/tasks/list";
 export { myTasks } from "./usecases/tasks/mine";

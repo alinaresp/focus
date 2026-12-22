@@ -153,7 +153,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): ♿️ menú Mover a, atajos desactivables y anuncios accesibles`
 
 #### F1-T15 · Tarea: panel y página
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `/t/<clave>` como panel lateral en escritorio y página completa en móvil o por enlace ([FLUJO §9](../FLUJO.md#9-tarea)); edición de campos, fechas con hora opcional, descripción Markdown con vista previa sanitizada, subtareas, checklists, asignados y tags; cambio automático del workspace activo al abrir una tarea de otro. Markdown con `react-markdown` y `rehype-sanitize`.
 - **Tests primero:** `xss.markdown-fixtures`, `can.resource-workspace-not-active` (E2E).
 - **Commit:** `feat(web): ✨ panel y página de tarea con Markdown sanitizado`
