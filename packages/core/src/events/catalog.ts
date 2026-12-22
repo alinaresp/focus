@@ -155,6 +155,19 @@ export const eventPayloads = {
     checklistId: uuid,
     itemId: uuid,
   }),
+  // Una tarea (con sus subtareas) pasa a otro tablero, quizá de otro proyecto, con la misma clave.
+  // `projectId` y `boardId` del evento son los de destino; los de origen van aquí para que su
+  // tablero la quite en vivo.
+  "task.transferred": z.strictObject({
+    title: z.string().min(1),
+    fromProjectId: uuid,
+    fromBoardId: uuid,
+    columnId: uuid,
+    position: z.string().min(1),
+    // Solo cuántas: la lista podría pasar del límite del socket (TRD §8); el cliente recarga las
+    // subtareas por el padre.
+    subtasks: z.number().int().nonnegative(),
+  }),
   // Una tarea cambia de columna dentro de su tablero. F1-T06 lo emite al moverla; al borrar una
   // columna lo emite el sistema por cada tarea que pasa a la columna destino.
   "task.moved": z.strictObject({

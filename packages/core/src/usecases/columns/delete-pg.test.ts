@@ -1,7 +1,6 @@
 // race.move-and-delete-column-concurrently (Postgres real): mover una tarea a una columna mientras
-// se borra la deja siempre en una columna que existe. Hasta F1-T06 el movimiento es la escritura
-// que hará `moveTask` (cambiar `column_id`), sin el bloqueo del tablero que añadirá: lo que se prueba
-// es que el borrado aguanta incluso a un escritor que no lo toma.
+// se borra la deja siempre en una columna que existe. Con `moveTask` (que bloquea el tablero) y con
+// una escritura directa de `column_id` que no lo bloquea: el borrado aguanta a las dos.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import { session } from "../../../test/invitations";
@@ -9,6 +8,8 @@ import { createPgTestDb, waitForBackend } from "../../../test/pg";
 import { addBoard, addProject, addTask } from "../../../test/work";
 import { member, organization, user } from "../../db/schema/auth";
 import { tasks } from "../../db/schema/work";
+import { NotFound } from "../../errors";
+import { moveTask } from "../tasks/move";
 import { deleteColumn } from "./delete";
 
 let db: Awaited<ReturnType<typeof createPgTestDb>>;
@@ -93,5 +94,54 @@ test("el borrado confirma primero: el movimiento falla y la tarea sigue en su co
   }
   expect(results[0]).toEqual({ status: "fulfilled", value: { movedTasks: 0 } });
   expect(results[1]!.status).toBe("rejected");
+  expect(await columnOf(taskId)).toBe(c.not_started);
+});
+
+test("con moveTask, el movimiento confirma primero: el borrado traslada la tarea al destino", async () => {
+  const { columns: c, taskId } = await scenario();
+  await db.execute(sql`CREATE FUNCTION test_slow_move() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END $$`);
+  await db.execute(sql`CREATE TRIGGER test_slow_move BEFORE UPDATE ON tasks
+    FOR EACH ROW EXECUTE FUNCTION test_slow_move()`);
+  let results: PromiseSettledResult<unknown>[];
+  try {
+    const moving = moveTask(db, { actor: session(owner), taskId, columnId: c.active });
+    await waitForBackend(db, "PgSleep");
+    const deleting = deleteColumn(db, {
+      actor: session(owner),
+      columnId: c.active,
+      targetColumnId: c.done,
+    });
+    results = await Promise.allSettled([moving, deleting]);
+  } finally {
+    await db.execute(sql`DROP TRIGGER test_slow_move ON tasks`);
+    await db.execute(sql`DROP FUNCTION test_slow_move()`);
+  }
+  expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+  expect(await columnOf(taskId)).toBe(c.done);
+});
+
+test("con moveTask, el borrado confirma primero: el movimiento no encuentra la columna", async () => {
+  const { columns: c, taskId } = await scenario();
+  await db.execute(sql`CREATE FUNCTION test_slow_column() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(0.3); RETURN OLD; END $$`);
+  await db.execute(sql`CREATE TRIGGER test_slow_column BEFORE DELETE ON columns
+    FOR EACH ROW EXECUTE FUNCTION test_slow_column()`);
+  let results: PromiseSettledResult<unknown>[];
+  try {
+    const deleting = deleteColumn(db, {
+      actor: session(owner),
+      columnId: c.active,
+      targetColumnId: c.done,
+    });
+    await waitForBackend(db, "PgSleep");
+    const moving = moveTask(db, { actor: session(owner), taskId, columnId: c.active });
+    results = await Promise.allSettled([deleting, moving]);
+  } finally {
+    await db.execute(sql`DROP TRIGGER test_slow_column ON columns`);
+    await db.execute(sql`DROP FUNCTION test_slow_column()`);
+  }
+  expect(results[0]!.status).toBe("fulfilled");
+  expect((results[1] as PromiseRejectedResult).reason).toBeInstanceOf(NotFound);
   expect(await columnOf(taskId)).toBe(c.not_started);
 });

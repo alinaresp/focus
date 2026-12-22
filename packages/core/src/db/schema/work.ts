@@ -173,6 +173,10 @@ export const tasks = pgTable(
     unique("tasks_id_board_unique").on(table.id, table.boardId),
     index("tasks_board_column_idx").on(table.boardId, table.columnId),
     index("tasks_parent_idx").on(table.parentId),
+    // Las vecinas de un hueco al crear, mover o transferir (D47): por columna y en orden.
+    index("tasks_column_position_idx")
+      .on(table.columnId, table.position)
+      .where(sql`${table.parentId} IS NULL`),
     check("tasks_number_positive", sql`${table.number} >= 1`),
     check("tasks_priority_valid", sql`${table.priority} IN (${inList(TASK_PRIORITIES)})`),
     check("tasks_not_own_parent", sql`${table.parentId} <> ${table.id}`),

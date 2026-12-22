@@ -63,13 +63,14 @@ export async function createPgTestDb(options: { sessionSql?: string; max?: numbe
 export async function waitForBackend(
   db: Awaited<ReturnType<typeof createPgTestDb>>,
   what: "PgSleep" | "advisory" | "transactionid" | "tuple",
+  count = 1,
 ): Promise<void> {
   for (let i = 0; i < 500; i++) {
     const result = await db.execute<{ n: number }>(
       sql`SELECT count(*)::int AS n FROM pg_stat_activity
           WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event = ${what}`,
     );
-    if ((result.rows[0]?.n ?? 0) > 0) return;
+    if ((result.rows[0]?.n ?? 0) >= count) return;
     await Bun.sleep(10);
   }
   throw new Error(`ninguna conexión esperando ${what}`);

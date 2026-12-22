@@ -1,28 +1,65 @@
 // Resolución de tareas desde la base (TRD §6): su workspace, proyecto, tablero y padre salen de sus
-// filas, nunca del cliente. Un id ajeno, inexistente o mal formado es `NotFound`.
-import { eq } from "drizzle-orm";
+// filas, nunca del cliente. Una tarea se nombra por su UUID o por su clave (`FOC-42`, DP-09); una
+// ajena, inexistente o mal formada es `NotFound`.
+//
+// Orden de bloqueo de lo que cambia una tarea (TRD D43, D47): workspace → proyecto → tablero
+// (`FOR SHARE`) → tarea (`FOR NO KEY UPDATE`) → columna destino (`FOR NO KEY UPDATE`, para repartir
+// posiciones). La gestión de columnas toma el tablero en `FOR NO KEY UPDATE` antes de tocar sus
+// tareas, así que nunca se cruza con quien ya tiene una tarea. Sin el tablero en `FOR SHARE`, un
+// movimiento con la tarea ya bloqueada esperaría la columna que un borrado de columna tiene, y el
+// borrado esperaría la tarea: un ciclo que ningún test puede forzar (no hay sentencia entre ambos
+// bloqueos donde abrir la ventana), por eso queda escrito aquí.
+import { and, eq } from "drizzle-orm";
 import { type Actor, authorize, type ResolvedResource } from "../auth/can";
 import type { Tx } from "../db/client";
-import { boards, tasks } from "../db/schema/work";
+import { organization } from "../db/schema/auth";
+import { boards, columns, tasks } from "../db/schema/work";
 import { Conflict, NotFound } from "../errors";
 import { uuidOrNull } from "../schemas/id";
-import { requireReadCommitted, resolveProject } from "./resolve";
+import { lockBoard, requireReadCommitted, resolveProject } from "./resolve";
 
 export type ResolvedTask = Extract<ResolvedResource, { kind: "task" }> & {
   boardId: string;
   columnId: string | null;
   trashed: boolean;
   title: string;
+  position: string;
 };
+
+const TASK_KEY = /^([A-Za-z]{2,5})-([1-9]\d{0,8})$/;
+
+/** El id de la tarea que nombra `ref` (UUID o clave), sin mirar permisos; `null` si no existe. */
+async function taskIdOf(tx: Tx, ref: string): Promise<string | null> {
+  const id = uuidOrNull(ref);
+  if (id !== null) return id;
+  const key = TASK_KEY.exec(ref.trim());
+  if (key === null) return null;
+  const [row] = await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .innerJoin(organization, eq(organization.id, tasks.workspaceId))
+    .where(and(eq(organization.key, key[1]!.toUpperCase()), eq(tasks.number, Number(key[2]))));
+  return row?.id ?? null;
+}
 
 export async function resolveTask(
   tx: Tx,
-  taskId: string,
-  lock?: "key share" | "no key update",
+  ref: string,
+  lock?: "key share" | "no key update" | "update",
 ): Promise<ResolvedTask> {
-  const id = uuidOrNull(taskId);
+  const id = await taskIdOf(tx, ref);
   if (id === null) throw new NotFound("task");
-  const query = tx
+  if (lock !== undefined) {
+    // Se bloquea la fila sola: con el join, Postgres revisaría tras la espera la fila nueva contra
+    // el tablero viejo y una tarea recién transferida parecería no existir.
+    const [locked] = await tx
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(eq(tasks.id, id))
+      .for(lock);
+    if (locked === undefined) throw new NotFound("task");
+  }
+  const [row] = await tx
     .select({
       id: tasks.id,
       workspaceId: tasks.workspaceId,
@@ -32,11 +69,11 @@ export async function resolveTask(
       parentId: tasks.parentId,
       deletedAt: tasks.deletedAt,
       title: tasks.title,
+      position: tasks.position,
     })
     .from(tasks)
     .innerJoin(boards, eq(boards.id, tasks.boardId))
     .where(eq(tasks.id, id));
-  const [row] = lock === undefined ? await query : await query.for(lock, { of: tasks });
   if (row === undefined) throw new NotFound("task");
   return {
     kind: "task",
@@ -48,26 +85,50 @@ export async function resolveTask(
     columnId: row.columnId,
     trashed: row.deletedAt !== null,
     title: row.title,
+    position: row.position,
   };
 }
 
 /**
  * Una tarea que el actor puede cambiar (`task.write`), fuera de la papelera y de un proyecto
- * archivado, bloqueada `FOR NO KEY UPDATE` tras su workspace y su proyecto: los cambios sobre una
- * misma tarea van de uno en uno, y una transferencia (que cambia su tablero) espera.
+ * archivado, con su tablero en `FOR SHARE` y ella en `FOR NO KEY UPDATE`: los cambios sobre una
+ * misma tarea van de uno en uno, y una transferencia (que cambia su tablero) espera. La
+ * transferencia pide `update`: cambiar `board_id` toca la clave `(id, board_id)` de las subtareas, y
+ * tomarlo desde el principio evita subir de `NO KEY UPDATE` a `UPDATE` con otro esperando.
  */
-export async function writableTask(tx: Tx, actor: Actor, taskId: string): Promise<ResolvedTask> {
-  const found = await resolveTask(tx, taskId);
+export async function writableTask(
+  tx: Tx,
+  actor: Actor,
+  ref: string,
+  lock: "no key update" | "update" = "no key update",
+): Promise<ResolvedTask> {
+  const found = await resolveTask(tx, ref);
   const project = await resolveProject(tx, found.projectId, "share");
   await authorize(tx, actor, "task.write", found);
   if (project.archived) throw new Conflict("project_archived");
-  const task = await resolveTask(tx, found.taskId, "no key update");
-  // Pasó a otro proyecto entre la resolución y el bloqueo: se reintenta desde fuera.
-  if (task.projectId !== found.projectId) throw new Conflict("task_changed");
+  await lockBoard(tx, found.boardId, "share");
+  const task = await resolveTask(tx, found.taskId, lock);
+  // Se transfirió entre la resolución y el bloqueo: se reintenta desde fuera.
+  if (task.boardId !== found.boardId) throw new Conflict("task_changed");
   if (task.trashed) throw new Conflict("task_trashed");
-  // El bloqueo de la tarea solo ordena; para contar y posicionar hay que ver lo confirmado.
+  // El bloqueo solo ordena; para contar y posicionar hay que ver lo confirmado.
   await requireReadCommitted(tx);
   return task;
+}
+
+/**
+ * Turno para repartir posiciones de tarjetas en una columna (crear, mover, transferir): dos que
+ * sueltan en el mismo hueco a la vez no reciben la misma clave (race.concurrent-moves-same-slot).
+ * `FOR NO KEY UPDATE` no frena a quien solo la referencia por clave foránea.
+ */
+export async function lockColumnPositions(tx: Tx, columnId: string): Promise<void> {
+  const [row] = await tx
+    .select({ id: columns.id })
+    .from(columns)
+    .where(eq(columns.id, columnId))
+    .for("no key update");
+  if (row === undefined) throw new NotFound("column");
+  await requireReadCommitted(tx);
 }
 
 /** `HH:MM:SS` de Postgres a `HH:MM`, el formato de entrada y de los eventos. */

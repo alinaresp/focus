@@ -93,7 +93,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): ✨ asignados, tags y checklists de tareas`
 
 #### F1-T06 · Mover y transferir
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** mover dentro del tablero con `fractional-indexing` (una sola fila escrita) y transferir a otro tablero o proyecto conservando clave, subtareas, asignados, tags, checklists y comentarios; transferir exige escritura en origen y destino. Un destino ajeno responde `NotFound`, igual que uno inexistente.
 - **Tests primero:** `idor.move-task-of-other-workspace-by-key-and-uuid`, `idor.move-to-column-of-other-board`, `idor.transfer-to-board-of-other-workspace`, `race.concurrent-moves-same-slot`, `race.transfer-and-move-concurrently`, `race.property-random-interleaving`; además, `race.move-and-delete-column-concurrently` (F1-T03) pasa a usar `moveTask` en vez de la escritura directa.
 - **Commit:** `feat(core): ✨ mover tareas por posición y transferirlas entre tableros`

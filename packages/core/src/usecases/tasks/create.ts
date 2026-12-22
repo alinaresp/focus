@@ -15,7 +15,7 @@ import { eventActor } from "../../events/actor";
 import { type TaskFields, scheduleProblem, taskFields } from "../../schemas/task";
 import { columnIn, columnsOf } from "../../work/columns";
 import { lockBoard, requireReadCommitted, resolveBoard, resolveProject } from "../../work/resolve";
-import { resolveTask } from "../../work/tasks";
+import { lockColumnPositions, resolveTask } from "../../work/tasks";
 import { writeUseCase } from "../define";
 
 export type CreateTaskInput = {
@@ -61,7 +61,9 @@ export const createTask = writeUseCase(
 
     let parent: string | null = null;
     if (parentId !== undefined && parentId !== null) {
-      const found = await resolveTask(tx, parentId, "key share");
+      // `NO KEY UPDATE`, no `KEY SHARE`: el trigger de nivel único escribe en el padre, y subir de un
+      // bloqueo a otro con una transferencia esperando sería un interbloqueo (TRD D47).
+      const found = await resolveTask(tx, parentId, "no key update");
       if (found.boardId !== board.boardId) throw new NotFound("task");
       if (found.trashed) throw new Conflict("task_trashed");
       if (found.parentTaskId !== null) throw new Invalid("parent_is_subtask", ["parentId"]);
@@ -85,7 +87,8 @@ export const createTask = writeUseCase(
     const number = counter.next - 1;
     await requireReadCommitted(tx);
 
-    // Al final de su columna o, si es subtarea, de sus hermanas.
+    // Al final de su columna o, si es subtarea, de sus hermanas (ordenadas por el contador).
+    if (parent === null) await lockColumnPositions(tx, column.id);
     const [last] = await tx
       .select({ position: tasks.position })
       .from(tasks)
