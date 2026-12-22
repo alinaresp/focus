@@ -40,8 +40,16 @@ export function keyCandidates(name: string): string[] {
   return [...new Set([...valid, ...extended])];
 }
 
-/** Slug base: minúsculas ASCII y guiones, hasta 40 caracteres, nunca reservado ni vacío. */
+/** Slug base de un workspace: minúsculas ASCII y guiones, hasta 40 caracteres, nunca reservado ni
+ * vacío. */
 export function baseSlug(name: string): string {
+  const slug = slugOf(name, "workspace");
+  return RESERVED_SLUGS.has(slug) ? `${slug}-ws` : slug;
+}
+
+/** Minúsculas ASCII y guiones, hasta 40 caracteres; `fallback` si del nombre no queda nada. Sirve
+ * también para proyectos y tableros, únicos dentro de su workspace o proyecto. */
+export function slugOf(name: string, fallback: string): string {
   const slug = name
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -50,8 +58,7 @@ export function baseSlug(name: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, SLUG_MAX)
     .replace(/-+$/g, "");
-  if (slug === "") return "workspace";
-  return RESERVED_SLUGS.has(slug) ? `${slug}-ws` : slug;
+  return slug === "" ? fallback : slug;
 }
 
 /** El primer slug libre: el base o el base con `-2`, `-3`… (acortado para no pasar de 40). */

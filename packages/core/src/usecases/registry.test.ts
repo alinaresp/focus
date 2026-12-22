@@ -32,7 +32,7 @@ describe("casos de uso registrados", () => {
       const db = await createTestDb();
       try {
         const world = await createWorld(db);
-        await expectEmits(db, useCaseFn, example.input(world), example.emits);
+        await expectEmits(db, useCaseFn, await example.input(world, db), example.emits);
       } finally {
         await db.close();
       }

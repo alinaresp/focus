@@ -69,7 +69,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(db): 🗃️ esquema de proyectos, carpetas, tableros, columnas y tareas`
 
 #### F1-T02 · Casos de uso de estructura
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** crear y renombrar proyectos, carpetas, tableros y tags (owner, admin y member); archivar y desarchivar proyectos y borrar tableros o carpetas vacíos (owner y admin); un tablero nuevo nace con columnas por defecto de cada categoría. Reparto de roles según D27.
 - **Tests primero:** `can.member-creates-structure-not-manages`, `can.guest-edit-cannot-create-structure`, `idor.board-in-folder-of-other-project`.
 - **Commit:** `feat(core): 👔 crear, archivar y borrar estructura según rol`

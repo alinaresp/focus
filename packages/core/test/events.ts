@@ -42,7 +42,8 @@ export async function expectEmits<I, O>(
 /** Camino feliz de un caso de uso de escritura, en `<verbo>.example.ts` junto a él: registry.test.ts
  * lo ejecuta sobre un mundo nuevo y exige sus eventos con `expectEmits`. */
 export interface UseCaseExample<I> {
-  input: (world: World) => I;
+  /** La entrada del camino feliz; puede preparar antes lo que necesita en la base. */
+  input: (world: World, db: TestDb) => I | Promise<I>;
   emits: readonly EventType[];
 }
 

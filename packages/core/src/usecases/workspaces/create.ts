@@ -3,6 +3,7 @@
 // `session.setActive` (TRD D38).
 import { like } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
+import { uniqueViolation } from "../../db/pg-errors";
 import { member, organization } from "../../db/schema/auth";
 import { Conflict, Invalid } from "../../errors";
 import { eventActor } from "../../events/actor";
@@ -10,18 +11,6 @@ import { workspaceKey, workspaceName } from "../../schemas/workspace";
 import { assertCanCreateWorkspaces } from "../../workspaces/creators";
 import { baseSlug, freeSlug, slugPrefix } from "../../workspaces/naming";
 import { writeUseCase } from "../define";
-
-const UNIQUE_VIOLATION = "23505";
-
-function uniqueViolation(error: unknown): string | undefined {
-  let current: unknown = error;
-  while (current instanceof Error) {
-    const { code, constraint } = current as { code?: unknown; constraint?: unknown };
-    if (code === UNIQUE_VIOLATION) return typeof constraint === "string" ? constraint : "";
-    current = current.cause;
-  }
-  return undefined;
-}
 
 export const createWorkspace = writeUseCase(
   "workspaces.create",

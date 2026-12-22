@@ -14,7 +14,8 @@ export const workspaceName = z
   })
   .refine((value) => !hasControlOrDirection(value), {
     message: "sin caracteres de control",
-  });
+  })
+  .refine((value) => value.isWellFormed(), { message: "texto mal formado" });
 
 /** Clave del workspace: 2 a 5 letras A-Z; prefija las claves de sus tareas (PRD §6.2). */
 export const workspaceKey = z

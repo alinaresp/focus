@@ -29,9 +29,13 @@ export class MissingEventError extends Error {
 
 export type UseCase<I, O> = ((db: Db, input: I) => Promise<O>) & { [USE_CASE]: UseCaseInfo };
 
-/** Transacción de un caso de uso: todo lo que escribe, eventos incluidos, se confirma junto. */
+/**
+ * Transacción de un caso de uso: todo lo que escribe, eventos incluidos, se confirma junto. Siempre
+ * en READ COMMITTED, sea cual sea el nivel por defecto del servidor: los bloqueos de los casos de
+ * uso (TRD D29, D43) cuentan con que cada sentencia tras esperar un bloqueo vea lo confirmado.
+ */
 export function withTransaction<T>(db: Db, run: (tx: Tx) => Promise<T>): Promise<T> {
-  return db.transaction(run);
+  return db.transaction(run, { isolationLevel: "read committed" });
 }
 
 export function writeUseCase<I, O>(

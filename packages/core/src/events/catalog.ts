@@ -3,6 +3,7 @@
 // caso de uso de escritura añade aquí sus tipos.
 import { z } from "zod";
 import { grantLevel, grantResourceType, memberRole } from "../auth/roles";
+import { columnCategory } from "../work/values";
 
 export const ACTOR_CLIENTS = ["web", "cli", "mcp", "system", "automation"] as const;
 export const actorClient = z.enum(ACTOR_CLIENTS);
@@ -48,6 +49,26 @@ export const eventPayloads = {
     to: memberRole.exclude(["owner"]),
   }),
   "grant.created": z.strictObject({ userId: uuid, ...grantRef.shape }),
+  // Estructura (F1). El evento lleva `projectId` (y `boardId`, si es de un tablero) en sus columnas.
+  "project.created": z.strictObject({ name: z.string().min(1), slug: z.string().min(1) }),
+  "project.renamed": z.strictObject({ name: z.string().min(1) }),
+  "project.archived": z.strictObject({}),
+  "project.unarchived": z.strictObject({}),
+  "folder.created": z.strictObject({ folderId: uuid, name: z.string().min(1) }),
+  "folder.renamed": z.strictObject({ folderId: uuid, name: z.string().min(1) }),
+  "folder.deleted": z.strictObject({ folderId: uuid }),
+  "board.created": z.strictObject({
+    name: z.string().min(1),
+    slug: z.string().min(1),
+    folderId: uuid.nullable(),
+    columns: z.array(
+      z.strictObject({ columnId: uuid, name: z.string().min(1), category: columnCategory }),
+    ),
+  }),
+  "board.renamed": z.strictObject({ name: z.string().min(1) }),
+  "board.deleted": z.strictObject({}),
+  "tag.created": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
+  "tag.renamed": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventPayloads;
