@@ -109,6 +109,52 @@ export const eventPayloads = {
       })
       .refine((changes) => Object.keys(changes).length > 0),
   }),
+  // `title` es el de la tarea al ocurrir el evento (TRD §5): la bitácora lo conserva tras purgarla.
+  "task.assignees_changed": z.strictObject({
+    title: z.string().min(1),
+    added: z.array(uuid),
+    removed: z.array(uuid),
+  }),
+  "task.tag_added": z.strictObject({
+    title: z.string().min(1),
+    tagId: uuid,
+    name: z.string().min(1),
+  }),
+  "task.tag_removed": z.strictObject({
+    title: z.string().min(1),
+    tagId: uuid,
+    name: z.string().min(1),
+  }),
+  "checklist.created": z.strictObject({
+    title: z.string().min(1),
+    checklistId: uuid,
+    name: z.string().min(1),
+  }),
+  "checklist.renamed": z.strictObject({
+    title: z.string().min(1),
+    checklistId: uuid,
+    name: z.string().min(1),
+  }),
+  "checklist.deleted": z.strictObject({ title: z.string().min(1), checklistId: uuid }),
+  // Sin el texto del ítem (hasta 500 grafemas): junto al título podría pasar de los 64 KB del socket
+  // (TRD §8); quien muestra la checklist la relee.
+  "checklist.item_added": z.strictObject({
+    title: z.string().min(1),
+    checklistId: uuid,
+    itemId: uuid,
+  }),
+  "checklist.item_updated": z.strictObject({
+    title: z.string().min(1),
+    checklistId: uuid,
+    itemId: uuid,
+    textChanged: z.literal(true).optional(),
+    done: z.boolean().optional(),
+  }),
+  "checklist.item_deleted": z.strictObject({
+    title: z.string().min(1),
+    checklistId: uuid,
+    itemId: uuid,
+  }),
   // Una tarea cambia de columna dentro de su tablero. F1-T06 lo emite al moverla; al borrar una
   // columna lo emite el sistema por cada tarea que pasa a la columna destino.
   "task.moved": z.strictObject({

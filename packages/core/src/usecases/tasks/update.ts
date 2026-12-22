@@ -2,13 +2,12 @@
 // Quien tiene `task.write` sobre ella: owner, admin, member y guests con grant `edit` del proyecto o
 // de la tarea (o de su padre). Ni en la papelera ni en un proyecto archivado.
 import { eq } from "drizzle-orm";
-import { type Actor, authorize } from "../../auth/can";
+import type { Actor } from "../../auth/can";
 import { tasks } from "../../db/schema/work";
-import { Conflict, Invalid, NotFound } from "../../errors";
+import { Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { type TaskFields, scheduleProblem, taskFields } from "../../schemas/task";
-import { resolveProject } from "../../work/resolve";
-import { resolveTask, shortTime } from "../../work/tasks";
+import { shortTime, writableTask } from "../../work/tasks";
 import { NothingChanged, writeUseCase } from "../define";
 
 export const updateTask = writeUseCase(
@@ -27,14 +26,7 @@ export const updateTask = writeUseCase(
     ) as typeof parsed.data;
     if (Object.keys(requested).length === 0) throw new Invalid("no_changes", []);
 
-    const found = await resolveTask(tx, input.taskId);
-    const project = await resolveProject(tx, found.projectId, "share");
-    await authorize(tx, input.actor, "task.write", found);
-    if (project.archived) throw new Conflict("project_archived");
-    // Workspace → proyecto → tarea. Si entretanto pasó a otro proyecto, se reintenta desde fuera.
-    const task = await resolveTask(tx, found.taskId, "no key update");
-    if (task.projectId !== found.projectId) throw new Conflict("task_changed");
-    if (task.trashed) throw new Conflict("task_trashed");
+    const task = await writableTask(tx, input.actor, input.taskId);
 
     const [stored] = await tx
       .select({

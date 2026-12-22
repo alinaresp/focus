@@ -87,7 +87,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): ✨ crear y editar tareas con clave correlativa y subtareas`
 
 #### F1-T05 · Asignados, tags y checklists
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** asignar y desasignar (solo personas con acceso a la tarea), añadir y quitar tags, checklists e ítems. Los ítems de checklist se resuelven siempre desde su tarea.
 - **Tests primero:** `idor.set-assignees-non-member`, `idor.checklist-item-of-other-task`.
 - **Commit:** `feat(core): ✨ asignados, tags y checklists de tareas`

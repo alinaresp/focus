@@ -24,23 +24,29 @@ export function fitsGraphemes(value: string, max: number): boolean {
   return true;
 }
 
-/** Título: una línea de 1 a 200 grafemas. Los saltos de línea y tabuladores de un texto pegado se
+/** Una línea de 1 a `max` grafemas. Los saltos de línea y tabuladores de un texto pegado se
  * vuelven espacios; el texto de derecha a izquierda es válido (se aísla al mostrarlo); el resto de
  * controles y las marcas de dirección explícitas, que falsean lo que se ve, no. */
-export const taskTitle = z
-  .string()
-  // Tope previo, antes de recorrer la cadena: nada más largo puede caber tras normalizar.
-  .max(TASK_TITLE_MAX * GRAPHEME_MAX_UNITS * 2)
-  .transform((value) => value.replace(/\s+/g, " ").trim())
-  // Algo visible: un título de solo espacios de ancho cero no se distingue de uno vacío.
-  .refine((value) => /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value), {
-    message: "vacío",
-  })
-  .refine((value) => value.isWellFormed(), { message: "texto mal formado" })
-  .refine((value) => !hasControlOrDirection(value), { message: "sin caracteres de control" })
-  .refine((value) => fitsGraphemes(value, TASK_TITLE_MAX), {
-    message: `hasta ${TASK_TITLE_MAX} caracteres`,
-  });
+export const lineText = (max: number) =>
+  z
+    .string()
+    // Tope previo, antes de recorrer la cadena: nada más largo puede caber tras normalizar.
+    .max(max * GRAPHEME_MAX_UNITS * 2)
+    .transform((value) => value.replace(/\s+/g, " ").trim())
+    // Algo visible: un texto de solo espacios de ancho cero no se distingue de uno vacío.
+    .refine((value) => /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value), {
+      message: "vacío",
+    })
+    .refine((value) => value.isWellFormed(), { message: "texto mal formado" })
+    .refine((value) => !hasControlOrDirection(value), { message: "sin caracteres de control" })
+    .refine((value) => fitsGraphemes(value, max), { message: `hasta ${max} caracteres` });
+
+/** Título de tarea o de checklist: de 1 a 200 grafemas. */
+export const taskTitle = lineText(TASK_TITLE_MAX);
+
+export const CHECKLIST_ITEM_MAX = 500;
+/** Ítem de checklist: de 1 a 500 grafemas. */
+export const checklistItemText = lineText(CHECKLIST_ITEM_MAX);
 
 /** Descripción en Markdown: varias líneas, hasta 20 000 grafemas; sin controles salvo saltos y
  * tabuladores. */
