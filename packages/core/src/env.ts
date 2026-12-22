@@ -68,6 +68,19 @@ const emailList = fromEnv(
     .pipe(z.array(z.email()).min(1).max(500)),
 );
 
+/** Un origen http(s): se exige sin ruta y se devuelve en forma canónica (sin barra final). */
+const originUrl = () =>
+  hostUrl(/^https?$/)
+    .refine(
+      (value) => {
+        if (!URL.canParse(value)) return false;
+        const parsed = new URL(value);
+        return parsed.pathname === "/" && parsed.search === "" && parsed.hash === "";
+      },
+      { message: "solo esquema, host y puerto, sin ruta" },
+    )
+    .transform((value) => (URL.canParse(value) ? new URL(value).origin : value));
+
 const shared = {
   DATABASE_URL: fromEnv(hostUrl(/^postgres(ql)?$/)),
 };
@@ -75,18 +88,7 @@ const shared = {
 const app = {
   ...shared,
   // Es el origen permitido de la web: se exige y se devuelve en forma canónica (sin ruta ni barra).
-  APP_URL: fromEnv(
-    hostUrl(/^https?$/)
-      .refine(
-        (value) => {
-          if (!URL.canParse(value)) return false;
-          const parsed = new URL(value);
-          return parsed.pathname === "/" && parsed.search === "" && parsed.hash === "";
-        },
-        { message: "solo esquema, host y puerto, sin ruta" },
-      )
-      .transform((value) => (URL.canParse(value) ? new URL(value).origin : value)),
-  ),
+  APP_URL: fromEnv(originUrl()),
   BETTER_AUTH_SECRET: fromEnv(str(512).min(32, "mínimo 32 caracteres")),
   // Dirección de envío: `correo@dominio` o `Nombre <correo@dominio>`.
   EMAIL_FROM: fromEnv(
@@ -106,6 +108,8 @@ const schemas = {
     ...app,
     FOCO_SIGNUP_EMAILS: emailList,
     WS_PUBLIC_URL: fromEnv(wsEndpoint.default("/ws")),
+    // URL interna del worker para la salud agregada (`/api/health`); en Coolify, http://worker:3001.
+    WORKER_URL: fromEnv(originUrl().default("http://localhost:3001")),
     ATTACHMENTS_QUOTA_MB: fromEnv(z.coerce.number().int().min(1).max(1_048_576).default(2048)),
   }),
   worker: z.object({

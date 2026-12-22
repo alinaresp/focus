@@ -103,6 +103,18 @@ describe("env.missing-variable-fails-fast", () => {
     }
   });
 
+  test("WORKER_URL es un origen http(s), localhost:3001 por defecto", () => {
+    expect(loadEnv("web", base).WORKER_URL).toBe("http://localhost:3001");
+    expect(loadEnv("web", { ...base, WORKER_URL: "http://worker:3001/" }).WORKER_URL).toBe(
+      "http://worker:3001",
+    );
+    for (const bad of ["http://worker:3001/health", "ws://worker:3001", "worker:3001"]) {
+      expect(errorOf(() => loadEnv("web", { ...base, WORKER_URL: bad })).message).toContain(
+        "WORKER_URL",
+      );
+    }
+  });
+
   test("WS_PUBLIC_URL relativo no puede llevar a otro host", () => {
     for (const bad of [
       "/\\otro.com/ws",

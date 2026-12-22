@@ -1,7 +1,7 @@
-// Apoyo de los tests del worker: Postgres real (base efímera), Better Auth real, workspaces con sus
-// personas y un cliente WebSocket que guarda lo que recibe.
+// Apoyo de los tests del worker: Postgres real (base efímera), pg-boss real sobre ella, Better Auth
+// real, workspaces con sus personas y un cliente WebSocket que guarda lo que recibe.
 import { sql } from "drizzle-orm";
-import { type Actor, createLogger } from "@foco/core";
+import { type Actor, createJobs, createLogger, EVENT_PROCESS } from "@foco/core";
 import type { ServerMessage } from "@foco/core/realtime-protocol";
 import { APP_URL, createTestAuth } from "../../../packages/core/test/auth";
 import { addGrantTargets } from "../../../packages/core/test/grant-targets";
@@ -17,6 +17,9 @@ export async function setUp(options: { listen: boolean }) {
   // Holgura para tests que retienen conexiones (un candado abierto, una pasada esperando).
   const db = await createPgTestDb({ max: 10 });
   const t = createTestAuth(db);
+  const log = createLogger({ service: "worker", level: "silent" });
+  const jobs = createJobs(db.url, { log });
+  await jobs.start();
   const worker = startWorker({
     db,
     auth: t.auth,
@@ -24,10 +27,11 @@ export async function setUp(options: { listen: boolean }) {
     wsPath: "/ws",
     port: 0,
     hostname: "127.0.0.1",
-    log: createLogger({ service: "worker", level: "silent" }),
+    log,
     listenUrl: options.listen ? db.url : null,
     // El barrido periódico no interviene: los tests lo llaman (reloj simulado) o prueban el aviso.
     sweepMs: 3_600_000,
+    enqueue: jobs.enqueueEventProcess,
   });
   const url = `ws://127.0.0.1:${worker.port}/ws`;
 
@@ -79,12 +83,22 @@ export async function setUp(options: { listen: boolean }) {
     });
   }
 
+  /** Jobs `event.process` encolados para un evento, en cualquier estado. */
+  async function enqueued(eventId: string) {
+    const [row] = rows<{ n: number }>(
+      await db.execute(sql`SELECT count(*)::int AS n FROM pgboss.job
+                           WHERE name = ${EVENT_PROCESS} AND data->>'eventId' = ${eventId}`),
+    );
+    return row!.n;
+  }
+
   async function tearDown() {
     await worker.stop();
+    await jobs.stop();
     await db.close();
   }
 
-  return { db, t, worker, url, account, workspace, grantView, listening, tearDown };
+  return { db, t, worker, url, account, workspace, grantView, listening, enqueued, tearDown };
 }
 
 export const session = (userId: string): Actor => ({

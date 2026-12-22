@@ -39,7 +39,12 @@ export default defineConfig({
       name: "web",
       command: start(WEB_URL),
       url: `${WEB_URL}/api/auth/ok`,
-      env: { ...common, FOCO_ENV: "test", APP_URL: WEB_URL },
+      env: {
+        ...common,
+        FOCO_ENV: "test",
+        APP_URL: WEB_URL,
+        WORKER_URL: `http://localhost:${WORKER_PORT}`,
+      },
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
     },
@@ -47,7 +52,7 @@ export default defineConfig({
       name: "worker",
       // Sin el .env del clon: el worker solo ve las variables de aquí.
       command: "bun --no-env-file ../worker/src/main.ts",
-      port: WORKER_PORT,
+      url: `http://localhost:${WORKER_PORT}/health`,
       env: {
         ...common,
         FOCO_ENV: "test",
@@ -62,7 +67,13 @@ export default defineConfig({
       name: "web-produccion",
       command: start(PRODUCTION_URL),
       url: `${PRODUCTION_URL}/api/auth/ok`,
-      env: { ...common, FOCO_ENV: "production", APP_URL: PRODUCTION_URL },
+      // Sin worker: en este servidor, el agregado de salud ve el worker caído.
+      env: {
+        ...common,
+        FOCO_ENV: "production",
+        APP_URL: PRODUCTION_URL,
+        WORKER_URL: "http://localhost:3119",
+      },
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },
     },

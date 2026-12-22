@@ -124,6 +124,7 @@ Lista única. Se validan al arrancar: si falta una obligatoria, el servicio no a
 | `FOCO_SIGNUP_EMAILS` | web | Sí | Emails, separados por comas, que pueden registrarse sin invitación y crear workspaces |
 | `WORKER_PORT` | worker | No | Puerto del worker (3001) |
 | `WS_PATH` | worker | No | Prefijo del WebSocket (`/ws`); `/` si el proxy recorta el prefijo |
+| `WORKER_URL` | web | No | URL interna del worker para la salud agregada de `/api/health` (`http://localhost:3001`; en Coolify, `http://worker:3001`) |
 | `WS_PUBLIC_URL` | web | No | URL del WebSocket que usa el navegador. Por defecto, `/ws` en el mismo origen (como en Coolify); en desarrollo, `ws://localhost:3001/ws`, porque web y worker escuchan en puertos distintos y Next no reenvía WebSockets |
 | `ATTACHMENTS_DIR` | web, worker | No | Directorio de adjuntos (`/data/attachments`) |
 | `ATTACHMENTS_QUOTA_MB` | web | No | Cuota por workspace (2048) |

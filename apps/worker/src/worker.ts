@@ -1,15 +1,18 @@
 // Servidor de tiempo real (TRD §7–§8): WebSocket en `WS_PATH` con la cookie de sesión de Better
 // Auth y `Origin` = `APP_URL`; la conexión LISTEN que despierta al consumidor del outbox y avisa de
-// sesiones revocadas; y el barrido cada 30 s (outbox y credenciales) por si se pierde un aviso.
+// sesiones revocadas; el barrido cada 30 s (outbox y credenciales) por si se pierde un aviso; y
+// `GET /health` (base alcanzable) para Coolify (TRD §13, D18).
 import {
   type Auth,
   type createLogger,
   type Db,
   drainOutbox,
   errorDiagnostics,
+  type Jobs,
   type Listener,
   listen,
   liveSessions,
+  pingDb,
   socketSession,
 } from "@foco/core";
 import { CLOSE_CODES, MAX_CLIENT_MESSAGE_BYTES } from "@foco/core/realtime-protocol";
@@ -30,6 +33,9 @@ export interface WorkerOptions {
   listenUrl: string | null;
   /** Barrido de outbox y credenciales; 30 s (TRD §7–§8). */
   sweepMs?: number;
+  /** Encola `event.process` en la transacción del outbox (`Jobs.enqueueEventProcess`). La cola la
+   * arranca y la para quien crea el worker, después de `stop()`. */
+  enqueue: Jobs["enqueueEventProcess"];
 }
 
 export interface Worker {
@@ -48,8 +54,18 @@ export interface Worker {
 /** setTimeout no admite más de 2^31−1 ms; una espera más larga se reprograma al cumplirse. */
 const MAX_TIMER_MS = 2_147_483_647;
 
+/** El consumidor del outbox retiene una conexión mientras `core` decide los destinatarios con otra:
+ * con una sola, la entrega se atasca (fila 82 del plan de F0). */
+export const MIN_POOL_SIZE = 2;
+
 export function startWorker(options: WorkerOptions): Worker {
   const { db, log } = options;
+  const poolMax = (db as { $client?: { options?: { max?: number } } }).$client?.options?.max;
+  if (poolMax !== undefined && poolMax < MIN_POOL_SIZE) {
+    throw new Error(
+      `el pool del worker necesita al menos ${MIN_POOL_SIZE} conexiones (tiene ${poolMax})`,
+    );
+  }
   // Sin mensajes: un error de la base lleva los parámetros de la consulta (un token de sesión, por
   // ejemplo) y el logger no los reconoce como secretos (ESTANDARES §5).
   const diagnose = (error: unknown) => errorDiagnostics(error, { messages: false });
@@ -149,6 +165,7 @@ export function startWorker(options: WorkerOptions): Worker {
         await drainOutbox(db, (event) => deliver(ctx, event), {
           onInvalid: (eventId, problem) =>
             log.error({ eventId, problem }, "evento del outbox que no valida"),
+          enqueue: options.enqueue,
         });
       } while (again);
     })().finally(() => {
@@ -182,8 +199,15 @@ export function startWorker(options: WorkerOptions): Worker {
     ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
     async fetch(request, srv) {
       const url = new URL(request.url);
+      const upgrade = request.headers.get("upgrade")?.toLowerCase();
+      // Solo la base: la conexión LISTEN se recupera sola y su caída no debe reiniciar el proceso.
+      if (url.pathname === "/health" && upgrade !== "websocket") {
+        if (request.method !== "GET") return new Response(null, { status: 405 });
+        const ok = await pingDb(db);
+        return Response.json({ status: ok ? "ok" : "error" }, { status: ok ? 200 : 503 });
+      }
       if (url.pathname !== options.wsPath) return new Response(null, { status: 404 });
-      if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+      if (upgrade !== "websocket") {
         return new Response(null, { status: 426, headers: { upgrade: "websocket" } });
       }
       if (request.headers.get("origin") !== options.appUrl) {

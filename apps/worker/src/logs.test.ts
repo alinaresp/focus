@@ -36,6 +36,7 @@ beforeAll(async () => {
     ),
     listenUrl: null,
     sweepMs: 3_600_000,
+    enqueue: () => Promise.reject(new Error("sin cola en este test")),
   });
 });
 afterAll(async () => {

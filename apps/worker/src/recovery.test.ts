@@ -34,6 +34,10 @@ test("events.missed-notify-recovered: lo confirmado sin aviso llega en la siguie
     m.t === "event" ? [(m.event["payload"] as { name: string }).name] : [],
   );
   expect(names).toEqual(["Primero", "Segundo"]);
+  // Y cada uno queda encolado para `event.process` exactamente una vez, también tras otra pasada.
+  await s.worker.drain();
+  const ids = client.messages.flatMap((m) => (m.t === "event" ? [m.event.id] : []));
+  expect(await Promise.all(ids.map((id) => s.enqueued(id)))).toEqual([1, 1]);
   client.close();
 });
 

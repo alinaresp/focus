@@ -1,10 +1,14 @@
-// Consumidor del outbox y conexión LISTEN contra Postgres real (TRD §7 y §8, D29): orden de `seq`,
-// reentrega si la entrega falla antes del commit (events.missed-notify-recovered, parte del
-// socket), dos pasadas a la vez sin entregar dos veces, y los avisos `foco_events` y
-// `foco_credentials` (este, del trigger de la migración 0008), también tras perder la conexión.
+// Consumidor del outbox y conexión LISTEN contra Postgres real y pg-boss real (TRD §7 y §8, D29):
+// orden de `seq`, reentrega si la entrega falla antes del commit y un job `event.process` por
+// evento, ni más ni menos (events.missed-notify-recovered), dos pasadas a la vez sin entregar ni
+// encolar dos veces, y los avisos `foco_events` y `foco_credentials` (este, del trigger de la
+// migración 0008), también tras perder la conexión.
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { createPgTestDb } from "../../test/pg";
+import { PgBoss } from "pg-boss";
+import { createJobs, EVENT_PROCESS, type Jobs } from "../jobs/queue";
+import { createLogger } from "../log";
 import { session, user } from "../db/schema/auth";
 import { eventOutbox } from "../db/schema/events";
 import { emit } from "./emit";
@@ -12,10 +16,14 @@ import { listen, type ListenChannel } from "./listen";
 import { drainOutbox, type StoredEvent } from "./outbox";
 
 let db: Awaited<ReturnType<typeof createPgTestDb>>;
+let jobs: Jobs;
 beforeAll(async () => {
   db = await createPgTestDb();
+  jobs = createJobs(db.url, { log: createLogger({ service: "worker", level: "silent" }) });
+  await jobs.start();
 });
 afterAll(async () => {
+  await jobs.stop();
   await db.close();
 });
 beforeEach(async () => {
@@ -42,6 +50,19 @@ async function emitDeleted(count: number): Promise<string[]> {
 const noInvalid = () => {
   throw new Error("ningún evento debería ser inválido");
 };
+const enqueue: Jobs["enqueueEventProcess"] = (tx, event) => jobs.enqueueEventProcess(tx, event);
+/** Jobs `event.process` de cada evento, en cualquier estado. */
+async function enqueued(ids: readonly string[]): Promise<number[]> {
+  const counts: number[] = [];
+  for (const id of ids) {
+    const result = (await db.execute(
+      sql`SELECT count(*)::int AS n FROM pgboss.job
+          WHERE name = ${EVENT_PROCESS} AND data->>'eventId' = ${id}`,
+    )) as unknown as { rows: { n: number }[] };
+    counts.push(result.rows[0]!.n);
+  }
+  return counts;
+}
 const pending = async () =>
   (await db.select({ id: eventOutbox.eventId }).from(eventOutbox)).map((row) => row.id);
 
@@ -52,6 +73,7 @@ describe("drainOutbox", () => {
     const taken = await drainOutbox(db, async (event) => void seen.push(event), {
       batch: 2,
       onInvalid: noInvalid,
+      enqueue,
     });
     expect(taken).toBe(3);
     expect(seen.map((event) => event.id)).toEqual(ids);
@@ -72,11 +94,14 @@ describe("drainOutbox", () => {
           sent.push(event.id);
           throw new Error("el worker se reinicia antes del commit");
         },
-        { onInvalid: noInvalid },
+        { onInvalid: noInvalid, enqueue },
       ),
     ).rejects.toThrow("se reinicia");
     expect(await pending()).toEqual([id!]);
-    await drainOutbox(db, async (event) => void sent.push(event.id), { onInvalid: noInvalid });
+    await drainOutbox(db, async (event) => void sent.push(event.id), {
+      onInvalid: noInvalid,
+      enqueue,
+    });
     // Por el socket llega dos veces con el mismo id: el cliente descarta la repetición (D23).
     expect(sent).toEqual([id!, id!]);
     expect(await pending()).toEqual([]);
@@ -96,12 +121,13 @@ describe("drainOutbox", () => {
         await held;
         delivered.push(event.id);
       },
-      { onInvalid: noInvalid },
+      { onInvalid: noInvalid, enqueue },
     );
     await firstStarted;
     // La primera pasada tiene bloqueadas sus filas: la segunda las salta.
     const second = await drainOutbox(db, async (event) => void delivered.push(event.id), {
       onInvalid: noInvalid,
+      enqueue,
     });
     expect(second).toBe(0);
     release();
@@ -118,10 +144,143 @@ describe("drainOutbox", () => {
     const seen: string[] = [];
     await drainOutbox(db, async (event) => void seen.push(event.id), {
       onInvalid: (id) => invalid.push(id),
+      enqueue,
     });
     expect(invalid).toHaveLength(1);
     expect(seen).toEqual([valid!]);
     expect(await pending()).toEqual([]);
+  });
+});
+
+describe("events.missed-notify-recovered: un job event.process por evento", () => {
+  test("eventos pendientes, uno confirmado tarde y muy atrás en seq: uno cada uno", async () => {
+    // El tardío toma su seq antes que los demás y confirma después de la primera pasada.
+    let commit!: () => void;
+    const held = new Promise<void>((resolve) => (commit = resolve));
+    let emitted!: (id: string) => void;
+    const lateId = new Promise<string>((resolve) => (emitted = resolve));
+    const late = db.transaction(async (tx) => {
+      const { id } = await emit(tx, {
+        type: "workspace.deleted",
+        workspaceId: null,
+        actor: { userId: crypto.randomUUID(), client: "web" },
+        payload: { workspaceId: crypto.randomUUID(), key: "TAR", memberIds: [] },
+      });
+      emitted(id);
+      await held;
+    });
+    const late_ = await lateId;
+    const early = await emitDeleted(3);
+    const seen: string[] = [];
+    await drainOutbox(db, async (event) => void seen.push(event.id), {
+      onInvalid: noInvalid,
+      enqueue,
+    });
+    commit();
+    await late;
+    await drainOutbox(db, async (event) => void seen.push(event.id), {
+      onInvalid: noInvalid,
+      enqueue,
+    });
+    expect(seen).toEqual([...early, late_]);
+    expect(await enqueued([...early, late_])).toEqual([1, 1, 1, 1]);
+    // Otra pasada (barrido de 30 s) no encola nada más.
+    await drainOutbox(db, async () => undefined, { onInvalid: noInvalid, enqueue });
+    expect(await enqueued([...early, late_])).toEqual([1, 1, 1, 1]);
+  });
+
+  test("si la pasada falla tras enviar, no queda job; la siguiente deja exactamente uno", async () => {
+    const [id] = await emitDeleted(1);
+    await expect(
+      drainOutbox(
+        db,
+        async () => {
+          throw new Error("el worker se reinicia antes del commit");
+        },
+        { onInvalid: noInvalid, enqueue },
+      ),
+    ).rejects.toThrow("se reinicia");
+    expect(await enqueued([id!])).toEqual([0]);
+    await drainOutbox(db, async () => undefined, { onInvalid: noInvalid, enqueue });
+    expect(await enqueued([id!])).toEqual([1]);
+  });
+
+  test("si falla el borrado tras encolar, el job se deshace con la transacción", async () => {
+    const ids = await emitDeleted(2);
+    let calls = 0;
+    await expect(
+      drainOutbox(db, async () => undefined, {
+        onInvalid: noInvalid,
+        enqueue: async (tx, event) => {
+          await enqueue(tx, event);
+          // El primero ya está encolado en esta transacción; el segundo falla antes del borrado.
+          if (++calls === 2) throw new Error("se cae la conexión");
+        },
+      }),
+    ).rejects.toThrow("se cae");
+    expect(await enqueued(ids)).toEqual([0, 0]);
+    expect((await pending()).sort()).toEqual([...ids].sort());
+    await drainOutbox(db, async () => undefined, { onInvalid: noInvalid, enqueue });
+    expect(await enqueued(ids)).toEqual([1, 1]);
+  });
+
+  test("dos pasadas a la vez encolan cada evento una sola vez", async () => {
+    const ids = await emitDeleted(20);
+    await Promise.all(
+      [1, 2, 3].map(() =>
+        drainOutbox(db, async () => Bun.sleep(1), { batch: 3, onInvalid: noInvalid, enqueue }),
+      ),
+    );
+    expect(await enqueued(ids)).toEqual(ids.map(() => 1));
+    expect(await pending()).toEqual([]);
+  });
+
+  test("un evento que no valida no se encola", async () => {
+    const result = (await db.execute(
+      sql`INSERT INTO events (type, actor_client, payload) VALUES ('pomodoro.desconocido', 'system', '{}')
+          RETURNING id`,
+    )) as unknown as { rows: { id: string }[] };
+    const bad = result.rows[0]!.id;
+    await drainOutbox(db, async () => undefined, { onInvalid: () => undefined, enqueue });
+    expect(await enqueued([bad])).toEqual([0]);
+  });
+});
+
+describe("si pg-boss no crea el job", () => {
+  test("la pasada falla y la fila sigue en el outbox", async () => {
+    // Otra base: una cola `event.process` ya creada con política `short` (un solo job pendiente),
+    // que `createQueue` respeta; el segundo `send` devuelve null.
+    const other = await createPgTestDb();
+    const preset = new PgBoss({ connectionString: other.url, max: 1 });
+    await preset.start();
+    await preset.createQueue(EVENT_PROCESS, { policy: "short" });
+    await preset.stop({ graceful: true });
+    const shortJobs = createJobs(other.url, {
+      log: createLogger({ service: "worker", level: "silent" }),
+    });
+    await shortJobs.start();
+    try {
+      for (let i = 0; i < 2; i++) {
+        await other.transaction((tx) =>
+          emit(tx, {
+            type: "workspace.deleted",
+            workspaceId: null,
+            actor: { userId: crypto.randomUUID(), client: "web" },
+            payload: { workspaceId: crypto.randomUUID(), key: "COR", memberIds: [] },
+          }),
+        );
+      }
+      await expect(
+        drainOutbox(other, async () => undefined, {
+          onInvalid: noInvalid,
+          enqueue: (tx, event) => shortJobs.enqueueEventProcess(tx, event),
+        }),
+      ).rejects.toThrow("no se encoló");
+      expect(await other.select().from(eventOutbox)).toHaveLength(2);
+    } finally {
+      await shortJobs.stop();
+      await other.close();
+    }
   });
 });
 

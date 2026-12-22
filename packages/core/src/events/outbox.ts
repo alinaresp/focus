@@ -1,12 +1,13 @@
 // Consumidor único del outbox (TRD §7, punto 5). El worker lo ejecuta al recibir un NOTIFY, al
 // arrancar, al recuperar la conexión LISTEN y cada 30 s. Cada pasada toma filas en orden de `seq`
 // (`FOR UPDATE SKIP LOCKED`, lotes de 500): carga el evento, lo valida con el catálogo, lo entrega
-// (`deliver`) y borra la fila, todo en una transacción. Si `deliver` falla, la transacción se
-// deshace y el lote entero se vuelve a entregar en la siguiente pasada: por el socket puede llegar
-// repetido y el cliente lo descarta por id (D23). Sin ventana de tiempo ni de distancia: un evento
-// pendiente se entrega aunque sea antiguo.
+// (`deliver`), lo encola (`enqueue`, `event.process` en pg-boss con esta misma transacción) y borra
+// la fila, todo en una transacción. Si algo falla, la transacción se deshace, jobs incluidos, y el
+// lote entero se vuelve a entregar en la siguiente pasada: por el socket puede llegar repetido y el
+// cliente lo descarta por id (D23), pero se encola una sola vez, porque solo se encola al borrar su
+// fila. Sin ventana de tiempo ni de distancia: un evento pendiente se entrega aunque sea antiguo.
 import { asc, eq, inArray, sql } from "drizzle-orm";
-import type { Db } from "../db/client";
+import type { Db, Tx } from "../db/client";
 import { eventOutbox, events } from "../db/schema/events";
 import { eventPayloads, type EventPayload, type EventType } from "./catalog";
 
@@ -35,6 +36,9 @@ export interface DrainOptions {
   batch?: number;
   /** Un evento que no valida con el catálogo: se avisa y su fila se borra para no atascar la cola. */
   onInvalid: (eventId: string, problem: string) => void;
+  /** Encola el evento con la transacción de la pasada (`Jobs.enqueueEventProcess`). Obligatorio:
+   * ningún consumidor puede borrar filas sin encolar. */
+  enqueue: (tx: Tx, event: StoredEvent) => Promise<void>;
 }
 
 const isEventType = (type: string): type is EventType => Object.hasOwn(eventPayloads, type);
@@ -79,7 +83,9 @@ export async function drainOutbox(
           );
           continue;
         }
-        await deliver({ ...row, payload: parsed.data } as StoredEvent);
+        const event = { ...row, payload: parsed.data } as StoredEvent;
+        await deliver(event);
+        await options.enqueue(tx, event);
       }
       if (rows.length > 0) {
         await tx.delete(eventOutbox).where(

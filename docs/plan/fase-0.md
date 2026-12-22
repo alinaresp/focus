@@ -221,7 +221,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(worker): ✨ servir websocket con sesión y canales ws y user`
 
 #### F0-T18 · Jobs con pg-boss y salud
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** pg-boss en el worker (sondeo de 1 s); el consumidor del outbox de T17 pasa a encolar `event.process` en la misma transacción en que borra la fila ([TRD §7](../TRD.md#7-eventos-de-dominio), punto 5), `/health` en el worker y `/api/health` (agregado y `?scope=self`) en la web ([TRD §13](../TRD.md#13-despliegue)). Al terminar: scope=self evita que una caída del worker reinicie la web.
 - **Tests primero:** `health.503-when-db-down`, `health.503-when-worker-down`, `events.missed-notify-recovered` (contra el Postgres de compose, D29).
 - **Commit:** `feat(worker): 🩺 jobs con pg-boss, barrido del outbox y salud`
@@ -351,8 +351,9 @@ prd: docs/PRD.md
 | 79 | Revisión de F0-T16d: `setActiveWorkspace` bloquea la membresía y después (clave foránea de la sesión) el workspace; `deleteWorkspace` los toma al revés, así que activar un workspace mientras su owner lo borra puede acabar en deadlock (Postgres aborta una de las dos). | Bloquear el workspace (`FOR KEY SHARE`) antes que la membresía en la misma sentencia y test pg de activar contra borrar. | F0-T23 |
 | 80 | Revisión de F0-T16d: dos activaciones de ajustes en vuelo (abrir B y enseguida C) pueden confirmar en otro orden, y «Ir a Mis tareas» solo espera a la última. | Encadenar las activaciones de una pestaña (la última abierta gana) y test. | F1-T11 |
 | 81 | Revisión de F0-T16d: el E2E de la fila 70 usa un retraso fijo; no garantiza que el clic ocurra con la activación en vuelo ni tras hidratar. | Retener la petición hasta después del clic y comprobar que la navegación espera a liberarla. | F1-T11 |
-| 82 | Revisión de F0-T17: el consumidor del outbox retiene su conexión mientras `filterRecipients` abre otra; con un pool de una sola conexión (`connectDb({ max: 1 })`) la entrega se atasca. El worker usa el tamaño por defecto (10). | Rechazar al arrancar un pool menor de 2 o pasar la transacción del outbox a los casos de uso de reparto; test. | F0-T18 |
+| 82 | Revisión de F0-T17: el consumidor del outbox retiene su conexión mientras `filterRecipients` abre otra; con un pool de una sola conexión (`connectDb({ max: 1 })`) la entrega se atasca. El worker usa el tamaño por defecto (10). | Rechazar al arrancar un pool menor de 2 o pasar la transacción del outbox a los casos de uso de reparto; test. | F0-T18 (resuelto) |
 | 83 | Revisión de F0-T17: entre que `filterRecipients` decide y el worker envía, un cambio de rol confirmado en ese instante no se ve (p. ej., un admin degradado recibe una invitación ya decidida). El evento del cambio dispara la recomprobación antes de cualquier evento posterior, así que la ventana es de un solo evento ya en curso. | Decidir si se acepta (documentarlo en el TRD §8) o si el reparto debe ir bajo un candado compartido con los cambios de membresía. | F1-T19 |
+| 84 | Revisión de F0-T18: si una conexión del pool deja de responder sin cerrarse, `pingDb` devuelve 503 a tiempo, pero su `SELECT 1` sigue ocupando esa conexión; cada plazo (2 s) puede lanzar otra sonda y, con la base así de mal mucho rato, agotar el pool. | Sonda con una conexión propia con límite real (`query_timeout` y cierre al vencer), o `keepAlive` y `query_timeout` en el pool de los servicios. | F0-T19 |
 
 
 ## §5. Checklist de salida

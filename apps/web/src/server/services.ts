@@ -37,7 +37,7 @@ function build() {
   const api = createApiHandler(apiOptions);
   /** El router llamado desde una página, con la sesión de sus cabeceras. */
   const callApi = createApiCaller(apiOptions);
-  return { env, log, auth, api, callApi, mailbox };
+  return { env, log, db, auth, api, callApi, mailbox };
 }
 
 type Server = ReturnType<typeof build>;

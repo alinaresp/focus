@@ -1,6 +1,14 @@
 // Arranque del worker: variables, logger, base, Better Auth (solo para leer sesiones) y servidor.
 // Si la configuración no vale, sale con 1 nombrando la variable (README, «Variables de entorno»).
-import { connectDb, createAuth, createLogger, errorDiagnostics, loadEnvOrExit } from "@foco/core";
+import {
+  connectDb,
+  createAuth,
+  createJobs,
+  createLogger,
+  errorDiagnostics,
+  loadEnvOrExit,
+  processEvent,
+} from "@foco/core";
 import { startWorker } from "./worker";
 
 const env = loadEnvOrExit("worker");
@@ -23,6 +31,16 @@ const auth = createAuth({
   log,
 });
 
+// Cola de jobs (pg-boss): `event.process` lo encola el consumidor del outbox. En F0 no tiene efectos
+// (TRD §7, punto 4): relee el evento y termina.
+const jobs = createJobs(env.DATABASE_URL, { log });
+await jobs.start();
+await jobs.onEventProcess(async ({ eventId }) => {
+  if ((await processEvent(connection.db, { eventId })) === "skipped") {
+    log.warn({ eventId }, "event.process de un evento que ya no existe o no valida");
+  }
+});
+
 const worker = startWorker({
   db: connection.db,
   auth,
@@ -31,6 +49,7 @@ const worker = startWorker({
   port: env.WORKER_PORT,
   log,
   listenUrl: env.DATABASE_URL,
+  enqueue: jobs.enqueueEventProcess,
 });
 log.info({ port: worker.port, path: env.WS_PATH }, "worker escuchando");
 
@@ -41,6 +60,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     stopping = true;
     void (async () => {
       await worker.stop();
+      await jobs.stop();
       await connection.close();
       process.exit(0);
     })();
