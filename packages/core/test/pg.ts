@@ -10,7 +10,7 @@ import { schema } from "../src/db/client";
 const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
 
 /** `sessionSql`: se ejecuta en cada conexión nueva (p. ej., otro aislamiento por defecto). */
-export async function createPgTestDb(options: { sessionSql?: string } = {}) {
+export async function createPgTestDb(options: { sessionSql?: string; max?: number } = {}) {
   const base = process.env["DATABASE_URL"];
   if (base === undefined || base === "") {
     throw new Error("Los tests contra Postgres real necesitan DATABASE_URL (contenedor dev o CI)");
@@ -22,7 +22,7 @@ export async function createPgTestDb(options: { sessionSql?: string } = {}) {
   url.pathname = `/${name}`;
   const pool = new Pool({
     connectionString: url.toString(),
-    max: 4,
+    max: options.max ?? 4,
     connectionTimeoutMillis: 10_000,
   });
   const sessionSql = options.sessionSql;
@@ -38,10 +38,21 @@ export async function createPgTestDb(options: { sessionSql?: string } = {}) {
   }
   const close = async () => {
     await pool.end();
+    // `pool.end()` puede resolver con alguna conexión aún cerrándose: si FORCE la corta, su error
+    // llega sin nadie que lo escuche. Se espera (un máximo) a que se vayan solas.
+    for (let i = 0; i < 100; i++) {
+      const { rows } = await admin.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1",
+        [name],
+      );
+      if ((rows[0]?.n ?? 0) === 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
     await admin.end();
   };
-  return Object.assign(db, { close });
+  /** URL de la base efímera, para conexiones propias (LISTEN). */
+  return Object.assign(db, { close, url: url.toString() });
 }
 
 /**

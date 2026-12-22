@@ -1,2 +1,3 @@
-// Punto de entrada del paquete; se llena en las tareas de docs/plan.
-export {};
+// Punto de entrada del paquete: el servidor de tiempo real. El proceso arranca con `src/main.ts`.
+export { startWorker } from "./worker";
+export type { Worker, WorkerOptions } from "./worker";

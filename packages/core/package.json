@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./account-forms": "./src/schemas/account.ts",
-    "./workspace-forms": "./src/schemas/workspace.ts"
+    "./workspace-forms": "./src/schemas/workspace.ts",
+    "./realtime-protocol": "./src/realtime/protocol.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",

@@ -79,7 +79,7 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 
 | Comando | Qué hace |
 |---|---|
-| `bun run dev` | Web y worker en modo desarrollo (arrancan algo desde F0-T14 y F0-T17) |
+| `bun run dev` | Web y worker en modo desarrollo |
 | `bun run build` | Build de producción de web y worker |
 | `bun run typecheck` | TypeScript en todo el monorepo |
 | `bun lint` | Lint (accesibilidad, hooks, Next, texto literal) |

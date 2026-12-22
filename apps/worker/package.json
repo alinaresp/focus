@@ -7,6 +7,14 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "dev": "bun --watch src/main.ts",
+    "start": "bun src/main.ts",
     "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@foco/core": "workspace:*"
+  },
+  "devDependencies": {
+    "drizzle-orm": "0.45.4"
   }
 }

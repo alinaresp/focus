@@ -1,0 +1,121 @@
+// Sockets abiertos del worker, por canal y por sesión (TRD §8). No usa el pub/sub de Bun: cada
+// evento se filtra destinatario a destinatario en `core` antes de enviarlo.
+import type { ServerWebSocket } from "bun";
+import { CLOSE_CODES, type ServerMessage } from "@foco/core/realtime-protocol";
+
+export interface SocketData {
+  sessionId: string;
+  userId: string;
+  /** Caducidad de la sesión (ms desde la época), al día tras cada barrido. */
+  expiresAtMs: number;
+  channels: Set<string>;
+  expiry: ReturnType<typeof setTimeout> | null;
+  /** Mensajes del cliente, uno tras otro: un `unsub` no se adelanta al `sub` que lo precede. */
+  queue: Promise<void>;
+  /** Se descartó un mensaje con la caducidad vencida; si la sesión sigue viva, toca `resync`. */
+  missed: boolean;
+  /** Mensajes que no son eventos retenidos por esa caducidad: salen, en orden, si se renueva. */
+  held: ServerMessage[];
+}
+
+export type Socket = ServerWebSocket<SocketData>;
+
+/** Cierre por un envío descartado (cliente demasiado lento): que vuelva a conectar. */
+const CLOSE_TRY_AGAIN = 1013;
+
+export interface Hub {
+  add(ws: Socket): void;
+  remove(ws: Socket): void;
+  has(ws: Socket): boolean;
+  subscribe(ws: Socket, channel: string): void;
+  /** Da de baja el canal; con `lost`, avisa al cliente de que perdió el acceso. */
+  unsubscribe(ws: Socket, channel: string, reason: "requested" | "lost" | "silent"): void;
+  subscribers(channel: string): Socket[];
+  socketsOf(userIds: readonly string[]): Socket[];
+  all(): Socket[];
+  sessionIds(): string[];
+  socketsOfSession(sessionId: string): Socket[];
+  /** Envía si el socket sigue abierto y su sesión no ha caducado. Un cliente tan lento que Bun
+   * descarta el mensaje se cierra: reconectará y recargará, en vez de quedarse sin él. */
+  send(ws: Socket, message: ServerMessage): boolean;
+  /** Cierra con 4001 todos los sockets de una sesión revocada o caducada. */
+  closeSession(sessionId: string): void;
+}
+
+export function createHub(onExpired: (ws: Socket) => void): Hub {
+  const sockets = new Set<Socket>();
+  const byChannel = new Map<string, Set<Socket>>();
+  const bySession = new Map<string, Set<Socket>>();
+
+  const addTo = (map: Map<string, Set<Socket>>, key: string, ws: Socket) => {
+    const set = map.get(key) ?? new Set<Socket>();
+    set.add(ws);
+    map.set(key, set);
+  };
+  const removeFrom = (map: Map<string, Set<Socket>>, key: string, ws: Socket) => {
+    const set = map.get(key);
+    set?.delete(ws);
+    if (set?.size === 0) map.delete(key);
+  };
+
+  const hub: Hub = {
+    add(ws) {
+      sockets.add(ws);
+      addTo(bySession, ws.data.sessionId, ws);
+    },
+    has: (ws) => sockets.has(ws),
+    remove(ws) {
+      sockets.delete(ws);
+      removeFrom(bySession, ws.data.sessionId, ws);
+      for (const channel of ws.data.channels) removeFrom(byChannel, channel, ws);
+      ws.data.channels.clear();
+      if (ws.data.expiry !== null) clearTimeout(ws.data.expiry);
+      ws.data.expiry = null;
+    },
+    subscribe(ws, channel) {
+      if (!sockets.has(ws)) return;
+      ws.data.channels.add(channel);
+      addTo(byChannel, channel, ws);
+    },
+    unsubscribe(ws, channel, reason) {
+      const had = ws.data.channels.delete(channel);
+      removeFrom(byChannel, channel, ws);
+      if (reason === "requested") hub.send(ws, { t: "unsubscribed", channel });
+      else if (had && reason === "lost") {
+        hub.send(ws, { t: "unsubscribed", channel, reason: "access_lost" });
+      }
+    },
+    subscribers: (channel) => [...(byChannel.get(channel) ?? [])],
+    socketsOf(userIds) {
+      const wanted = new Set(userIds);
+      return [...sockets].filter((ws) => wanted.has(ws.data.userId));
+    },
+    all: () => [...sockets],
+    sessionIds: () => [...bySession.keys()],
+    socketsOfSession: (sessionId) => [...(bySession.get(sessionId) ?? [])],
+    send(ws, message) {
+      if (!sockets.has(ws)) return false;
+      // Por si el temporizador de caducidad se retrasa: nada sale con la sesión caducada.
+      if (Date.now() >= ws.data.expiresAtMs) {
+        // Un evento perdido se repara con `resync`; una respuesta se guarda para enviarla tal cual.
+        if (message.t === "event") ws.data.missed = true;
+        else ws.data.held.push(message);
+        onExpired(ws);
+        return false;
+      }
+      if (ws.send(JSON.stringify(message)) === 0) {
+        hub.remove(ws);
+        ws.close(CLOSE_TRY_AGAIN, "backpressure");
+        return false;
+      }
+      return true;
+    },
+    closeSession(sessionId) {
+      for (const ws of hub.socketsOfSession(sessionId)) {
+        hub.remove(ws);
+        ws.close(CLOSE_CODES.credentialsRevoked, "credentials");
+      }
+    },
+  };
+  return hub;
+}

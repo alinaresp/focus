@@ -215,4 +215,15 @@ describe("logs.redact-secrets", () => {
     expect(out).not.toContain(cookie);
     expect(out).toContain("200");
   });
+
+  test("cabeceras Cookie y Set-Cookie escritas dentro de un mensaje o de un error", () => {
+    const { logger, output } = capture();
+    const opaque = ["sesion", "Opaca", "789"].join("");
+    logger.warn(`upgrade rechazado\r\nCookie: foco.session=${opaque}; otra=1\r\nOrigin: x`);
+    logger.error(new Error(`respuesta\nset-cookie: foco.session=${opaque}; Path=/`));
+    logger.info({ detalle: `cookie:${opaque}` });
+    const out = output();
+    expect(out).not.toContain(opaque);
+    expect(out).toContain("Origin: x");
+  });
 });

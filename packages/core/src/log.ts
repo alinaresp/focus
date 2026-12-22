@@ -37,10 +37,17 @@ const SECRET_QUERY =
 // Rutas de Better Auth que llevan el token en el propio camino (`/reset-password/<token>`).
 const SECRET_PATH = /(\/(?:reset-password|verify-email|magic-link)\/)[^/?#\s"']+/gi;
 
+// Cabeceras de cookies escritas en un texto (`Cookie: …`, `Set-Cookie: …`): todo el valor, hasta el
+// fin de línea.
+const COOKIE_HEADER = /(\b(?:set-)?cookie\s*:\s*)[^\r\n]*/gi;
+
 const scrubText = (value: string): string =>
   SECRET_PATTERNS.reduce(
     (acc, pattern) => acc.replace(pattern, CENSOR),
-    value.replace(SECRET_QUERY, `$1${CENSOR}`).replace(SECRET_PATH, `$1${CENSOR}`),
+    value
+      .replace(SECRET_QUERY, `$1${CENSOR}`)
+      .replace(SECRET_PATH, `$1${CENSOR}`)
+      .replace(COOKIE_HEADER, `$1${CENSOR}`),
   );
 
 // Un Error limpio sigue siendo un Error, para que pino lo serialice como tal.

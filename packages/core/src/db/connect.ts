@@ -23,6 +23,16 @@ export function connectDb(url: string, options: ConnectOptions): DbConnection {
     connectionTimeoutMillis: 10_000,
   });
   pool.on("error", options.onIdleError);
+  // Una conexión prestada (una transacción esperando a otra cosa) que se cae: pg-pool quita su
+  // manejador de errores al prestarla, y sin este el error tumbaría el proceso. Así solo falla la
+  // consulta siguiente de quien la tiene, que la transacción deshace y reintenta.
+  // Solo mientras está prestada: inactiva, el error ya llega al pool (y se avisaría dos veces).
+  pool.on("acquire", (client) => {
+    client.on("error", options.onIdleError);
+  });
+  pool.on("release", (_error, client) => {
+    client.off("error", options.onIdleError);
+  });
   const db = drizzle({ client: pool, schema, casing: "snake_case" });
   return { db, close: () => pool.end() };
 }

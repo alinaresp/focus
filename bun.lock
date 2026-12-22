@@ -43,6 +43,12 @@
     "apps/worker": {
       "name": "@foco/worker",
       "version": "0.0.0",
+      "dependencies": {
+        "@foco/core": "workspace:*",
+      },
+      "devDependencies": {
+        "drizzle-orm": "0.45.4",
+      },
     },
     "packages/api": {
       "name": "@foco/api",

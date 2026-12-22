@@ -115,9 +115,16 @@ const schemas = {
     WS_PATH: fromEnv(
       str(256)
         .regex(/^\/[^\s?#\\]*$/, "ruta que empieza por /, sin ?, # ni espacios")
-        .refine((value) => new URL(value, "http://foco.invalid").pathname === value, {
-          message: "ruta canónica (sin . ni .., tal como la normaliza el navegador)",
-        })
+        .refine(
+          // `//x` se lee como un host: sin comprobar antes, `new URL` lanzaría fuera de Zod.
+          (value) =>
+            URL.canParse(value, "http://foco.invalid") &&
+            !value.startsWith("//") &&
+            new URL(value, "http://foco.invalid").pathname === value,
+          {
+            message: "ruta canónica (sin . ni .., tal como la normaliza el navegador)",
+          },
+        )
         .default("/ws"),
     ),
   }),

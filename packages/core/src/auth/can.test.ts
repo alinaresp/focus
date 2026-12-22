@@ -211,6 +211,19 @@ describe("can.guest-without-grant-denied", () => {
     }
   });
 
+  test("al guest, el canal y la bitácora del workspace no existen: NotFound, no Forbidden", async () => {
+    // ws.guest-cannot-sub-workspace-channel: un Forbidden le confirmaría que el canal existe.
+    for (const action of ["workspace.subscribe", "workspace.activity"] as const) {
+      await expect(authorize(tx(), as("guestEdit"), action, r.workspace)).rejects.toBeInstanceOf(
+        NotFound,
+      );
+    }
+    // Lo demás que puede ver sigue respondiendo Forbidden.
+    await expect(
+      authorize(tx(), as("guestEdit"), "members.list", r.workspace),
+    ).rejects.toBeInstanceOf(Forbidden);
+  });
+
   test("un guest con grant de un proyecto no ve otro proyecto", async () => {
     expect(await can(tx(), as("guestEdit"), "project.read", r.otherProject)).toBe(false);
     await expect(

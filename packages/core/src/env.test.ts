@@ -239,7 +239,17 @@ describe("valores", () => {
     }
   });
   test("WS_PATH es un pathname que empieza por /", () => {
-    for (const bad of ["ws", "/ws#debug", "/ws?x=1", "/w s", "/ws\\x", "/socket/../ws", "/./ws"]) {
+    for (const bad of [
+      "ws",
+      "/ws#debug",
+      "/ws?x=1",
+      "/w s",
+      "/ws\\x",
+      "/socket/../ws",
+      "/./ws",
+      "//",
+      "//x/ws",
+    ]) {
       expect(errorOf(() => loadEnv("worker", { ...base, WS_PATH: bad })).message).toContain(
         "WS_PATH",
       );

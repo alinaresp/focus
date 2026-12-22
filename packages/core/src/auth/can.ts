@@ -114,6 +114,20 @@ const ROLE_ACTIONS: Record<Exclude<MemberRole, "guest">, ReadonlySet<Action>> = 
   ]),
 };
 
+/** Lo que un rol (no guest) permite en su workspace: la misma regla que `can()` aplica tras leer
+ * la membresía. Para quien decide por muchas cuentas a la vez con una sola consulta (el reparto en
+ * tiempo real); un guest nunca tiene acciones de workspace más allá de leerlo. */
+export function roleAllows(role: MemberRole, action: Action): boolean {
+  return role !== "guest" && ROLE_ACTIONS[role].has(action);
+}
+
+/** Acciones sobre algo que quien no las tiene no ve (el canal del workspace, su bitácora): al
+ * denegarlas, `NotFound` aunque pueda leer el workspace. */
+const INVISIBLE_ACTIONS: ReadonlySet<Action> = new Set([
+  "workspace.subscribe",
+  "workspace.activity",
+]);
+
 const LEVEL_RANK: Record<GrantLevel, number> = { view: 0, comment: 1, edit: 2 };
 
 /** Nivel de grant mínimo para cada acción de un guest sobre un recurso; el resto, nunca. */
@@ -178,7 +192,7 @@ export async function can(
     .where(and(eq(member.organizationId, resource.workspaceId), eq(member.userId, actor.userId)));
   if (membership === undefined) return false;
   const role = membership.role as MemberRole;
-  if (role !== "guest") return ROLE_ACTIONS[role].has(action);
+  if (role !== "guest") return roleAllows(role, action);
 
   if (action === "workspace.read") return true;
   const needed = GUEST_LEVEL[action];
@@ -230,7 +244,12 @@ export async function authorize(
   const target = targetOf(action, resource);
   const read = readActionOf(target);
   const name = target.kind;
-  if (read !== null && read !== action && (await can(tx, actor, read, target))) {
+  if (
+    read !== null &&
+    read !== action &&
+    !INVISIBLE_ACTIONS.has(action) &&
+    (await can(tx, actor, read, target))
+  ) {
     throw new Forbidden(name, action);
   }
   if (read === null) throw new Forbidden(name, action);

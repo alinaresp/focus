@@ -1,5 +1,7 @@
-// Una conexión inactiva que Postgres corta no tumba el proceso: el pool avisa por `onIdleError`,
-// la descarta y la siguiente consulta abre otra. Contra el Postgres real del contenedor (solo SELECT).
+// Una conexión inactiva que Postgres corta no tumba el proceso: el pool avisa por `onIdleError`
+// (una sola vez), la descarta y la siguiente consulta abre otra. Tampoco una prestada (una
+// transacción que espera a otra cosa, como el consumidor del outbox): falla esa transacción y el
+// proceso sigue. Contra el Postgres real del contenedor (solo SELECT).
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { connectDb } from "./connect";
@@ -22,6 +24,31 @@ test("una conexión inactiva cortada se avisa y el pool sigue sirviendo", async 
     expect((after as unknown as { rows: unknown[] }).rows).toEqual([{ ok: 1 }]);
   } finally {
     await victim.close();
+    await admin.close();
+  }
+});
+
+test("una conexión prestada que se cae rechaza su transacción sin error sin manejar", async () => {
+  if (url === undefined || url === "")
+    throw new Error("hace falta DATABASE_URL (contenedor dev o CI)");
+  const errors: Error[] = [];
+  const service = connectDb(url, { max: 2, onIdleError: (error) => errors.push(error) });
+  const admin = connectDb(url, { max: 1, onIdleError: () => {} });
+  try {
+    const run = service.db.transaction(async (tx) => {
+      const result = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+      const [row] = (result as unknown as { rows: { pid: number }[] }).rows;
+      // Otra conexión la corta mientras esta transacción espera sin consulta en curso.
+      await admin.db.execute(sql`SELECT pg_terminate_backend(${row!.pid})`);
+      await Bun.sleep(200);
+      await tx.execute(sql`SELECT 1`);
+    });
+    await expect(run).rejects.toThrow();
+    expect(errors.length).toBeGreaterThan(0);
+    const after = await service.db.execute(sql`SELECT 1 AS ok`);
+    expect((after as unknown as { rows: unknown[] }).rows).toEqual([{ ok: 1 }]);
+  } finally {
+    await service.close();
     await admin.close();
   }
 });

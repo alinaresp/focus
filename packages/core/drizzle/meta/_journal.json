@@ -57,6 +57,13 @@
       "when": 1797867024529,
       "tag": "0007_grant_targets",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797897244170,
+      "tag": "0008_session_revoked_notify",
+      "breakpoints": true
     }
   ]
 }
