@@ -4,7 +4,6 @@
 // un <dialog> nativo en modo modal: atrapa el foco y se cierra con Esc; al cerrarse, el foco vuelve
 // a la tarjeta. En móvil es una hoja inferior; en escritorio, un diálogo centrado. «Otro tablero o
 // proyecto…» llega con la transferencia (F1-T18).
-import type { TaskList } from "@foco/core";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Button } from "../ui/button";
@@ -21,7 +20,7 @@ export function MoveDialog({
   onClose,
 }: {
   card: { key: string; columnId: string | null; parentId: string | null };
-  columns: TaskList["columns"];
+  columns: readonly { id: string; name: string }[];
   onMove: (choice: MoveChoice) => void;
   onClose: () => void;
 }) {

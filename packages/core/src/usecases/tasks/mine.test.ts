@@ -81,6 +81,15 @@ describe("Mis tareas", () => {
     expect(titles(jp.groups.week)).toEqual(["Del domingo siguiente"]);
   });
 
+  test("trae lo público de los asignados de lo devuelto, y de nadie más", async () => {
+    const me = await person("Europe/Madrid");
+    const shared = await assigned(me, { title: "De dos" });
+    await db.insert(taskAssignees).values({ taskId: shared.id, userId: world.people.admin });
+    const mine = await myTasks(db, { actor: session(me), workspaceId: world.workspaces.foc });
+    expect(mine.people.map((p) => p.userId).sort()).toEqual([me, world.people.admin].sort());
+    expect(JSON.stringify(mine.people)).not.toContain("@foco.test");
+  });
+
   test("agrupa, incluye subtareas y deja fuera lo terminado, archivado, en la papelera o ajeno", async () => {
     const me = await person("Europe/Madrid");
     const later = await assigned(me, { title: "Más adelante", dueDate: "2027-01-15" });

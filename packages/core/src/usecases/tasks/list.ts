@@ -5,30 +5,23 @@
 // Varios valores de un filtro se suman (cualquiera vale); filtros distintos se exigen todos.
 import { and, asc, desc, eq, exists, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import { type Actor, authorize, can } from "../../auth/can";
-import { organization, user } from "../../db/schema/auth";
+import { organization } from "../../db/schema/auth";
 import { columns, taskAssignees, tasks, taskTags } from "../../db/schema/work";
 import { Invalid } from "../../errors";
 import { accountCalendar, dueGroup, dueSql } from "../../work/calendar";
 import { cardExtras } from "../../work/cards";
+import { peopleOf, type TaskPerson } from "../../work/people";
 import { resolveBoard, resolveProject } from "../../work/resolve";
 import { cardFields, type TaskCard } from "../../work/task-card";
 import { LIST_LIMIT, type TaskListQuery, taskListQuery } from "../../schemas/task-list";
 import { readUseCase } from "../define";
-
-/** Lo público de un asignado: lo que ve cualquiera que puede leer la tarea (`resource.people`). */
-export interface ListPerson {
-  userId: string;
-  name: string;
-  handle: string;
-  image: string | null;
-}
 
 export interface TaskList {
   board: { boardId: string; projectId: string; archived: boolean };
   /** Qué puede hacer quien mira, según `can()`: crear y editar tareas, y gestionar columnas. */
   allowed: { write: boolean; manageColumns: boolean };
   /** Los asignados de las tareas devueltas. */
-  people: ListPerson[];
+  people: TaskPerson[];
   columns: { id: string; name: string; category: string; position: string }[];
   tasks: TaskCard[];
   truncated: boolean;
@@ -160,15 +153,10 @@ export const listTasks = readUseCase(
       tx,
       page.map((row) => row.id),
     );
-    const assigned = [...new Set([...extras.values()].flatMap((extra) => extra.assigneeIds))];
-    const people =
-      assigned.length === 0
-        ? []
-        : await tx
-            .select({ userId: user.id, name: user.name, handle: user.handle, image: user.image })
-            .from(user)
-            .where(inArray(user.id, assigned))
-            .orderBy(asc(user.handle));
+    const people = await peopleOf(
+      tx,
+      [...extras.values()].flatMap((extra) => extra.assigneeIds),
+    );
     const writable = !project.archived && (await can(tx, input.actor, "project.write", project));
     return {
       allowed: {

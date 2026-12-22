@@ -165,7 +165,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): ✨ vista de lista con filtros y orden compartibles por URL`
 
 #### F1-T17 · Mis tareas
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `/me` como inicio, con grupos plegables y estado vacío ([FLUJO §6](../FLUJO.md#6-mis-tareas)). Las subtareas muestran el título del padre y los grupos vacíos se ocultan.
 - **Tests primero:** `dates.today-uses-account-timezone` (E2E con dos zonas), `trash.hidden-everywhere` (web).
 - **Commit:** `feat(web): ✨ convertir Mis tareas en la pantalla de inicio`

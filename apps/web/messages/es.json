@@ -118,9 +118,15 @@
   },
   "myTasks": {
     "title": "Mis tareas",
-    "empty": "Aún no tienes tareas.",
-    "settings": "Ajustes del workspace",
-    "shortcuts": "Atajos de teclado"
+    "empty": "No tienes tareas asignadas.",
+    "openBoard": "Abrir el tablero",
+    "shortcuts": "Atajos de teclado",
+    "count": "Tareas: {count}",
+    "countMore": "Más de {count} tareas",
+    "showMore": "Ver más",
+    "loadingMore": "Cargando…",
+    "moreFailed": "No se han podido cargar más tareas. Inténtalo otra vez.",
+    "region": "Tareas asignadas"
   },
   "shared": {
     "title": "Compartido conmigo",
@@ -368,7 +374,9 @@
     "shortcutsLink": "Atajos de teclado",
     "views": "Vista",
     "viewBoard": "Tablero",
-    "viewList": "Lista"
+    "viewList": "Lista",
+    "moveNotDone": "No se ha podido mover {key}.",
+    "subtaskOf": "Subtarea de"
   },
   "toast": {
     "close": "Cerrar aviso"
@@ -544,7 +552,6 @@
     "clear": "Quitar filtros",
     "noMatches": "Ninguna tarea coincide con los filtros.",
     "empty": "Este tablero no tiene tareas.",
-    "failed": "No se ha podido cargar la lista.",
-    "moveFailed": "No se ha podido mover {key}."
+    "failed": "No se ha podido cargar la lista."
   }
 }

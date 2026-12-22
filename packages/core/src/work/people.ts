@@ -21,6 +21,13 @@ export const personFields = {
   image: user.image,
 };
 
+/** Lo público de unas personas, por handle: los asignados de lo que se devuelve. */
+export async function peopleOf(tx: Tx, userIds: readonly string[]): Promise<TaskPerson[]> {
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return [];
+  return tx.select(personFields).from(user).where(inArray(user.id, ids)).orderBy(asc(user.handle));
+}
+
 /** `taskIds`: la tarea y su padre, para contar también los grants de tarea. */
 export async function readersOf(
   tx: Tx,

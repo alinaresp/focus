@@ -1,9 +1,11 @@
-// Mis tareas, el inicio tras entrar (FLUJO, mapa de rutas). En F0, vacía: el nombre del workspace
-// activo. Quien no tiene workspace propio va a crear uno o a lo compartido, según `core`.
+// Mis tareas, el inicio tras entrar (FLUJO §6): las tareas del workspace activo asignadas a quien
+// mira. Quien no tiene workspace propio va a crear uno o a lo compartido, según `core`.
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { boardPath } from "../../components/shell/paths";
+import { MyTasksView } from "../../components/my-tasks/my-tasks-view";
 import { buttonClass } from "../../components/ui/button";
 import { ActivateWorkspace } from "../../components/api/activate-workspace";
 import { AppShell } from "../../components/shell/app-shell";
@@ -21,26 +23,40 @@ export default async function MyTasksPage() {
   if (home.to === "shared") redirect("/compartido");
   if (home.to === "invitation") redirect(`/invitacion/${encodeURIComponent(home.invitationId)}`);
   const t = await getTranslations("myTasks");
-  const { structure, workspaces } = await loadShell(home.workspace.slug);
+  const { workspaceId, slug } = home.workspace;
+  const [{ structure, workspaces }, mine] = await Promise.all([
+    loadShell(slug),
+    loadFromApi((api) => api.tasks.mine({ workspaceId })),
+  ]);
+  const boards = structure.projects
+    .filter((project) => !project.archived)
+    .flatMap((project) =>
+      [...project.boards, ...project.folders.flatMap((folder) => folder.boards)].map((board) => ({
+        path: boardPath(slug, project.slug, board.slug),
+        name: board.name,
+      })),
+    );
   return (
     <AppShell structure={structure} workspaces={workspaces}>
       {home.activate ? (
-        <ActivateWorkspace workspaceId={home.workspace.workspaceId} expected={home.seenActive} />
+        <ActivateWorkspace workspaceId={workspaceId} expected={home.seenActive} />
       ) : null}
       <p className="text-muted-foreground text-sm font-semibold wrap-anywhere" data-user-content>
         {home.workspace.name}
       </p>
-      <h1 className="text-2xl font-semibold">{t("title")}</h1>
-      <p className="text-muted-foreground">{t("empty")}</p>
-      <Link
-        href={`/w/${encodeURIComponent(home.workspace.slug)}/ajustes/general`}
-        className={buttonClass("secondary", "self-start")}
-      >
-        {t("settings")}
-      </Link>
-      <Link href="/ajustes/atajos" className={buttonClass("ghost", "self-start")}>
-        {t("shortcuts")}
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">{t("title")}</h1>
+        <Link href="/ajustes/atajos" className={buttonClass("ghost")}>
+          {t("shortcuts")}
+        </Link>
+      </div>
+      <MyTasksView
+        key={workspaceId}
+        workspaceId={workspaceId}
+        slug={slug}
+        boards={boards}
+        initial={mine}
+      />
     </AppShell>
   );
 }

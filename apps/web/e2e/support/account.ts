@@ -3,11 +3,11 @@
 import { expect, type Page } from "@playwright/test";
 import { E2E_PASSWORD, WEB_URL } from "./env";
 
-export async function signUp(page: Page, email: string): Promise<void> {
+export async function signUp(page: Page, email: string, timezone = "Europe/Madrid"): Promise<void> {
   const handle = email.split("@")[0]!;
   const response = await page.request.post("/api/auth/sign-up/email", {
     headers: { origin: WEB_URL },
-    data: { name: handle, email, password: E2E_PASSWORD, handle, timezone: "Europe/Madrid" },
+    data: { name: handle, email, password: E2E_PASSWORD, handle, timezone },
   });
   expect(response.status()).toBe(200);
 }

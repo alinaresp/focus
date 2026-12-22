@@ -4,24 +4,23 @@
 // los filtros, en el orden elegido. Filtros y orden viven en la URL (params.ts); filtra y ordena el
 // servidor. Se puede mover una tarea de columna sin salir de la lista; el resto se hace en la tarea.
 import type { TaskFilterOptions, TaskList, TaskListQuery } from "@foco/core";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useQueryStates } from "nuqs";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
-import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
 import { useOnBoard } from "../board/board-place";
-import { type MoveChoice, MoveDialog } from "../board/move-dialog";
+import { MoveDialog } from "../board/move-dialog";
 import { isTyping, useShortcutPrefs } from "../board/shortcuts";
+import { useQuickMove } from "../board/use-quick-move";
 import { taskPath } from "../shell/paths";
 import { Button } from "../ui/button";
-import { useToasts } from "../ui/toast";
 import { ListFilters } from "./list-filters";
-import { ListTable, moveButtonId } from "./list-table";
+import { ListTable } from "./list-table";
 import { type BoardParams, boardParams, listQuery } from "./params";
 
 interface ListViewProps {
@@ -47,9 +46,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
   const t = useTranslations("list");
   const board = useTranslations("board");
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
   const router = useRouter();
-  const { toast, announce } = useToasts();
   // Con una tarea abierta en el panel la URL es la suya: la lista de detrás conserva sus filtros.
   const onBoard = useOnBoard();
   const [current, setParams] = useQueryStates(boardParams);
@@ -77,61 +74,8 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
 
   // «Mover a» (FLUJO §8) y los atajos que tienen sentido fuera de su columna (DESIGN-SYSTEM §7).
   const write = data?.allowed.write === true;
-  const moveTask = useMutation(trpc.tasks.move.mutationOptions());
-  const [moveFor, setMoveFor] = useState<string | null>(null);
-  const closeMove = useCallback(() => {
-    setMoveFor((taskId) => {
-      if (taskId !== null) {
-        requestAnimationFrame(() => document.getElementById(moveButtonId(taskId))?.focus());
-      }
-      return null;
-    });
-  }, []);
-  // Si la tarea movida deja de cumplir los filtros, su fila se va con el foco: pasa a la siguiente
-  // fila que quede o, sin filas, a «Quitar filtros».
-  const movedRow = useRef<{ taskId: string; next: string[] } | null>(null);
   const tasks = data?.tasks;
-  useEffect(() => {
-    const moved = movedRow.current;
-    if (moved === null || tasks === undefined) return;
-    if (tasks.some((task) => task.id === moved.taskId)) return;
-    movedRow.current = null;
-    const active = document.activeElement;
-    if (active !== null && active !== document.body) return;
-    for (const id of [...moved.next.map(moveButtonId), CLEAR_ID]) {
-      const control = document.getElementById(id);
-      if (control !== null) return control.focus();
-    }
-  }, [tasks]);
-  async function move(key: string, columns: TaskList["columns"], choice: MoveChoice, id: string) {
-    const at = tasks?.findIndex((task) => task.id === id) ?? -1;
-    const around = (tasks ?? []).map((task) => task.id);
-    movedRow.current = {
-      taskId: id,
-      next: [...around.slice(at + 1), ...around.slice(0, Math.max(at, 0)).reverse()],
-    };
-    try {
-      await moveTask.mutateAsync({
-        taskId: id,
-        columnId: choice.columnId,
-        ...(choice.position === "top" ? { afterTaskId: null } : {}),
-      });
-      const column = columns.find((other) => other.id === choice.columnId);
-      announce(board("movedShort", { key, column: column?.name ?? "" }));
-    } catch (caught) {
-      const gone = apiError(caught).code === "NOT_FOUND";
-      toast(
-        gone
-          ? { message: board("moveGone", { key }) }
-          : {
-              message: t("moveFailed", { key }),
-              action: { label: board("retry"), run: () => void move(key, columns, choice, id) },
-            },
-      );
-    } finally {
-      await queryClient.invalidateQueries(trpc.tasks.pathFilter());
-    }
-  }
+  const { moveFor, openMove, closeMove, move } = useQuickMove(tasks, CLEAR_ID);
 
   const region = useRef<HTMLElement>(null);
   const prefs = useShortcutPrefs();
@@ -148,7 +92,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
         event.key.toLowerCase() === key && (!event.shiftKey || /^[0-9]$/.test(key));
       if (isKey(prefs.moveKey)) {
         event.preventDefault();
-        setMoveFor(task.id);
+        openMove(task.id);
       } else if (isKey(prefs.editKey)) {
         event.preventDefault();
         router.push(taskPath(task.key), { scroll: false });
@@ -156,7 +100,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
     };
     element.addEventListener("keydown", onKey);
     return () => element.removeEventListener("keydown", onKey);
-  }, [prefs, router, tasks, write]);
+  }, [openMove, prefs, router, tasks, write]);
 
   const filtered = Object.keys(query).some((name) => name !== "sort" && name !== "direction");
   const clear = () =>
@@ -212,7 +156,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
           sort={query.sort ?? "position"}
           direction={query.direction ?? "asc"}
           onSort={(orden, sentido) => void setParams({ orden, sentido })}
-          onMove={write ? setMoveFor : null}
+          onMove={write ? openMove : null}
         />
       )}
       {data === undefined || moving === undefined || !write ? null : (
@@ -220,7 +164,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
           card={moving}
           columns={data.columns}
           onClose={closeMove}
-          onMove={(choice) => void move(moving.key, data.columns, choice, moving.id)}
+          onMove={(choice) => void move(moving, data.columns, choice)}
         />
       )}
     </section>

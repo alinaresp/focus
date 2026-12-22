@@ -17,6 +17,7 @@ import { Forbidden, Invalid, NotFound } from "../../errors";
 import { DUE_GROUPS, type DueGroup, GROUP_LIMIT } from "../../schemas/task-list";
 import { accountCalendar, dueSql } from "../../work/calendar";
 import { cardExtras } from "../../work/cards";
+import { peopleOf, type TaskPerson } from "../../work/people";
 import { cardFields, type TaskCard } from "../../work/task-card";
 import { guestGrantReaches } from "../../work/tasks";
 import { readUseCase } from "../define";
@@ -33,6 +34,8 @@ export interface MyTasks {
   today: string;
   weekEnd: string;
   groups: Record<DueGroup, MyTask[]>;
+  /** Los asignados de las tareas devueltas: los ve quien puede leer la tarea. */
+  people: TaskPerson[];
   /** Si el grupo sigue tras lo devuelto: se pide con `group` y `offset`. */
   more: Record<DueGroup, boolean>;
 }
@@ -156,6 +159,10 @@ export const myTasks = readUseCase(
       today: calendar.today.toString(),
       weekEnd: calendar.weekEnd.toString(),
       groups,
+      people: await peopleOf(
+        tx,
+        [...extras.values()].flatMap((extra) => extra.assigneeIds),
+      ),
       more,
     };
   },

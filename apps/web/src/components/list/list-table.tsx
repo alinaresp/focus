@@ -28,14 +28,12 @@ import {
 import { CategoryIcon } from "../board/category-icon";
 import { cardLinkId } from "../board/task-card";
 import { Assignees, type CardPerson, DueChip, PriorityLabel, Progress } from "../board/task-meta";
+import { moveButtonId } from "../board/use-quick-move";
 import { taskPath } from "../shell/paths";
 import type { BoardParams } from "./params";
 
 type Sort = NonNullable<BoardParams["orden"]>;
 type Direction = NonNullable<BoardParams["sentido"]>;
-
-/** Id del botón «Mover a» de una fila: al cerrar el diálogo, el foco vuelve a él. */
-export const moveButtonId = (taskId: string) => `mover-${taskId}`;
 
 const ROW_HEIGHT = 64;
 const features = tableFeatures({ rowSortingFeature });

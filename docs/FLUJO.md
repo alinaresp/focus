@@ -202,7 +202,8 @@ flowchart LR
 - Los bocetos muestran la navegación completa (F3); en F1 solo aparecen Tablero, Lista y Yo, y la campana y la búsqueda llegan con su fase.
 - Incluye subtareas asignadas (con el título del padre debajo) y excluye proyectos archivados, la papelera y lo terminado (columnas de categoría hecha o cerrada). Tras "Esta semana" va "Más adelante" (vence después del domingo) y al final "Sin fecha" (DP-19). "Hoy" y "Esta semana" (lunes a domingo) se calculan en la zona horaria de la cuenta.
 - Grupos plegables; los vacíos no se muestran. "Foco de hoy" (F2) y "Observadas con actividad" (F3) se añaden como grupos al final.
-- Estado vacío: "No tienes tareas asignadas" con enlace al último tablero.
+- Estado vacío: "No tienes tareas asignadas" con enlace al último tablero abierto en ese dispositivo o, si no hay o ya no se ve, al primero.
+- Cada tarea se abre en su página y ofrece «Mover a»; al terminarla sale de la lista. Un grupo con más de 200 tareas se completa con "Ver más".
 
 ### 7. Tablero
 

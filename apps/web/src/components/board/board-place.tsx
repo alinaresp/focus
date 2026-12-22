@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { rememberBoard } from "./last-board";
 
 const Place = createContext<RefObject<string | null> | null>(null);
 
@@ -30,6 +31,7 @@ export function BoardPlace({ children }: { children: ReactNode }) {
     // Tal como está escrita: `search` solo avisa de que ha cambiado (reescribe las comas).
     if (onBoard && search !== null) {
       place.current = `${window.location.pathname}${window.location.search}`;
+      rememberBoard(window.location.pathname);
     }
   }, [onBoard, search]);
   return <Place value={place}>{children}</Place>;
