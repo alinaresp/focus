@@ -117,7 +117,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): ✨ listar tareas con filtros y zona horaria de la cuenta`
 
 #### F1-T10 · Router tRPC de trabajo y límite por sesión
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** procedimientos de estructura, columnas y tareas; limitador por sesión; el servidor revalida todo id que llega de un arrastre. Procedimientos delgados sobre los casos de uso; el limitador es `rate-limiter-flexible` (D19).
 - **Tests primero:** `api.rate-limit-per-session`, `dnd.drag-data-not-trusted` (por API), `escalation.guest-comment-grant-cannot-edit-title` (por tRPC directo; F1-T08 lo cubrió en el núcleo).
 - **Commit:** `feat(api): ✨ router tRPC de estructura y tareas con límite por sesión`

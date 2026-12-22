@@ -1,7 +1,7 @@
 // La sesión que lee tRPC renueva sus cookies: cuando la cacheada falta o caducó, Better Auth la
 // vuelve a emitir al leer la sesión de la base, y la respuesta de tRPC la lleva al navegador.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createLogger, createWorkspace } from "@foco/core";
+import { createLogger, createSessionLimiter, createWorkspace, RateLimited } from "@foco/core";
 import { createTestAuth } from "../../core/test/auth";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createApiCaller, createApiHandler } from "./handler";
@@ -222,4 +222,16 @@ test("respuestas fuera de orden: con la cookie cacheada antigua, el activo es el
   // dice «sin activo», la base dice Zeta; vale la base.
   const cached = await sessionReaderFrom(t.auth, db)(new Headers({ cookie }), false, null);
   expect(cached?.activeWorkspaceId).toBe(zeta.workspaceId);
+});
+
+test("api.rate-limit-per-session: agotado el cupo, la sesión se rechaza antes de leer el activo", async () => {
+  const t = createTestAuth(db, ["rita@foco.test"]);
+  const cookie = (await t.signedIn("rita@foco.test")).join("; ");
+  const limiter = createSessionLimiter({ points: 2, durationSeconds: 60 });
+  const reader = sessionReaderFrom(t.auth, db, limiter);
+  const first = await reader(new Headers({ cookie }), false, null);
+  expect(first).not.toBeNull();
+  await limiter.consume(first!.sessionId);
+  await limiter.consume(first!.sessionId);
+  await expect(reader(new Headers({ cookie }), false, null)).rejects.toBeInstanceOf(RateLimited);
 });

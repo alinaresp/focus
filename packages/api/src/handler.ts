@@ -1,6 +1,11 @@
 // Manejador HTTP del router para la ruta `/api/trpc` de la web. El `requestId` se genera antes que
 // el contexto: un fallo al crearlo también queda en el log con él (onError) y en la respuesta.
-import { type createLogger, errorDiagnostics } from "@foco/core";
+import {
+  createSessionLimiter,
+  type createLogger,
+  errorDiagnostics,
+  type SessionLimiter,
+} from "@foco/core";
 import { TRPC_ERROR_CODES_BY_KEY } from "@trpc/server/rpc";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { ERROR_MESSAGES } from "./errors";
@@ -13,6 +18,21 @@ export interface ApiHandlerOptions {
   services: Services;
   readSession: SessionReader;
   log: ReturnType<typeof createLogger>;
+  /** Límite por sesión (D51); la web pasa el mismo a `sessionReaderFrom`. Sin él, uno propio de
+   * estas opciones, compartido por el manejador y el llamador creados con ellas. */
+  limiter?: SessionLimiter;
+}
+
+const limiters = new WeakMap<ApiHandlerOptions, SessionLimiter>();
+
+function limiterOf(options: ApiHandlerOptions): SessionLimiter {
+  if (options.limiter !== undefined) return options.limiter;
+  let limiter = limiters.get(options);
+  if (limiter === undefined) {
+    limiter = createSessionLimiter();
+    limiters.set(options, limiter);
+  }
+  return limiter;
 }
 
 /**
@@ -62,6 +82,7 @@ export function createApiCaller(options: ApiHandlerOptions) {
       log: options.log,
       services: options.services,
       session: sessionOnce(options.readSession, headers, null),
+      limitSession: limiterOf(options),
     });
 }
 
@@ -119,6 +140,7 @@ export function createApiHandler(options: ApiHandlerOptions) {
         log: options.log,
         services: options.services,
         session: sessionOnce(options.readSession, request.headers, resHeaders),
+        limitSession: limiterOf(options),
       }),
       responseMeta: () => ({ headers: new Headers([["cache-control", NO_STORE]]) }),
       onError: ({ error, ctx, path }) => {

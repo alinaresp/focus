@@ -1,11 +1,25 @@
-// trash.hidden-everywhere (API): hoy ningún procedimiento lista ni devuelve tareas. Este test es la
-// alarma: cuando aparezca un router nuevo, falla hasta que se añada aquí la comprobación de que no
-// muestra tareas en la papelera (TESTING-ADVERSARIAL §4.11, el test crece con cada cliente).
+// trash.hidden-everywhere (API): es la alarma de los routers. Cuando aparece uno nuevo, falla hasta
+// que se revisa si lista o devuelve tareas y se cubre su caso (TESTING-ADVERSARIAL §4.11, el test
+// crece con cada cliente). Hoy solo `tasks.list` y `tasks.mine` devuelven tareas: los cubren
+// work.test.ts por HTTP y list.test.ts y mine.test.ts en el núcleo. Los demás no leen tareas o, al
+// escribir, devuelven solo ids y contadores.
 import { expect, test } from "bun:test";
 import { appRouter } from "./router";
 
-/** Routers comprobados: ninguno lee tareas. */
-const CHECKED = ["invitations", "people", "session", "workspaces"];
+/** Routers revisados. */
+const CHECKED = [
+  "boards",
+  "checklists",
+  "columns",
+  "folders",
+  "invitations",
+  "people",
+  "projects",
+  "session",
+  "tags",
+  "tasks",
+  "workspaces",
+];
 
 test("trash.hidden-everywhere: todo router de la API está revisado", () => {
   expect(Object.keys(appRouter._def.record).sort()).toEqual(CHECKED);

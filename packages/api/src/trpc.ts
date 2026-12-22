@@ -1,6 +1,6 @@
 // Instancia de tRPC de Foco. Todo procedimiento parte de `procedure`, cuyo primer middleware traduce
 // los errores (errors.ts) y registra el detalle; el formateador solo deja salir lo público.
-import { type Actor, errorDiagnostics, type createLogger } from "@foco/core";
+import { type Actor, errorDiagnostics, type createLogger, type SessionLimiter } from "@foco/core";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import { TRPC_ERROR_CODES_BY_KEY } from "@trpc/server/rpc";
@@ -14,6 +14,8 @@ export interface Context {
   /** La sesión se lee al usarla, dentro de los middlewares: si falla, el error pasa por
    * `translateErrors` y queda en el log con el `requestId`. */
   session: (fresh: boolean) => Promise<SessionInfo | null>;
+  /** Límite por sesión (D19): cada procedimiento con sesión gasta un punto. */
+  limitSession: SessionLimiter;
 }
 
 const t = initTRPC.context<Context>().create({
@@ -68,6 +70,7 @@ function withSession(fresh: boolean) {
   return procedure.use(async ({ ctx, next }) => {
     const session = await ctx.session(fresh);
     if (session === null) throw new TRPCError({ code: "UNAUTHORIZED" });
+    await ctx.limitSession.consume(session.sessionId);
     const actor: Actor = {
       via: "session",
       userId: session.userId,

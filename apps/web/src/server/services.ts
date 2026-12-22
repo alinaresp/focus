@@ -2,7 +2,14 @@
 // `next build` importa las rutas sin variables de entorno. Si la configuración no vale, el proceso
 // sale con 1 antes de aceptar peticiones.
 import { createApiCaller, createApiHandler, sessionReaderFrom } from "@foco/api";
-import { connectDb, createAuth, createDevMailbox, createLogger, loadEnvOrExit } from "@foco/core";
+import {
+  connectDb,
+  createAuth,
+  createDevMailbox,
+  createLogger,
+  createSessionLimiter,
+  loadEnvOrExit,
+} from "@foco/core";
 import { chooseTransport, createMailer } from "@foco/email";
 
 function build() {
@@ -29,10 +36,13 @@ function build() {
     mailer,
     log,
   });
+  // Un cupo por sesión (D51) para la API y las páginas, que también lo mira antes de leer la base.
+  const limiter = createSessionLimiter();
   const apiOptions = {
     services: { db, appUrl: env.APP_URL, signupEmails: env.FOCO_SIGNUP_EMAILS, mailer },
-    readSession: sessionReaderFrom(auth, db),
+    readSession: sessionReaderFrom(auth, db, limiter),
     log,
+    limiter,
   };
   const api = createApiHandler(apiOptions);
   /** El router llamado desde una página, con la sesión de sus cabeceras. */
