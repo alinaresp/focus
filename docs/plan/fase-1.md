@@ -111,7 +111,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): 🛂 aplicar grants de proyecto y tarea a cada operación`
 
 #### F1-T09 · Consultas de lista y Mis tareas con zona horaria
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** listados de tablero y lista con filtros y orden; "Mis tareas" agrupada en Vencidas, Hoy, Esta semana y Sin fecha con la zona de la cuenta y la semana de lunes a domingo, incluyendo subtareas y excluyendo proyectos archivados. Hoy y esta semana se calculan en el servidor.
 - **Tests primero:** `dates.today-uses-account-timezone`, `trash.hidden-everywhere` (casos de listado), `escalation.guest-task-grant-cannot-list-board` (con el listado del tablero; F1-T08 lo cubrió con lo que ya leía el tablero).
 - **Commit:** `feat(core): ✨ listar tareas con filtros y zona horaria de la cuenta`

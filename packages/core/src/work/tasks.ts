@@ -9,7 +9,7 @@
 // movimiento con la tarea ya bloqueada esperaría la columna que un borrado de columna tiene, y el
 // borrado esperaría la tarea: un ciclo que ningún test puede forzar (no hay sentencia entre ambos
 // bloqueos donde abrir la ventana), por eso queda escrito aquí.
-import { and, eq, ne, or, sql } from "drizzle-orm";
+import { and, eq, ne, or, type SQL, sql } from "drizzle-orm";
 import { type Actor, authorize, type ResolvedResource } from "../auth/can";
 import type { Tx } from "../db/client";
 import { member, organization } from "../db/schema/auth";
@@ -28,6 +28,19 @@ export type ResolvedTask = Extract<ResolvedResource, { kind: "task" }> & {
 };
 
 const TASK_KEY = /^([A-Za-z]{2,5})-([1-9]\d{0,8})$/;
+
+/**
+ * Algún grant del usuario alcanza la fila de `tasks` de la consulta (con `boards` unida): sobre su
+ * proyecto, ella o su padre. Es la regla de lectura de un guest en `can()`, como filtro SQL para
+ * resolver y listar sin traer lo que luego se descartaría; `can()` sigue decidiendo (TRD D49).
+ */
+export function guestGrantReaches(userId: string): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${grants} WHERE ${grants.userId} = ${userId}
+    AND ${grants.workspaceId} = ${tasks.workspaceId}
+    AND ((${grants.resourceType} = 'project' AND ${grants.resourceId} = ${boards.projectId})
+      OR (${grants.resourceType} = 'task'
+        AND ${grants.resourceId} IN (${tasks.id}, ${tasks.parentId}))))`;
+}
 
 /**
  * El id de la tarea que nombra `ref` (UUID o clave); `null` si no existe. Con un actor, solo entre
@@ -62,19 +75,7 @@ async function taskIdOf(tx: Tx, ref: string, actor?: Actor): Promise<string | nu
       member,
       and(eq(member.organizationId, tasks.workspaceId), eq(member.userId, actor.userId)),
     )
-    .where(
-      and(
-        named,
-        or(
-          ne(member.role, "guest"),
-          sql`EXISTS (SELECT 1 FROM ${grants} WHERE ${grants.userId} = ${actor.userId}
-            AND ${grants.workspaceId} = ${tasks.workspaceId}
-            AND ((${grants.resourceType} = 'project' AND ${grants.resourceId} = ${boards.projectId})
-              OR (${grants.resourceType} = 'task'
-                AND ${grants.resourceId} IN (${tasks.id}, ${tasks.parentId}))))`,
-        ),
-      ),
-    );
+    .where(and(named, or(ne(member.role, "guest"), guestGrantReaches(actor.userId))));
   return row?.id ?? null;
 }
 

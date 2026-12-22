@@ -208,7 +208,7 @@ Recorridos: [FLUJO §6 a §8](./FLUJO.md#f1--tareas-y-kanban-historia-h1).
 3. Los proyectos no se borran; los tableros y las carpetas solo se borran vacíos (DP-17). *(F1)*
 4. Columnas configurables por tablero (owner y admin), cada una con su categoría. *(F1)*
 5. Vistas de tablero (Kanban) y de lista con filtros y orden compartibles por URL. *(F1)*
-6. "Mis tareas" (`/me`): tareas asignadas a mí en Vencidas, Hoy, Esta semana y Sin fecha, calculadas en la zona horaria de la cuenta. Es la pantalla de inicio en móvil. Versión mínima en F0 (DP-14); completa en F1; "Foco de hoy" en F2; "Observadas con actividad reciente" en F3. *(F0, F1, F2, F3)*
+6. "Mis tareas" (`/me`): tareas asignadas a mí y sin terminar en Vencidas, Hoy, Esta semana, Más adelante y Sin fecha (DP-19), calculadas en la zona horaria de la cuenta. Es la pantalla de inicio en móvil. Versión mínima en F0 (DP-14); completa en F1; "Foco de hoy" en F2; "Observadas con actividad reciente" en F3. *(F0, F1, F2, F3)*
 7. Vistas de calendario y gantt. *(F4)*
 
 ---
@@ -484,3 +484,4 @@ Cada decisión con su fecha y motivo. Cambiar una es tachar la entrada y añadir
 | DP-16 | 2026-12-20 | La administración (personas, accesos, tokens, automatizaciones, purga) solo desde la web. | Reduce lo que puede hacer un token filtrado. | — |
 | DP-17 | 2026-12-20 | Los proyectos no se borran, se archivan; tableros y carpetas solo se borran vacíos. | Ninguna tarea se pierde por borrar su contenedor. | D27 |
 | DP-18 | 2026-12-21 | Vista de papelera mínima en F1 (lista y "Restaurar"); purga y "Eliminar para siempre" en F3. | Sin vista, una tarea enviada sin querer es inalcanzable si no se recuerda su clave. | — |
+| DP-19 | 2026-12-22 | "Mis tareas" añade el grupo "Más adelante" (vence después de este domingo) y oculta lo terminado (columnas de categoría hecha o cerrada). | Nada asignado y pendiente queda fuera de `/me`, y lo hecho no ocupa sitio en "Vencidas". | Solo los cuatro grupos; mostrar lo terminado en su grupo. |

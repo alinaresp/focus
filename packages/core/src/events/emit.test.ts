@@ -132,6 +132,16 @@ describe("events.no-notify-on-rollback", () => {
     expect(await sqlState(() => sneaky(db, undefined))).toBe("25006");
   });
 
+  test("un caso de uso de lectura ve una sola instantánea (REPEATABLE READ)", async () => {
+    const level = readUseCase("test.readSnapshot", async (tx: Tx) => {
+      const result = (await tx.execute(
+        sql`SELECT current_setting('transaction_isolation') AS level`,
+      )) as unknown as { rows: { level: string }[] };
+      return result.rows[0]!.level;
+    });
+    expect(await level(db, undefined)).toBe("repeatable read");
+  });
+
   test("un caso de uso que confirma emite un NOTIFY con su seq, tras el commit", async () => {
     const ok = writeUseCase("test.emits", async (ctx) => {
       const emitted = await ctx.emit(deleted());

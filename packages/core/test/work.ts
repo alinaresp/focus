@@ -93,6 +93,10 @@ export async function addTask(
     parentId?: string;
     title?: string;
     position?: string;
+    priority?: string;
+    startDate?: string;
+    dueDate?: string;
+    dueTime?: string;
   },
 ): Promise<{ id: string; number: number }> {
   return db.transaction(async (tx) => {
@@ -124,6 +128,10 @@ export async function addTask(
         parentId: input.parentId ?? null,
         title: input.title ?? `Tarea ${number}`,
         position: input.position ?? generateKeyBetween(last?.position ?? null, null),
+        ...(input.priority === undefined ? {} : { priority: input.priority }),
+        ...(input.startDate === undefined ? {} : { startDate: input.startDate }),
+        ...(input.dueDate === undefined ? {} : { dueDate: input.dueDate }),
+        ...(input.dueTime === undefined ? {} : { dueTime: input.dueTime }),
       })
       .returning({ id: tasks.id });
     return { id: row!.id, number };

@@ -81,7 +81,9 @@ export function writeUseCase<I, O>(
 }
 
 /** Caso de uso de lectura: corre en una transacción `READ ONLY`, así que Postgres rechaza
- * cualquier escritura y nada puede cambiar sin pasar por `writeUseCase`. */
+ * cualquier escritura y nada puede cambiar sin pasar por `writeUseCase`; y `REPEATABLE READ`, así
+ * que todas sus consultas ven la misma instantánea (columnas y tarjetas de un tablero, los grupos
+ * de Mis tareas). En solo lectura no hay fallos de serialización. */
 export function readUseCase<I, O>(
   name: string,
   run: (tx: Tx, input: I) => Promise<O>,
@@ -99,7 +101,7 @@ export function readUseCase<I, O>(
           throw new Error(`${name}: un caso de uso de lectura necesita READ ONLY`);
         return run(tx, input);
       },
-      { accessMode: "read only" },
+      { accessMode: "read only", isolationLevel: "repeatable read" },
     );
   return Object.assign(operation, { [USE_CASE]: { kind: "read", name } as UseCaseInfo });
 }

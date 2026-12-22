@@ -200,7 +200,7 @@ flowchart LR
 ```
 
 - Los bocetos muestran la navegación completa (F3); en F1 solo aparecen Tablero, Lista y Yo, y la campana y la búsqueda llegan con su fase.
-- Incluye subtareas asignadas (con el título del padre debajo) y excluye proyectos archivados y la papelera. "Hoy" y "Esta semana" (lunes a domingo) se calculan en la zona horaria de la cuenta.
+- Incluye subtareas asignadas (con el título del padre debajo) y excluye proyectos archivados, la papelera y lo terminado (columnas de categoría hecha o cerrada). Tras "Esta semana" va "Más adelante" (vence después del domingo) y al final "Sin fecha" (DP-19). "Hoy" y "Esta semana" (lunes a domingo) se calculan en la zona horaria de la cuenta.
 - Grupos plegables; los vacíos no se muestran. "Foco de hoy" (F2) y "Observadas con actividad" (F3) se añaden como grupos al final.
 - Estado vacío: "No tienes tareas asignadas" con enlace al último tablero.
 
