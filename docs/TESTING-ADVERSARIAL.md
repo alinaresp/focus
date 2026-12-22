@@ -21,7 +21,7 @@
 | MCP | `foco mcp` real por stdio | Cliente del SDK de MCP | Instancia efímera |
 | E2E | Navegador, táctil, teclado, accesibilidad | Playwright + axe | Instancia efímera con `next build`, `next start` y `FOCO_ENV=test` (emails al buzón local), sobre una base `foco_e2e_<aleatorio>` que `bun run test:e2e` crea, migra y borra |
 
-**Fixture estándar** (`core/test/fixtures/world.ts`): dos workspaces (`FOC` y `OTR`); en `FOC` un owner, un admin, un member y tres guests (con grant `view` de proyecto, `comment` de tarea y `edit` de proyecto); en `OTR` una cuenta que no es miembro de `FOC`; tokens con cada combinación de scopes, uno revocado y uno caducado. Cada test de la sección 4 parte de este mundo.
+**Fixture estándar** (`core/test/fixtures/world.ts`): dos workspaces (`FOC` y `OTR`); en `FOC` un owner, un admin, un member y tres guests (con grant `view` de proyecto, `comment` de tarea y `edit` de proyecto); en `OTR` una cuenta que no es miembro de `FOC`; tokens con cada combinación de scopes, uno revocado y uno caducado. Desde F1, también trabajo real: en `FOC`, el proyecto de los grants de proyecto con un tablero suelto y otro en una carpeta, la tarea del grant de tarea con una subtarea y otro proyecto sin grants; en `OTR`, un proyecto con su tablero y una tarea. Cada test de la sección 4 parte de este mundo.
 
 ## 3. Atacantes
 

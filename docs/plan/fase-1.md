@@ -63,7 +63,7 @@ prd: docs/PRD.md
 **Objetivo:** que `core` y el router tRPC creen, editen, muevan, transfieran y envíen a la papelera estructura y tareas con los permisos de rol y de grant.
 
 #### F1-T01 · Esquema de trabajo
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** tablas `projects`, `folders`, `boards`, `columns`, `tasks` (fechas `date` + `time` opcional, `parent_id` con trigger de un solo nivel), `task_assignees`, `tags`, `task_tags`, `checklists`, `checklist_items` ([TRD §5](../TRD.md#5-modelo-de-datos)). Amplía el mundo de pruebas con proyectos, tableros y tareas en `FOC` y `OTR`. Fechas sin zona (D25) y trigger de un solo nivel (D26).
 - **Tests primero:** `tasks.subtask-single-level` (nivel de base).
 - **Commit:** `feat(db): 🗃️ esquema de proyectos, carpetas, tableros, columnas y tareas`
@@ -298,4 +298,4 @@ Se marca verificada en la tarea de cierre (F1-T26).
 
 | ID | Fecha | Documento y sección | Qué dice | Qué se hace | Por qué | Documento a corregir |
 |---|---|---|---|---|---|---|
-| — | — | — | Sin desvíos todavía. | — | — | — |
+| DV-F1-01 | 2026-12-22 | Este plan, §1 | F1 empieza con F0 cerrada y `develop` fusionada a `main`. | F1 empieza desde `develop` con F0-T23 hecha; `develop` se fusiona a `main` cuando el autor complete F0-T22 en Coolify. | F0-T22 depende de cuentas del autor (VPS, dominio, Resend); todo lo demás de F0 está hecho y en verde, y F1 no depende del despliegue. | Ninguno: se cumple al fusionar. |

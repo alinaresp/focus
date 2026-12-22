@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { type Actor, createJobs, createLogger, EVENT_PROCESS } from "@foco/core";
 import type { ServerMessage } from "@foco/core/realtime-protocol";
 import { APP_URL, createTestAuth } from "../../../packages/core/test/auth";
-import { addGrantTargets } from "../../../packages/core/test/grant-targets";
+import { addGrantableResources } from "../../../packages/core/test/work";
 import { createPgTestDb } from "../../../packages/core/test/pg";
 import { startWorker, type Worker } from "../src/worker";
 
@@ -65,7 +65,9 @@ export async function setUp(options: { listen: boolean }) {
 
   async function grantView(workspaceId: string, userId: string, grantedBy: string) {
     const project = crypto.randomUUID();
-    await addGrantTargets(db, [{ resourceType: "project", resourceId: project, workspaceId }]);
+    await addGrantableResources(db, [
+      { resourceType: "project", resourceId: project, workspaceId },
+    ]);
     await db.execute(sql`INSERT INTO grants (user_id, workspace_id, resource_type, resource_id,
                          level, granted_by)
                          VALUES (${userId}, ${workspaceId}, 'project', ${project}, 'view',

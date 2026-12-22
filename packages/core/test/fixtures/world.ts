@@ -1,14 +1,18 @@
 // Mundo estándar de TESTING-ADVERSARIAL §2: dos workspaces, FOC y OTR. En FOC, un owner, un admin,
 // un member y tres guests con grant (view de proyecto, comment de tarea, edit de proyecto); en OTR,
-// una cuenta que no es miembro de FOC. Proyectos y tareas aún no existen (llegan en F1): los grants
-// apuntan a ids fijos que F1 convertirá en recursos reales (registrados en `grant_targets`). Hay
-// una invitación pendiente de `outsider` a FOC. Los tokens llegan con F2-T06.
+// una cuenta que no es miembro de FOC. Hay una invitación pendiente de `outsider` a FOC. Los tokens
+// llegan con F2-T06.
+//
+// Trabajo (F1): en FOC, el proyecto «Producto» (el de los grants de proyecto) con el tablero
+// «Tablero» fuera de carpetas y la carpeta «Lanzamiento» con el tablero «Campaña»; la tarea de los
+// grants de tarea («Portada», en «Tablero») tiene una subtarea. «Interno» es otro proyecto de FOC,
+// sin grants, y «Ajeno» el de OTR. Cada tablero tiene una columna por categoría.
 import { sql } from "drizzle-orm";
 import type { GrantLevel, GrantResourceType, MemberRole } from "../../src/auth/roles";
 import { invitation, member, organization, user } from "../../src/db/schema/auth";
 import { grants } from "../../src/db/schema/grants";
 import type { TestDb } from "../db";
-import { addGrantTargets } from "../grant-targets";
+import { addBoard, addFolder, addProject, addTask } from "../work";
 
 export const WORLD_RESOURCES = {
   project: "0190a000-0000-7000-8000-000000000001",
@@ -79,12 +83,7 @@ export async function createWorld(db: TestDb) {
     return { foc: foc!, otr: otr! };
   });
 
-  await addGrantTargets(db, [
-    { resourceType: "project", resourceId: WORLD_RESOURCES.project, workspaceId: foc.id },
-    { resourceType: "task", resourceId: WORLD_RESOURCES.task, workspaceId: foc.id },
-    { resourceType: "project", resourceId: SPARE_RESOURCES.focProject, workspaceId: foc.id },
-    { resourceType: "project", resourceId: SPARE_RESOURCES.otrProject, workspaceId: otr.id },
-  ]);
+  const work = await createWork(db, foc.id, otr.id);
   // Invitación pendiente de `outsider` a Foco como member, de parte del owner.
   const [pending] = await db
     .insert(invitation)
@@ -104,6 +103,104 @@ export async function createWorld(db: TestDb) {
     resources: WORLD_RESOURCES,
     spare: SPARE_RESOURCES,
     invitations: { outsiderToFoc: pending!.id },
+    work,
+  };
+}
+
+async function createWork(db: TestDb, foc: string, otr: string) {
+  await addProject(db, {
+    workspaceId: foc,
+    id: WORLD_RESOURCES.project,
+    name: "Producto",
+    slug: "producto",
+  });
+  const tablero = await addBoard(db, {
+    workspaceId: foc,
+    projectId: WORLD_RESOURCES.project,
+    name: "Tablero",
+    slug: "tablero",
+  });
+  const lanzamiento = await addFolder(db, {
+    projectId: WORLD_RESOURCES.project,
+    name: "Lanzamiento",
+  });
+  const campana = await addBoard(db, {
+    workspaceId: foc,
+    projectId: WORLD_RESOURCES.project,
+    folderId: lanzamiento,
+    name: "Campaña",
+    slug: "campana",
+    position: "a1",
+  });
+  const portada = await addTask(db, {
+    workspaceId: foc,
+    boardId: tablero.boardId,
+    columnId: tablero.columns.not_started,
+    id: WORLD_RESOURCES.task,
+    title: "Portada",
+  });
+  const texto = await addTask(db, {
+    workspaceId: foc,
+    boardId: tablero.boardId,
+    columnId: tablero.columns.active,
+    title: "Texto",
+  });
+  const boceto = await addTask(db, {
+    workspaceId: foc,
+    boardId: tablero.boardId,
+    columnId: tablero.columns.not_started,
+    parentId: portada.id,
+    title: "Boceto",
+  });
+  const anuncio = await addTask(db, {
+    workspaceId: foc,
+    boardId: campana.boardId,
+    columnId: campana.columns.not_started,
+    title: "Anuncio",
+  });
+
+  await addProject(db, {
+    workspaceId: foc,
+    id: SPARE_RESOURCES.focProject,
+    name: "Interno",
+    slug: "interno",
+  });
+  const interno = await addBoard(db, {
+    workspaceId: foc,
+    projectId: SPARE_RESOURCES.focProject,
+    name: "General",
+    slug: "general",
+  });
+  const nomina = await addTask(db, {
+    workspaceId: foc,
+    boardId: interno.boardId,
+    columnId: interno.columns.not_started,
+    title: "Nómina",
+  });
+
+  await addProject(db, {
+    workspaceId: otr,
+    id: SPARE_RESOURCES.otrProject,
+    name: "Ajeno",
+    slug: "ajeno",
+  });
+  const ajeno = await addBoard(db, {
+    workspaceId: otr,
+    projectId: SPARE_RESOURCES.otrProject,
+    name: "General",
+    slug: "general",
+  });
+  const factura = await addTask(db, {
+    workspaceId: otr,
+    boardId: ajeno.boardId,
+    columnId: ajeno.columns.not_started,
+    title: "Factura",
+  });
+
+  return {
+    folders: { lanzamiento },
+    boards: { tablero, campana, interno, ajeno },
+    tasks: { portada, texto, boceto, anuncio, nomina, factura },
   };
 }
 

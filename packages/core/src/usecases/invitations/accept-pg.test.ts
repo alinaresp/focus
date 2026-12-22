@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
-import { addGrantTargets } from "../../../test/grant-targets";
+import { addGrantableResources } from "../../../test/work";
 import { session } from "../../../test/invitations";
 import { createPgTestDb, waitForBackend } from "../../../test/pg";
 import { invitation, member, organization, user } from "../../db/schema/auth";
@@ -35,7 +35,7 @@ beforeAll(async () => {
     await tx.insert(member).values({ organizationId: ws!.id, userId: owner, role: "owner" });
     return ws!.id;
   });
-  await addGrantTargets(db, [
+  await addGrantableResources(db, [
     { resourceType: "project", resourceId: PROJECT, workspaceId },
     { resourceType: "task", resourceId: TASK, workspaceId },
   ]);
@@ -212,7 +212,7 @@ test("borrar el workspace mientras alguien acepta: ambos terminan, sin interbloq
     return ws!.id;
   });
   const doomedProject = "0190a000-0000-7000-8000-0000000000a3";
-  await addGrantTargets(db, [
+  await addGrantableResources(db, [
     { resourceType: "project", resourceId: doomedProject, workspaceId: doomed },
   ]);
   const userId = await account("condenada");
@@ -227,8 +227,11 @@ test("borrar el workspace mientras alguien acepta: ambos terminan, sin interbloq
   // Una consulta lenta a `grant_targets` abre la ventana entre bloquear la invitación y escribir.
   await db.execute(sql`CREATE FUNCTION test_slow_true() RETURNS boolean LANGUAGE plpgsql AS $$
     BEGIN PERFORM pg_sleep(0.4); RETURN true; END $$`);
+  // La vista real de la migración 0010, con el filtro lento.
+  const targets = sql.raw(`SELECT 'project'::text AS resource_type, id AS resource_id, workspace_id
+    FROM projects UNION ALL SELECT 'task'::text, id, workspace_id FROM tasks`);
   await db.execute(sql`CREATE OR REPLACE VIEW grant_targets AS
-    SELECT resource_type, resource_id, workspace_id FROM test_grant_targets WHERE test_slow_true()`);
+    SELECT * FROM (${targets}) AS targets WHERE test_slow_true()`);
   try {
     const results = await Promise.allSettled([
       acceptInvitation(db, { actor: session(userId), invitationId: created.invitationId }),
@@ -238,8 +241,7 @@ test("borrar el workspace mientras alguien acepta: ambos terminan, sin interbloq
     ]);
     expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
   } finally {
-    await db.execute(sql`CREATE OR REPLACE VIEW grant_targets AS
-      SELECT resource_type, resource_id, workspace_id FROM test_grant_targets`);
+    await db.execute(sql`CREATE OR REPLACE VIEW grant_targets AS ${targets}`);
     await db.execute(sql`DROP FUNCTION test_slow_true()`);
   }
   expect(await db.$count(organization, eq(organization.id, doomed))).toBe(0);

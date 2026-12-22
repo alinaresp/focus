@@ -9,6 +9,7 @@ export default defineConfig({
     "./src/db/schema/grants.ts",
     "./src/db/schema/events.ts",
     "./src/db/schema/dev-mailbox.ts",
+    "./src/db/schema/work.ts",
   ],
   out: "./drizzle",
   casing: "snake_case",

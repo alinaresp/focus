@@ -71,6 +71,13 @@
       "when": 1797909166271,
       "tag": "0009_events_no_truncate",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797936021117,
+      "tag": "0010_work",
+      "breakpoints": true
     }
   ]
 }
