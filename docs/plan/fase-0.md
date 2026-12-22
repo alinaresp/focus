@@ -245,7 +245,7 @@ prd: docs/PRD.md
 - **Commit:** `fix(core): 🔒️ truncate bloqueado, altas concurrentes y sonda acotada`
 
 #### F0-T20 · Integración continua
-- [ ] Hecha
+- [x] Hecha en local: `scripts/ci.test.sh` y `scripts/ci-workflow.test.ts`. Que GitHub bloquee la fusión de un PR en rojo necesita push y la regla de rama del autor: fila 85, en F0-T22.
 - **Hace:** workflow de GitHub Actions: formato, lint, typecheck, tests, E2E, `scripts/check-secrets.sh` con clon completo (`fetch-depth: 0`), los tests de los scripts (`scripts/*.test.sh`) y validación de todos los mensajes de commit del PR. Al terminar: un job por comprobación; la fusión exige todas en verde; valida el mensaje de cada commit del PR con check-commit-msg.
 - **Tests primero:** `ci.blocks-on-failure` (rama de prueba con un fallo de cada tipo).
 - **Commit:** `ci(ci): 👷 comprobar formato, lint, tipos, tests, secretos y commits`
@@ -258,7 +258,7 @@ prd: docs/PRD.md
 
 #### F0-T22 · Despliegue, copias y restauración
 - [ ] Hecha
-- **Hace:** despliegue en Coolify siguiendo el [README](../../README.md#despliegue-en-coolify), copias diarias de base y adjuntos, `scripts/restore.sh` (`pg_dump` y `pg_restore` de la imagen `postgres` de la misma versión que el servidor, no el cliente de `dev`), y el README actualizado con lo que se haya aprendido. Requiere VPS, dominio y cuenta de Resend del autor; sin ellos, la tarea queda preparada y marcada como pendiente del autor. El primer despliegue se verifica desde la rama del hito, porque `compose.coolify.yml` aún no está en `main`; al cerrar F0, Coolify pasa a desplegar `main` y se repite `/api/health` tras la primera fusión. Al terminar: despliegue automático con migrate, web y worker; copia diaria de base y adjuntos con retención de 7 días; restore.sh probado de ida y vuelta.
+- **Hace:** despliegue en Coolify siguiendo el [README](../../README.md#despliegue-en-coolify), copias diarias de base y adjuntos, `scripts/restore.sh` (`pg_dump` y `pg_restore` de la imagen `postgres` de la misma versión que el servidor, no el cliente de `dev`), y el README actualizado con lo que se haya aprendido. Incluye la comprobación de la CI en GitHub (fila 85). Requiere VPS, dominio y cuenta de Resend del autor; sin ellos, la tarea queda preparada y marcada como pendiente del autor. El primer despliegue se verifica desde la rama del hito, porque `compose.coolify.yml` aún no está en `main`; al cerrar F0, Coolify pasa a desplegar `main` y se repite `/api/health` tras la primera fusión. Al terminar: despliegue automático con migrate, web y worker; copia diaria de base y adjuntos con retención de 7 días; restore.sh probado de ida y vuelta.
 - **Tests primero:** `ops.restore-roundtrip`.
 - **Commit:** `ci(infra): 🚀 desplegar en Coolify con copias diarias y restauración`
 
@@ -360,6 +360,8 @@ prd: docs/PRD.md
 | 82 | Revisión de F0-T17: el consumidor del outbox retiene su conexión mientras `filterRecipients` abre otra; con un pool de una sola conexión (`connectDb({ max: 1 })`) la entrega se atasca. El worker usa el tamaño por defecto (10). | Rechazar al arrancar un pool menor de 2 o pasar la transacción del outbox a los casos de uso de reparto; test. | F0-T18 (resuelto) |
 | 83 | Revisión de F0-T17: entre que `filterRecipients` decide y el worker envía, un cambio de rol confirmado en ese instante no se ve (p. ej., un admin degradado recibe una invitación ya decidida). El evento del cambio dispara la recomprobación antes de cualquier evento posterior, así que la ventana es de un solo evento ya en curso. | Decidir si se acepta (documentarlo en el TRD §8) o si el reparto debe ir bajo un candado compartido con los cambios de membresía. | F1-T19 |
 | 84 | Revisión de F0-T18: si una conexión del pool deja de responder sin cerrarse, `pingDb` devuelve 503 a tiempo, pero su `SELECT 1` sigue ocupando esa conexión; cada plazo (2 s) puede lanzar otra sonda y, con la base así de mal mucho rato, agotar el pool. | Sonda con una conexión propia con límite real (`query_timeout` y cierre al vencer), o `keepAlive` y `query_timeout` en el pool de los servicios. | F0-T19b (resuelto) |
+| 85 | Revisión de F0-T20: `ci.blocks-on-failure` se probó en local (`scripts/ci.test.sh` corre cada comprobación de `scripts/ci.sh` en un clon, en verde y con un fallo de cada tipo; `scripts/ci-workflow.test.ts` comprueba que el workflow tiene un job por comprobación). Falta verlo en GitHub. | El autor activa la regla de rama del README (Integración continua), sube una rama de prueba con un fallo, abre un PR y comprueba que el check falla y que la fusión queda bloqueada. | F0-T22 (autor) |
+| 86 | Revisión de F0-T20: `scripts/ci.test.sh` (que cada comprobación falle con su fallo plantado) solo se corre en el equipo; ningún job de GitHub lo ejecuta, así que una regresión en `scripts/ci.sh` que deje de propagar un fallo pasaría la CI. | Un job `harness` que corra `scripts/ci.test.sh` en el runner (resolviendo el dueño de los archivos del clon y el proyecto de compose del `dev` principal) y verlo en verde en GitHub. | F0-T22 (con la fila 85) |
 
 
 ## §5. Checklist de salida

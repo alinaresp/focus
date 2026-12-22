@@ -1,6 +1,8 @@
 # Spikes desechables y revisiones de Codex: nunca van al repo.
 .spikes/
 .reviews/
+# Clon de la prueba de la CI (scripts/ci.test.sh).
+.ci-test/
 
 # Dependencias y salidas de build
 node_modules/

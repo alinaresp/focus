@@ -91,6 +91,8 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | `bun run db:seed` | Datos de ejemplo |
 | `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` (desde F2) |
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
+| `scripts/ci.sh <comprobación>` | Una comprobación de la CI tal como la corre GitHub Actions, **desde el equipo** (necesita Docker): `prepare` primero; luego `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets`, `e2e`, `images` o `commits` (con `CI_BASE`) |
+| `scripts/ci.test.sh` | Prueba la CI en un clon completo en `.ci-test/`, **desde el equipo**: todas pasan en limpio y cada una falla con un fallo plantado de su tipo (lento) |
 | `scripts/check-images.sh` | Construye las imágenes de producción y arranca `compose.coolify.yml` con un Postgres de prueba, **desde el equipo** (necesita Docker): usuario sin privilegios, sin `.env` ni herramientas de compilación, salida con 1 si falta una variable, `migrate` antes de web y worker y `/api/health` en 200 |
 | `scripts/smoke-cli.sh` | Flujo completo con el binario contra una instancia efímera (desde F2) |
 
@@ -133,6 +135,12 @@ Lista única. Se validan al arrancar: si falta una obligatoria, el servicio no a
 | `SENTRY_DSN` | web, worker | No | Activa Sentry |
 
 Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WORKSPACE` sustituyen la configuración guardada por `foco auth login` y `foco workspace use`.
+
+## Integración continua
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada PR y en cada push a `develop` y `main`. Tiene un job por comprobación: `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets` (historial completo), `e2e`, `images` y, en los PR, `commits` (el mensaje de cada commit del PR). Cada job llama a `scripts/ci.sh` sobre el mismo contenedor `dev` que en local.
+
+Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una regla para `develop` y otra para `main` con **Require status checks to pass**, **Require branches to be up to date before merging** (un PR se prueba contra la base actual, no contra la que tenía) y esos nueve checks marcados como obligatorios.
 
 ## Despliegue en Coolify
 

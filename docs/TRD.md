@@ -155,11 +155,11 @@ Versiones verificadas en npm el 2026-12-20 desde el contenedor de desarrollo. **
 | Formato | `bun fmt` (estilo Prettier) | (Bun) | Biome | `--check` en CI, `--staged` en el hook (S4). |
 | Tests | `bun test` | (Bun) | Vitest 5.1.x como salida | El outbox con PGlite pasa en ambos (S5, D17). |
 | Base en tests | PGlite | 0.6.x (= PostgreSQL 19.0) | Postgres real para todo | Postgres real en WebAssembly, con plpgsql y `LISTEN/NOTIFY`. |
-| Integración real | Postgres 19 del servicio `postgres` de compose (en CI, un service container), con una base efímera por archivo de test | — | Testcontainers | pg-boss y worker contra Postgres real. Testcontainers necesitaría el socket de Docker dentro de `dev`, que equivale a root en el equipo (D29). |
+| Integración real | Postgres 19 del servicio `postgres` de compose (en CI, el mismo compose, con `scripts/ci.sh`), con una base efímera por archivo de test | — | Testcontainers | pg-boss y worker contra Postgres real. Testcontainers necesitaría el socket de Docker dentro de `dev`, que equivale a root en el equipo (D29). |
 | Propiedades | fast-check | 5.0.x | — | Permisos, orden, foco, reglas. |
 | E2E | Playwright + `@axe-core/playwright` + Lighthouse CI (`@lhci/cli`) | 1.66.x / 4.14.x / 0.18.x | Cypress | Emulación táctil y accesibilidad. |
 | Hooks de git | lefthook | 2.3.x | husky | `bun lint --staged` y `bun fmt --staged`. |
-| Secretos | gitleaks (binario en CI, última estable al crear el workflow) | — | — | Detecta `foco_pat_` en commits y grabaciones. |
+| Secretos | gitleaks (binario verificado en la imagen `dev`, que usan los hooks y la CI) | 8.30.x | — | Detecta `foco_pat_` en commits y grabaciones. |
 | Logs | pino | 10.4.x | winston | JSON estructurado; funciona en Bun. |
 | Errores | Sentry (opcional) | 11.28.x | — | Se activa con `SENTRY_DSN`. |
 | Despliegue | Coolify en el VPS, Docker Compose desde GitHub | — | Railway, Fly | Fijo por decisión del autor. |

@@ -1,0 +1,5 @@
+# Override de compose.dev.yml para la integración continua (scripts/ci.sh): sin puertos publicados,
+# así un runner o la prueba de la CI en el equipo (scripts/ci.test.sh) no chocan con otro `dev`.
+services:
+  dev:
+    ports: !reset []

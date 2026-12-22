@@ -1,0 +1,60 @@
+# Integración continua (F0-T20): un job por comprobación, todos con scripts/ci.sh, que ejecuta lo
+# mismo que en local dentro del contenedor `dev`. La fusión a develop y main exige todos en verde
+# (protección de ramas en GitHub; README, Integración continua).
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+    # edited: cambiar la rama base de un PR cambia qué se fusiona y qué commits se validan. Cualquier
+    # edición lo corre todo: un run nuevo cancela el anterior y un job omitido contaría como superado.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [format, lint, typecheck, test, scripts, secrets, e2e, images]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Historial completo: check-secrets analiza todos los commits y rechaza un clon superficial.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preparar dev
+        if: matrix.check != 'images'
+        run: scripts/ci.sh prepare
+      - name: ${{ matrix.check }}
+        run: scripts/ci.sh ${{ matrix.check }}
+
+  commits:
+    name: commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Preparar dev
+        run: scripts/ci.sh prepare
+      - name: Mensajes de commit del PR
+        env:
+          CI_BASE: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: scripts/ci.sh commits

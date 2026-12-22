@@ -65,7 +65,7 @@ Una regla que no se pueda comprobar automáticamente dice cómo se revisa.
 - **Lint:** `bun lint` con `[lint.rules]` en `bunfig.toml`, regla por regla (un comodín `plugin/*` solo admite `"off"`; para activar en bloque se usa `[lint.categories]`). Activas como error, como mínimo: todas las de `jsx_a11y` relevantes, `react/rules-of-hooks`, `react/exhaustive-deps`, `react/jsx-no-literals` (en `apps/web`), las de `nextjs` y las de `typescript` del perfil estricto.
 - **Formato:** `bun fmt` con su estilo por defecto (el de Prettier). Ancho de línea 100. No formatea Markdown: la especificación se edita a mano. Se ejecuta desde la raíz del repo: ignora lo que esté en `.gitignore`.
 - **Hooks (lefthook):** en `pre-commit`, `bun lint --staged`, `bun fmt --staged` y gitleaks sobre lo preparado. En `commit-msg`, `scripts/check-commit-msg.ts` (§9). En `pre-push`, typecheck y tests de `core`.
-- **CI** rechaza el PR si fallan `bun fmt --check`, `bun lint`, el typecheck, cualquier test o gitleaks.
+- **CI** rechaza el PR si fallan `bun fmt --check`, `bun lint`, el typecheck, cualquier test (de dominio, de scripts o E2E), gitleaks, las comprobaciones de las imágenes o el mensaje de algún commit del PR ([README](../README.md#integración-continua)).
 - Si `bun lint` deja de cubrir algo de esta sección, se usa Biome para eso y se anota el porqué en el [TRD](./TRD.md#15-decisiones) (D16).
 
 ## 8. Fuente única de cada dato

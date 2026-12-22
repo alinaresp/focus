@@ -11,6 +11,10 @@
 # Uso: scripts/check-images.sh   (desde la raíz del repo)
 set -euo pipefail
 
+# Las imágenes (foco-check-*) y los puertos son comunes: dos ejecuciones en el mismo Docker van una
+# tras otra, no a la vez.
+exec 9>"${TMPDIR:-/tmp}/foco-check-images.lock"
+flock 9
 # Un proyecto por ejecución: la limpieza de una no toca los contenedores de otra.
 project="foco-check-$$"
 web_port="${CHECK_WEB_PORT:-3200}"
