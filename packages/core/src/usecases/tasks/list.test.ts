@@ -167,4 +167,24 @@ describe("listar tareas de un tablero", () => {
     ).rejects.toBeInstanceOf(NotFound);
     void Forbidden;
   });
+
+  test("dice qué puede hacer quien mira y trae solo lo público de los asignados", async () => {
+    const member = await list({});
+    expect(member.allowed).toEqual({ write: true, manageColumns: false });
+    expect((await list({}, world.people.admin)).allowed).toEqual({
+      write: true,
+      manageColumns: true,
+    });
+    expect((await list({}, world.people.guestView)).allowed).toEqual({
+      write: false,
+      manageColumns: false,
+    });
+    expect((await list({}, world.people.guestEdit)).allowed).toEqual({
+      write: true,
+      manageColumns: false,
+    });
+    expect(member.people.map((p) => p.userId)).toEqual([world.people.member]);
+    expect(Object.keys(member.people[0]!).sort()).toEqual(["handle", "image", "name", "userId"]);
+    expect(JSON.stringify(member.people)).not.toContain("@foco.test");
+  });
 });

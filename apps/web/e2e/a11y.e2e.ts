@@ -106,7 +106,15 @@ for (const scheme of ["light", "dark"] as const) {
       await nav.getByLabel("Nombre del tablero").fill("Sprint");
       await nav.getByRole("button", { name: "Crear", exact: true }).click();
       await page.waitForURL("**/p/web/b/sprint");
-      await check("tablero");
+      await check("tablero vacío");
+      const todo = page.getByRole("region", { name: /Por hacer/ });
+      await todo.getByRole("button", { name: "Nueva tarea en Por hacer" }).click();
+      await page.getByLabel("Título de la tarea").fill("Primera");
+      await page.getByLabel("Título de la tarea").press("Enter");
+      await expect(todo.getByRole("heading", { name: "Primera" })).toBeVisible();
+      await check("tablero con una tarjeta y el alta abierta");
+      await todo.getByRole("button", { name: "Acciones de la columna Por hacer" }).click();
+      await check("tablero con las acciones de una columna");
       // Tablet: barra de iconos y el árbol en un panel; móvil: barra superior.
       await page.setViewportSize({ width: 800, height: 900 });
       await page.getByRole("button", { name: "Proyectos", exact: true }).click();

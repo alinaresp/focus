@@ -299,6 +299,54 @@
   },
   "board": {
     "breadcrumb": "Ruta",
-    "title": "Tablero {name}"
+    "title": "Tablero {name}",
+    "columns": "Columnas del tablero",
+    "emptyColumn": "Sin tareas",
+    "truncated": "Este tablero tiene más tareas de las que se muestran.",
+    "archived": "Proyecto archivado: el tablero se puede consultar, pero no cambiar.",
+    "category": {
+      "not_started": "Sin empezar",
+      "active": "En curso",
+      "done": "Hecho",
+      "closed": "Cerrado"
+    },
+    "priority": {
+      "low": "Baja",
+      "medium": "Media",
+      "high": "Alta",
+      "urgent": "Urgente"
+    },
+    "due": {
+      "overdue": "Vencida",
+      "today": "Hoy",
+      "upcoming": "Vence"
+    },
+    "subtasks": "Subtareas hechas",
+    "checklist": "Ítems de checklist hechos",
+    "assignees": "Asignados",
+    "moreAssignees": "y {count} más",
+    "tasksInColumn": "Tareas en la columna: {count}",
+    "newTaskIn": "Nueva tarea en {column}",
+    "taskTitle": "Título de la tarea",
+    "titleInvalid": "Escribe un título de 1 a 200 caracteres.",
+    "create": "Crear",
+    "cancel": "Cancelar",
+    "working": "Guardando…",
+    "failed": "No se ha podido completar. Inténtalo otra vez.",
+    "columnActions": "Acciones de la columna {column}",
+    "renameColumn": "Renombrar",
+    "columnName": "Nombre de la columna",
+    "columnCategory": "Categoría",
+    "save": "Guardar",
+    "moveLeft": "Mover a la izquierda",
+    "moveRight": "Mover a la derecha",
+    "deleteColumn": "Borrar",
+    "deleteColumnIntro": "Se borra la columna {column}.",
+    "deleteColumnTarget": "Sus tareas pasan a",
+    "lastColumn": "Un tablero necesita al menos una columna.",
+    "newColumn": "Nueva columna",
+    "nameInvalid": "Escribe un nombre de 1 a 80 caracteres, en una línea.",
+    "columnRegion": "Columna {column}",
+    "columnPartial": "Puede tener tareas que no se muestran."
   }
 }

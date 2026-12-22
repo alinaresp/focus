@@ -1,10 +1,12 @@
-// Tablero (FLUJO §7): su ruta y su nombre. Las columnas y tarjetas llegan con la vista de tablero
-// (F1-T12). Un tablero fuera de la estructura visible es la 404 normal.
+// Tablero (FLUJO §7): su ruta, su nombre y la vista de columnas y tarjetas. Un tablero fuera de la
+// estructura visible es la 404 normal.
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BoardView } from "../../../../../../../../components/board/board-view";
 import { projectPath } from "../../../../../../../../components/shell/paths";
+import { loadFromApi } from "../../../../../../../../server/api";
 import { loadShell } from "../../../../../../../../server/shell";
 
 interface Params {
@@ -33,6 +35,7 @@ export async function generateMetadata(props: Params): Promise<Metadata> {
 export default async function BoardPage(props: Params) {
   const { structure, project, board } = await boardOf(props);
   const t = await getTranslations("board");
+  const list = await loadFromApi((api) => api.tasks.list({ boardId: board.boardId }));
   return (
     <>
       <nav aria-label={t("breadcrumb")}>
@@ -46,6 +49,7 @@ export default async function BoardPage(props: Params) {
       <h1 className="text-2xl font-semibold wrap-anywhere" data-user-content>
         {board.name}
       </h1>
+      <BoardView boardId={board.boardId} initial={list} />
     </>
   );
 }

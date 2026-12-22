@@ -1,9 +1,19 @@
 // Avatar de una persona: su imagen o sus iniciales (dato, no texto de la interfaz). Decorativo: el
 // nombre va siempre al lado.
-export function Avatar({ name, image }: { name: string; image: string | null }) {
+export function Avatar({
+  name,
+  image,
+  size = "normal",
+}: {
+  name: string;
+  image: string | null;
+  /** `small`: 28 px, para las tarjetas. */
+  size?: "normal" | "small";
+}) {
+  const box = size === "small" ? "size-7 text-xs" : "size-10 text-sm";
   if (image !== null) {
     // eslint-disable-next-line @next/next/no-img-element -- imagen de un dominio cualquiera
-    return <img src={image} alt="" className="size-10 shrink-0 rounded-full object-cover" />;
+    return <img src={image} alt="" className={`${box} shrink-0 rounded-full object-cover`} />;
   }
   const initials = name
     .split(/\s+/)
@@ -15,7 +25,7 @@ export function Avatar({ name, image }: { name: string; image: string | null }) 
     <span
       aria-hidden="true"
       data-user-content
-      className="bg-brand-soft text-on-brand-soft flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+      className={`bg-brand-soft text-on-brand-soft flex ${box} shrink-0 items-center justify-center rounded-full font-bold`}
     >
       {initials}
     </span>

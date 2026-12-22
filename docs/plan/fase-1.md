@@ -135,7 +135,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): ✨ añadir barra lateral con workspaces y proyectos`
 
 #### F1-T12 · Vista de tablero
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** columnas con cabecera, contador y "+ Tarea"; tarjeta según [DESIGN-SYSTEM §6](../DESIGN-SYSTEM.md#6-componentes) con huecos reservados y contador de subtareas; gestión de columnas para owner y admin. Los huecos reservados mantienen CLS < 0,1; los títulos se pintan como texto y aislados en bidi.
 - **Tests primero:** `xss.title-rendered-as-text`, `adv.unicode.titles` (render aislado).
 - **Commit:** `feat(web): 💄 vista de tablero con columnas, tarjetas y alta rápida`
