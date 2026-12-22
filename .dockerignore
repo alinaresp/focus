@@ -1,0 +1,15 @@
+# Contexto de las imágenes de producción (docker/web.Dockerfile, docker/worker.Dockerfile): solo el
+# código. Ni secretos ni dependencias o builds del equipo, que se instalan y construyen dentro.
+.git
+# En cualquier carpeta: Next copia a standalone los .env de apps/web.
+**/.env*
+.spikes
+.reviews
+.data
+**/node_modules
+**/.next
+apps/web/cache
+coverage
+dist
+playwright-report
+test-results

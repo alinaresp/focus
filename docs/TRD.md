@@ -103,7 +103,7 @@ Versiones verificadas en npm el 2026-12-20 desde el contenedor de desarrollo. **
 | WebSocket servidor | `Bun.serve` nativo | (Bun) | `ws` | Sin dependencia; p95 de 5,2 ms de la base al socket (S2). |
 | WebSocket cliente | `WebSocket` nativo + hook de reconexión propio | — | partysocket | Unas 40 líneas. |
 | Pub/sub | `LISTEN/NOTIFY` de Postgres | — | Redis | Ya está en la base (D8). |
-| Cola y cron | pg-boss | 12.43.x | BullMQ | Vive en Postgres; soporta Bun oficialmente (S2). |
+| Cola y cron | pg-boss (con su peer obligatorio `@opentelemetry/api` 1.10.x, declarado en `core` para que la imagen del worker, sin peers opcionales, lo incluya) | 12.43.x | BullMQ | Vive en Postgres; soporta Bun oficialmente (S2). |
 | Recurrencias (F4) | `rrule-temporal`; `rrule` como salida | 2.3.x / 2.8.x | propia | Se fija en F4 con pruebas de cambio de horario. |
 | Expresiones cron (F4) | `cron-parser` | 5.11.x | propia | Valida y calcula la siguiente ejecución con zona horaria. |
 
@@ -376,7 +376,7 @@ Total: 26 tools en F2, 28 en F3 y 34 en F4. No existe tool ni comando de purga, 
   - Postgres 19 como recurso gestionado de Coolify en la misma red.
 - **Enrutamiento:** el proxy de Coolify sirve `/` a la web y `/ws` al worker en el mismo dominio, con TLS automático. Plan B si el proxy recorta el prefijo: `WS_PATH=/` en el worker, o un subdominio `ws.` con cookies compartidas de Better Auth.
 - **Salud:** Coolify vigila `GET /api/health?scope=self` en la web (web y base) y `GET /health` en el worker, y reinicia el que falle. `GET /api/health` agrega ambos (200 con todo arriba, 503 si falla la base o el worker; al worker lo llama en `WORKER_URL`) para el smoke y el README. `/health` del worker solo mira la base: la conexión `LISTEN` se recupera sola. Así una caída del worker no marca la web como enferma (D18).
-- **Imágenes:** procesos con un usuario del sistema sin privilegios, límites de memoria en el compose y tope de heap acorde. El build de Next consume mucha memoria en el VPS; en un VPS de 2 GB o menos, swap o build fuera del servidor.
+- **Imágenes:** procesos con un usuario del sistema sin privilegios, límites de memoria en el compose y tope de heap acorde. La web se construye con Bun y se ejecuta en Node con la salida standalone; su entrada (`start.mjs`, empaquetada con Bun) valida las variables antes de cargar el servidor de Next, que abriría el puerto antes de `instrumentation`. El worker y `migrate` comparten imagen de Bun con solo las dependencias de producción del worker y sin peers opcionales. El build de Next consume mucha memoria en el VPS; en un VPS de 2 GB o menos, swap o build fuera del servidor.
 - **Copias:** en Coolify, copia diaria de Postgres con retención de 7 días y tarea programada diaria que empaqueta el volumen `attachments` en el mismo directorio de copias. Procedimiento de restauración en el README.
 - **Variables de entorno:** la lista completa y su descripción están en el [README](../README.md#variables-de-entorno). Se validan al arrancar con Zod; si falta una, el proceso no abre el puerto y nombra la variable.
 
@@ -447,7 +447,7 @@ Vienen de la documentación anterior, que describía una implementación que **n
 | H7 | El hook `afterAddMember` no sabe quién actúa; los eventos de membresía los emite el caso de uso de `core`. | **Confirmada** (F0-T09): recibe `member`, `user` y `organization`, sin la cuenta que actúa; además salta también para el creador de un workspace. |
 | H8 | `bun lint` incluye la regla `react/jsx-no-literals` suficiente para la regla de textos de ESTANDARES en todo `apps/web`. | **En parte** (F0-T02): con el override de `apps/web/**/*.tsx`, `bun lint` sale con 1 ante texto escrito en JSX (`scripts/lint-rules.test.ts`), pero no ve cadenas guardadas en variables (`const label = "Guardar"`). No basta: desde F0-T14b lo completa el comprobador de texto visible de los E2E (`apps/web/e2e/support/visible-text.ts`), que compara con `es.json` el texto renderizado de cada página, incluidas las etiquetas accesibles ([ESTANDARES §1](./ESTANDARES.md#1-reglas-no-negociables), regla 5). |
 | H9 | pg-boss descarta (no reemplaza) jobs con el mismo `singletonKey`. | F2 |
-| H10 | Coolify respeta `depends_on` con `condition: service_completed_successfully` para el servicio `migrate`. | F0 |
+| H10 | Coolify respeta `depends_on` con `condition: service_completed_successfully` para el servicio `migrate`. | F0. Docker Compose lo respeta (`scripts/check-images.sh`, F0-T19); falta verlo en Coolify en el primer despliegue (F0-T22). |
 
 ## 17. Validación del stack (2026-12-20)
 

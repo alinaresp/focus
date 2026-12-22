@@ -91,6 +91,7 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | `bun run db:seed` | Datos de ejemplo |
 | `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` (desde F2) |
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
+| `scripts/check-images.sh` | Construye las imágenes de producción y arranca `compose.coolify.yml` con un Postgres de prueba, **desde el equipo** (necesita Docker): usuario sin privilegios, sin `.env` ni herramientas de compilación, salida con 1 si falta una variable, `migrate` antes de web y worker y `/api/health` en 200 |
 | `scripts/smoke-cli.sh` | Flujo completo con el binario contra una instancia efímera (desde F2) |
 
 Los hooks de git (lefthook) ejecutan `bun lint --staged` y `bun fmt --staged` antes de cada commit.
@@ -137,11 +138,12 @@ Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WOR
 
 1. En Coolify, crea un recurso **PostgreSQL** con la versión que fija el [TRD §4](docs/TRD.md#4-stack-y-versiones) y copia su URL interna.
 2. Crea una aplicación **Docker Compose** desde el repositorio de GitHub, rama `main`, archivo `compose.coolify.yml`. El primer despliegue (F0-T22) se hace desde la rama del hito, porque `main` aún no tiene ese archivo; al cerrar F0 y fusionar a `main`, se cambia la rama a `main` y se vuelve a comprobar `/api/health`.
-3. Define las variables obligatorias de la tabla anterior en la aplicación.
-4. Asigna el dominio al servicio `web` (`/`) y el mismo dominio con `/ws` al servicio `worker`. Si el proxy recorta el prefijo, aplica el plan B del [TRD §13](docs/TRD.md#13-despliegue).
-5. Activa el despliegue automático en cada push.
-6. Primer despliegue: el servicio `migrate` aplica las migraciones y termina; `web` y `worker` esperan a que termine bien (hipótesis H10 del TRD, se verifica en F0).
-7. Comprueba `https://<dominio>/api/health`: debe responder 200 con base y worker activos.
+3. En **Advanced › Docker compose › Predefined network**, activa **Connect to predefined network**: sin ella, la aplicación tiene su propia red y no alcanza el recurso Postgres. Coolify puede entonces poner prefijo a los nombres de los servicios; `WORKER_URL` usa `SERVICE_NAME_WORKER`, que Coolify define.
+4. Define las variables obligatorias de la tabla anterior en la aplicación.
+5. Asigna el dominio al servicio `web` (`/`) y el mismo dominio con `/ws` al servicio `worker`. Si el proxy recorta el prefijo, aplica el plan B del [TRD §13](docs/TRD.md#13-despliegue).
+6. Activa el despliegue automático en cada push.
+7. Primer despliegue: el servicio `migrate` aplica las migraciones y termina; `web` y `worker` esperan a que termine bien (hipótesis H10 del TRD: comprobada en Docker Compose con `scripts/check-images.sh`; en Coolify se verifica en el primer despliegue, F0-T22). `migrate` lleva `exclude_from_hc`, que Coolify entiende y Docker Compose no: no cuenta para la salud de la aplicación.
+8. Comprueba `https://<dominio>/api/health`: debe responder 200 con base y worker activos.
 
 Coolify vigila `/api/health?scope=self` en la web y `/health` en el worker, y reinicia el que falle.
 

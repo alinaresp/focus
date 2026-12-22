@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./env": "./src/env.ts",
     "./account-forms": "./src/schemas/account.ts",
     "./workspace-forms": "./src/schemas/workspace.ts",
     "./realtime-protocol": "./src/realtime/protocol.ts"
@@ -16,6 +17,7 @@
     "db:auth-schema": "bunx auth@1.7.31 generate --config src/auth/auth.config.ts --adapter drizzle --dialect postgresql --output src/db/schema/auth.generated.ts -y"
   },
   "dependencies": {
+    "@opentelemetry/api": "1.10.0",
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1",

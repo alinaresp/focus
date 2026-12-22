@@ -1,0 +1,27 @@
+# Override para probar compose.coolify.yml en el equipo o en CI (scripts/check-images.sh): añade el
+# Postgres que en Coolify es un recurso aparte, publica web y worker solo en la interfaz local y da
+# nombre fijo a las imágenes (cada ejecución usa otro proyecto, pero no acumula imágenes).
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: foco
+      POSTGRES_PASSWORD: foco
+      POSTGRES_DB: foco
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U foco"]
+      interval: 2s
+      retries: 30
+  migrate:
+    image: foco-check-worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+  web:
+    image: foco-check-web
+    ports:
+      - "127.0.0.1:${CHECK_WEB_PORT:-3200}:3000"
+  worker:
+    image: foco-check-worker
+    ports:
+      - "127.0.0.1:${CHECK_WORKER_PORT:-3201}:3001"

@@ -1,0 +1,95 @@
+# Producción en Coolify (TRD §13; README, «Despliegue en Coolify»): aplicación Docker Compose sobre
+# este archivo. Postgres es un recurso aparte de Coolify en la misma red (DATABASE_URL). Las
+# variables se definen en la aplicación; una obligatoria vacía detiene el servicio nombrándola.
+services:
+  # Un solo uso: aplica las migraciones y termina; web y worker esperan a que termine bien (H10).
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    command: ["bun", "--no-env-file", "packages/core/src/db/migrate.ts"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    restart: "no"
+    # Coolify: un servicio que termina no cuenta para la salud de la aplicación.
+    exclude_from_hc: true
+    mem_limit: 256m
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    environment:
+      SERVICE_FQDN_WEB_3000: /
+      DATABASE_URL: ${DATABASE_URL}
+      APP_URL: ${APP_URL}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      EMAIL_FROM: ${EMAIL_FROM}
+      FOCO_ENV: ${FOCO_ENV:-production}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      FOCO_SIGNUP_EMAILS: ${FOCO_SIGNUP_EMAILS}
+      WS_PUBLIC_URL: ${WS_PUBLIC_URL:-/ws}
+      # Con la red predefinida de Coolify los nombres pueden llevar prefijo: SERVICE_NAME_WORKER.
+      WORKER_URL: ${WORKER_URL:-http://${SERVICE_NAME_WORKER:-worker}:3001}
+      ATTACHMENTS_DIR: /data/attachments
+      ATTACHMENTS_QUOTA_MB: ${ATTACHMENTS_QUOTA_MB:-2048}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    volumes:
+      - attachments:/data/attachments
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # La que vigila Coolify: la web y su base, sin el worker (D18).
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health?scope=self').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    # El heap de Node (NODE_OPTIONS en la imagen) queda por debajo del límite.
+    mem_limit: 768m
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    environment:
+      SERVICE_FQDN_WORKER_3001: /ws
+      DATABASE_URL: ${DATABASE_URL}
+      APP_URL: ${APP_URL}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      EMAIL_FROM: ${EMAIL_FROM}
+      FOCO_ENV: ${FOCO_ENV:-production}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      WORKER_PORT: 3001
+      WS_PATH: ${WS_PATH:-/ws}
+      ATTACHMENTS_DIR: /data/attachments
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    volumes:
+      - attachments:/data/attachments
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    mem_limit: 384m
+
+volumes:
+  attachments:
