@@ -3,7 +3,7 @@
 // caso de uso de escritura añade aquí sus tipos.
 import { z } from "zod";
 import { grantLevel, grantResourceType, memberRole } from "../auth/roles";
-import { columnCategory } from "../work/values";
+import { columnCategory, taskPriority } from "../work/values";
 
 export const ACTOR_CLIENTS = ["web", "cli", "mcp", "system", "automation"] as const;
 export const actorClient = z.enum(ACTOR_CLIENTS);
@@ -82,6 +82,32 @@ export const eventPayloads = {
     columnId: uuid,
     targetColumnId: uuid.nullable(),
     movedTasks: z.number().int().nonnegative(),
+  }),
+  "task.created": z.strictObject({
+    key: z.string().regex(/^[A-Z]{2,5}-[1-9]\d*$/),
+    number: z.number().int().positive(),
+    title: z.string().min(1),
+    columnId: uuid,
+    parentId: uuid.nullable(),
+    position: z.string().min(1),
+  }),
+  // Solo los campos que cambiaron, con su valor nuevo (`null` si se borró); el título es el de
+  // después del cambio. La descripción (hasta 20 000 grafemas) no viaja: con ella el mensaje podría
+  // pasar de los 64 KB del socket (TRD §8); `descriptionChanged` pide a quien la muestra releerla.
+  "task.updated": z.strictObject({
+    title: z.string().min(1),
+    changes: z
+      .strictObject({
+        title: z.string().min(1).optional(),
+        descriptionChanged: z.literal(true).optional(),
+        priority: taskPriority.optional(),
+        startDate: z.string().nullable().optional(),
+        startTime: z.string().nullable().optional(),
+        dueDate: z.string().nullable().optional(),
+        dueTime: z.string().nullable().optional(),
+        estimateMinutes: z.number().int().nonnegative().nullable().optional(),
+      })
+      .refine((changes) => Object.keys(changes).length > 0),
   }),
   // Una tarea cambia de columna dentro de su tablero. F1-T06 lo emite al moverla; al borrar una
   // columna lo emite el sistema por cada tarea que pasa a la columna destino.

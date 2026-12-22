@@ -6,7 +6,7 @@ import { createTestDb, sqlState, SQLSTATE, type TestDb } from "../../test/db";
 import { createWorld, type World } from "../../test/fixtures/world";
 import type { Tx } from "../db/client";
 import { eventOutbox, events } from "../db/schema/events";
-import { MissingEventError, readUseCase, writeUseCase } from "../usecases/define";
+import { MissingEventError, NothingChanged, readUseCase, writeUseCase } from "../usecases/define";
 import { expectEmits } from "../../test/events";
 import { emit, type NewEvent } from "./emit";
 
@@ -76,6 +76,20 @@ describe("events.no-notify-on-rollback", () => {
       .execute<{ name: string }>(sql`SELECT name FROM organization WHERE key = 'FOC'`)
       .then((r) => r.rows);
     expect(row?.name).toBe("Foco");
+    expect(notified).toEqual([]);
+  });
+
+  test("NothingChanged devuelve su resultado y deshace lo escrito antes, sin eventos", async () => {
+    const idle = writeUseCase<undefined, { same: boolean }>("test.nothingChanged", async (ctx) => {
+      await ctx.tx.execute(sql`UPDATE organization SET name = 'cambiado' WHERE key = 'FOC'`);
+      throw new NothingChanged({ same: true });
+    });
+    expect(await idle(db, undefined)).toEqual({ same: true });
+    const [row] = await db
+      .execute<{ name: string }>(sql`SELECT name FROM organization WHERE key = 'FOC'`)
+      .then((r) => r.rows);
+    expect(row?.name).toBe("Foco");
+    expect(await counts()).toEqual({ events: 0, outbox: 0 });
     expect(notified).toEqual([]);
   });
 

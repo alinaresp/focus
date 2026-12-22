@@ -81,7 +81,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): ✨ gestionar columnas con destino obligatorio al borrar`
 
 #### F1-T04 · Crear y editar tareas y subtareas
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** crear con clave correlativa (`next_task_number` con bloqueo de fila), editar título, descripción, prioridad, fechas y estimación, crear subtareas; límites de longitud por grafema. La subtarea queda en el mismo tablero que su padre.
 - **Tests primero:** `race.concurrent-create-numbers-unique`, `idor.subtask-parent-from-other-board`, `tasks.subtask-single-level` (caso de uso), `adv.unicode.titles` (límites).
 - **Commit:** `feat(core): ✨ crear y editar tareas con clave correlativa y subtareas`

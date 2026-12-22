@@ -33,7 +33,6 @@ export const deleteColumn = writeUseCase(
     const inside = await tx
       .select({
         id: tasks.id,
-        title: tasks.title,
         parentId: tasks.parentId,
         position: tasks.position,
       })
@@ -66,7 +65,13 @@ export const deleteColumn = writeUseCase(
       const positions = new Map(cards.map((task, i) => [task.id, keys[i]!]));
       for (const task of inside) {
         const position = positions.get(task.id) ?? task.position;
-        await tx.update(tasks).set({ columnId: target.id, position }).where(eq(tasks.id, task.id));
+        // El título de la fila recién escrita: una edición que confirmó mientras se esperaba el
+        // bloqueo de la tarea ya está en ella.
+        const [moved] = await tx
+          .update(tasks)
+          .set({ columnId: target.id, position })
+          .where(eq(tasks.id, task.id))
+          .returning({ title: tasks.title });
         await emit({
           type: "task.moved",
           workspaceId: scope.workspaceId,
@@ -74,7 +79,12 @@ export const deleteColumn = writeUseCase(
           boardId: scope.boardId,
           taskId: task.id,
           actor: eventActor({ via: "system" }),
-          payload: { title: task.title, fromColumnId: column.id, toColumnId: target.id, position },
+          payload: {
+            title: moved!.title,
+            fromColumnId: column.id,
+            toColumnId: target.id,
+            position,
+          },
         });
       }
     }

@@ -27,6 +27,15 @@ export class MissingEventError extends Error {
   }
 }
 
+/**
+ * Lo lanza un caso de uso de escritura que, tras leer con sus bloqueos, ve que no hay nada que
+ * cambiar (guardar los mismos valores). La transacción se deshace, así que nada escrito queda sin su
+ * evento, y la llamada devuelve `result` sin emitir.
+ */
+export class NothingChanged<O> {
+  constructor(readonly result: O) {}
+}
+
 export type UseCase<I, O> = ((db: Db, input: I) => Promise<O>) & { [USE_CASE]: UseCaseInfo };
 
 /**
@@ -42,7 +51,7 @@ export function writeUseCase<I, O>(
   name: string,
   run: (ctx: WriteContext, input: I) => Promise<O>,
 ): UseCase<I, O> {
-  const operation = (db: Db, input: I) =>
+  const operation = (db: Db, input: I): Promise<O> =>
     withTransaction(db, async (tx) => {
       const emitted: string[] = [];
       const ctx: WriteContext = {
@@ -64,6 +73,9 @@ export function writeUseCase<I, O>(
               .where(inArray(events.id, emitted));
       if ((kept?.n ?? 0) === 0) throw new MissingEventError(name);
       return result;
+    }).catch((error: unknown) => {
+      if (error instanceof NothingChanged) return error.result as O;
+      throw error;
     });
   return Object.assign(operation, { [USE_CASE]: { kind: "write", name } as UseCaseInfo });
 }
