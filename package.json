@@ -12,6 +12,7 @@
     "dev": "bun run --filter './apps/*' dev",
     "db:generate": "bun run --filter @foco/core db:generate",
     "db:migrate": "bun run --filter @foco/core db:migrate",
+    "db:seed": "bun run --filter @foco/core db:seed",
     "db:auth-schema": "bun run --filter @foco/core db:auth-schema",
     "build": "bun run --filter '@foco/web' build",
     "check-contrast": "bun scripts/check-contrast.ts",

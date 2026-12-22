@@ -65,7 +65,7 @@ bun run db:seed               # cuenta demo y workspace FOC (tareas de ejemplo d
 bun run dev                   # web en :3000 y worker en :3001
 ```
 
-Abre `http://localhost:3000`. Sin `RESEND_API_KEY` (o siempre, con `FOCO_ENV=test`), los emails (verificación, invitaciones) no se envían: quedan en el buzón local de desarrollo en `http://localhost:3000/dev/buzon`. La ruta y la obligación dependen del entorno efectivo (`FOCO_ENV`, [TRD D30](docs/TRD.md#15-decisiones)), no del tipo de build: con `production`, la ruta da 404 y `RESEND_API_KEY` es obligatoria.
+Abre `http://localhost:3000`. La semilla deja la cuenta `demo@foco.localhost` con la contraseña `foco-demo-tablero-azul`, ya verificada y owner de `FOC`; solo corre contra una base y una web locales, con un entorno que no sea `production` y sobre el Postgres de `compose.dev.yml`, que arranca con `cluster_name=foco-dev` ([TRD D40](docs/TRD.md#15-decisiones)). Sin `RESEND_API_KEY` (o siempre, con `FOCO_ENV=test`), los emails (verificación, invitaciones) no se envían: quedan en el buzón local de desarrollo en `http://localhost:3000/dev/buzon`. La ruta y la obligación dependen del entorno efectivo (`FOCO_ENV`, [TRD D30](docs/TRD.md#15-decisiones)), no del tipo de build: con `production`, la ruta da 404 y `RESEND_API_KEY` es obligatoria.
 
 Comprobación del criterio "en menos de 10 minutos" ([PRD §19.1](docs/PRD.md#191-criterios-de-éxito), criterio C5, que se cierra en F1):
 
@@ -88,7 +88,7 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | `docker compose -f compose.dev.yml --profile e2e run --build --rm e2e` | E2E, lanzados **desde el equipo** (no desde `dev`): el servicio `e2e` (Playwright + Bun) ejecuta `bun run test:e2e`, que crea una base efímera, construye la web, la arranca con `FOCO_ENV=test` y con `FOCO_ENV=production` y corre Playwright contra ellas ([TRD D35](docs/TRD.md#15-decisiones)) |
 | `bun run db:generate` · `bun run db:migrate` | Generar y aplicar migraciones de Drizzle |
 | `bun run db:auth-schema` | Regenera las tablas de Better Auth en `packages/core/src/db/schema/auth.generated.ts` (ignorado por git) para trasladar a mano a `auth.ts` lo que cambie |
-| `bun run db:seed` | Datos de ejemplo |
+| `bun run db:seed` | Cuenta demo y workspace `FOC` (se niega en producción o contra una base o web no locales) |
 | `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` (desde F2) |
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
 | `scripts/ci.sh <comprobación>` | Una comprobación de la CI tal como la corre GitHub Actions, **desde el equipo** (necesita Docker): `prepare` primero; luego `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets`, `e2e`, `images` o `commits` (con `CI_BASE`) |

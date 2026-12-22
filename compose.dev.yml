@@ -23,6 +23,10 @@ services:
         condition: service_healthy
   postgres:
     image: postgres:19
+    # Marca de servidor de desarrollo: `bun run db:seed` solo escribe donde la encuentra (TRD D40).
+    # cluster_name solo se fija al arrancar: ni una conexión ni ALTER DATABASE pueden ponerlo, y un
+    # Postgres de producción no lo lleva, aunque se llegue a él por un túnel local.
+    command: ["postgres", "-c", "cluster_name=foco-dev"]
     environment:
       POSTGRES_USER: foco
       POSTGRES_PASSWORD: foco

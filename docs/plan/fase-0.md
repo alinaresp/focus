@@ -251,7 +251,7 @@ prd: docs/PRD.md
 - **Commit:** `ci(ci): 👷 comprobar formato, lint, tipos, tests, secretos y commits`
 
 #### F0-T21 · Semilla de desarrollo
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `bun run db:seed` con cuenta demo verificada y workspace `FOC`; se niega en producción.
 - **Tests primero:** `seed.refuses-production`.
 - **Commit:** `chore(db): 🌱 semilla de desarrollo con cuenta demo y workspace FOC`
