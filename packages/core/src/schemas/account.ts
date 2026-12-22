@@ -10,6 +10,21 @@ import {
 } from "../auth/password-policy";
 
 /** Forma del handle (CONTEXT): minúsculas, dígitos y guion bajo, de 3 a 30. */
+/** Cabecera con la que el formulario de alta propone la prueba del alta (D31): la misma en cada
+ * envío del formulario, para que dos respuestas solapadas dejen la misma cookie. */
+export const SIGNUP_PROOF_HEADER = "x-foco-signup-proof";
+/** 32 bytes aleatorios en base64url, como las pruebas que genera el servidor. */
+export const SIGNUP_PROOF_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+/** Una prueba nueva para proponer en el alta; vale en el navegador y en el servidor. */
+export function newSignupProof(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+
 export const HANDLE_PATTERN = /^[a-z0-9_]{3,30}$/;
 export const HANDLE_MAX = 30;
 export const accountHandle = z.string().regex(HANDLE_PATTERN);

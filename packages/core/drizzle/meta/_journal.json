@@ -64,6 +64,13 @@
       "when": 1797897244170,
       "tag": "0008_session_revoked_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797909166271,
+      "tag": "0009_events_no_truncate",
+      "breakpoints": true
     }
   ]
 }

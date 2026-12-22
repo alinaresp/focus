@@ -49,4 +49,5 @@ export const SQLSTATE = {
   uniqueViolation: "23505",
   checkViolation: "23514",
   foreignKeyViolation: "23503",
+  restrictViolation: "23001",
 } as const;

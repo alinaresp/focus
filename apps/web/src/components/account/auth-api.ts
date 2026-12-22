@@ -23,14 +23,14 @@ async function read(response: Response): Promise<AuthResult> {
 export async function authPost(
   path: string,
   body: unknown,
-  options: { anonymous?: boolean } = {},
+  options: { anonymous?: boolean; headers?: Record<string, string> } = {},
 ): Promise<AuthResult> {
   try {
     const response = await fetch(`/api/auth${path}`, {
       method: "POST",
       // Sin cookies cuando la petición no es de la sesión abierta (reenviar el enlace de otra cuenta).
       credentials: options.anonymous === true ? "omit" : "same-origin",
-      headers: { "content-type": "application/json" },
+      headers: { ...options.headers, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
     return await read(response);

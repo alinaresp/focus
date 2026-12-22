@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import pino from "pino";
 // Better Auth configurado (TRD §9): rutas del plugin cerradas, registro limitado sin enumeración,
 // política de contraseñas, verificación obligatoria y límites por IP y por email.
@@ -31,8 +32,10 @@ import {
   RATE_LIMITS,
   sanitizeAuthLog,
   RESET_PAGE_PATH,
+  signupCookieName,
   VERIFY_PAGE_PATH,
 } from "./better-auth";
+import { newSignupProof, SIGNUP_PROOF_HEADER, SIGNUP_PROOF_PATTERN } from "../schemas/account";
 import { checkPassword } from "./password-policy";
 
 let db: TestDb;
@@ -49,6 +52,15 @@ const cookieNames = (cookies: string[]) =>
   cookies.map((cookie) =>
     cookie.split("=")[0]!.replace(/^foco_signup_[0-9a-f]+$/, "foco_signup_*"),
   );
+
+const signUpBody = (email: string, handle: string) => ({
+  name: "Persona de prueba",
+  email,
+  password: STRONG_PASSWORD,
+  handle,
+  timezone: "Europe/Madrid",
+});
+const proofValue = () => randomBytes(32).toString("base64url");
 
 const userCount = async (email: string) =>
   (await db.select({ id: user.id }).from(user).where(eq(user.email, email))).length;
@@ -362,6 +374,59 @@ describe("auth.signup-password-needs-mailbox", () => {
     expect(again.cookies).toEqual(first.cookies);
     await t.verify("nora@foco.test", again.cookies);
     expect((await t.signIn("nora@foco.test", STRONG_PASSWORD)).status).toBe(200);
+  });
+
+  test("fila 36: con la cookie del alta en la petición, el alta real y la simulada dejan la misma", async () => {
+    const email = "yago@foco.test";
+    const prior = `${signupCookieName(email)}=${proofValue()}`;
+    const real = await t.call("/sign-up/email", {
+      cookies: [prior],
+      body: signUpBody(email, "yago"),
+    });
+    const simulated = await t.call("/sign-up/email", {
+      cookies: [prior],
+      body: signUpBody(email, "yago_bis"),
+    });
+    expect(real.status).toBe(200);
+    expect(await userCount(email)).toBe(1);
+    expect(real.cookies).toEqual([prior]);
+    expect(simulated.cookies).toEqual(real.cookies);
+    await t.verify(email, [prior]);
+    expect((await t.signIn(email, STRONG_PASSWORD)).status).toBe(200);
+  });
+
+  test("fila 34: dos envíos solapados del mismo formulario dejan la misma prueba", async () => {
+    const email = "zoe@foco.test";
+    const proof = proofValue();
+    const send = (handle: string) =>
+      t.call("/sign-up/email", {
+        headers: { [SIGNUP_PROOF_HEADER]: proof },
+        body: signUpBody(email, handle),
+      });
+    // Ninguno lleva aún la cookie del otro: el segundo es la respuesta simulada que llega después.
+    const first = await send("zoe");
+    const second = await send("zoe_bis");
+    expect(first.cookies).toEqual([`${signupCookieName(email)}=${proof}`]);
+    expect(second.cookies).toEqual(first.cookies);
+    await t.verify(email, second.cookies);
+    expect((await t.signIn(email, STRONG_PASSWORD)).status).toBe(200);
+  });
+
+  test("una prueba propuesta con formato inválido no se usa", async () => {
+    const result = await t.call("/sign-up/email", {
+      headers: { [SIGNUP_PROOF_HEADER]: "corta" },
+      body: signUpBody("tina@foco.test", "tina"),
+    });
+    expect(result.status).toBe(200);
+    const value = result.cookies[0]!.split("=").slice(1).join("=");
+    expect(value).toMatch(SIGNUP_PROOF_PATTERN);
+  });
+
+  test("fila 34: un alta sin petición (auth.api) se rechaza y no crea la cuenta", async () => {
+    await expect(
+      t.auth.api.signUpEmail({ body: signUpBody("vera@foco.test", "vera") }),
+    ).rejects.toMatchObject({ body: { code: "SIGNUP_NEEDS_BROWSER" } });
+    expect(await userCount("vera@foco.test")).toBe(0);
   });
 
   test("si el dueño restablece la contraseña antes de verificar, verificar no la anula", async () => {
@@ -835,5 +900,13 @@ describe("auth.password-reset-signs-in-only-verified", () => {
       expect(again.status).toBe(400);
       expect(again.cookies.filter((cookie) => cookie.includes("session_token="))).toEqual([]);
     }
+  });
+});
+
+describe("newSignupProof", () => {
+  test("da pruebas con el formato que acepta el alta, distintas cada vez", () => {
+    const proofs = new Set(Array.from({ length: 50 }, () => newSignupProof()));
+    expect(proofs.size).toBe(50);
+    for (const proof of proofs) expect(proof).toMatch(SIGNUP_PROOF_PATTERN);
   });
 });

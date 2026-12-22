@@ -15,6 +15,10 @@ test.describe("auth.sign-up-no-email-enumeration", () => {
   }) => {
     const first = await signUpWithForm(page, { name: "Nuria Gil", email: "nuria@foco.test" });
     expect(first.status()).toBe(200);
+    // El formulario propone la prueba del alta (D31) y la cookie la lleva.
+    const proof = (await first.request().allHeaders())["x-foco-signup-proof"];
+    expect(proof).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await first.headerValue("set-cookie")).toContain(`=${proof};`);
     await expect(page.getByRole("heading", { name: "Revisa tu email" })).toBeFocused();
     await expect(page.getByText(SENT, { exact: false })).toBeVisible();
     expect(await textOutsideCatalog(page)).toEqual([]);
@@ -33,6 +37,22 @@ test.describe("auth.sign-up-no-email-enumeration", () => {
     expect(await again.text()).toBe(firstBody);
     await expect(other.getByRole("heading", { name: "Revisa tu email" })).toBeVisible();
     expect(await other.locator("main").innerText()).toBe(firstScreen);
+    await other.close();
+  });
+});
+
+test.describe("auth.signup-proof-per-browser", () => {
+  test("dos pestañas del mismo navegador proponen la misma prueba del alta", async ({ page }) => {
+    const other = await page.context().newPage();
+    // Las dos envían a la vez, sin prueba guardada aún en el navegador.
+    const [first, second] = await Promise.all([
+      signUpWithForm(page, { name: "Pestaña Uno", email: OUTSIDER_EMAIL }),
+      signUpWithForm(other, { name: "Pestaña Dos", handle: "pestana_dos", email: OUTSIDER_EMAIL }),
+    ]);
+    const proof = async (response: typeof first) =>
+      (await response.request().allHeaders())["x-foco-signup-proof"];
+    expect(await proof(first)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await proof(second)).toBe(await proof(first));
     await other.close();
   });
 });

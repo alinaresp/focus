@@ -2,6 +2,7 @@
 // base) y `/health` en el worker, y reinicia el que falle; `/api/health` agrega ambos para el smoke
 // y el README. La respuesta no lleva detalles de errores: solo qué parte falla.
 import { sql } from "drizzle-orm";
+import { Pool, type QueryConfig } from "pg";
 import type { Db } from "./db/client";
 
 export const HEALTH_TIMEOUT_MS = 2_000;
@@ -13,15 +14,56 @@ type Check = "ok" | "error";
  * atascada no impide ver que la base se ha recuperado. */
 const inFlight = new WeakMap<Db, { probe: Promise<boolean>; until: number }>();
 
+/** `SELECT 1` de la sonda. Con node-postgres lleva su propio `query_timeout`: si la conexión no
+ * responde, pg-pool la descarta al vencer en vez de dejarla ocupada (fila 84), y una base colgada
+ * mucho rato no agota el pool a golpe de sondas. */
+function selectOne(db: Db, timeoutMs: number): Promise<unknown> {
+  const client: unknown = (db as { $client?: unknown }).$client;
+  if (client instanceof Pool) return poolSelectOne(client, timeoutMs);
+  return db.execute(sql`SELECT 1`);
+}
+
+/** El plazo cubre también la espera por una conexión: si llega tarde, vuelve al pool sin consultar. */
+async function poolSelectOne(pool: Pool, timeoutMs: number): Promise<void> {
+  const deadline = performance.now() + timeoutMs;
+  const checkout = pool.connect();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  const client = await Promise.race([checkout, late]).finally(() => clearTimeout(timer));
+  if (client === null) {
+    checkout.then(
+      (arrived) => arrived.release(),
+      () => {},
+    );
+    throw new Error("sin conexión libre dentro del plazo");
+  }
+  // `query_timeout` por consulta: node-postgres lo lee de la configuración de la consulta
+  // (lib/client.js), aunque sus tipos solo lo declaran para el cliente. Al vencer, la conexión se
+  // devuelve con el error y el pool la descarta.
+  const query = {
+    text: "SELECT 1",
+    query_timeout: Math.max(1, deadline - performance.now()),
+  } as QueryConfig;
+  try {
+    await client.query(query);
+  } catch (error) {
+    client.release(error instanceof Error ? error : new Error(String(error)));
+    throw error;
+  }
+  client.release();
+}
+
 /** `SELECT 1` con tiempo límite: una base que no responde cuenta como caída. */
 export async function pingDb(db: Db, timeoutMs = HEALTH_TIMEOUT_MS): Promise<boolean> {
   const shared = inFlight.get(db);
-  let probe = shared !== undefined && Date.now() < shared.until ? shared.probe : undefined;
+  let probe = shared !== undefined && performance.now() < shared.until ? shared.probe : undefined;
   if (probe === undefined) {
     const entry = {
-      until: Date.now() + timeoutMs,
+      until: performance.now() + timeoutMs,
       probe: Promise.resolve()
-        .then(() => db.execute(sql`SELECT 1`))
+        .then(() => selectOne(db, timeoutMs))
         .then(
           () => true,
           () => false,

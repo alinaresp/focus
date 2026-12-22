@@ -27,7 +27,12 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { schema, type Db } from "../db/client";
 import { account, session } from "../db/schema/auth";
 import { errorDiagnostics } from "../error-diagnostics";
-import { accountHandle, invitationReturnPath } from "../schemas/account";
+import {
+  accountHandle,
+  invitationReturnPath,
+  SIGNUP_PROOF_HEADER,
+  SIGNUP_PROOF_PATTERN,
+} from "../schemas/account";
 import { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";
 import {
   accountAdditionalFields,
@@ -58,6 +63,8 @@ export interface AuthDeps {
     beforeSessionCreate?: () => Promise<void>;
     /** Tras escribir la contraseña de un restablecimiento y antes de abrir su sesión. */
     beforeResetSignIn?: () => Promise<void>;
+    /** En el alta, comprobado ya que el email no existe y antes de insertar la cuenta. */
+    beforeUserCreate?: () => Promise<void>;
   };
 }
 
@@ -168,9 +175,10 @@ const FRESH_SESSION_ROUTES = new Set([
 ]);
 
 /**
- * Prueba del alta (D31): un valor aleatorio por intento de alta, en una cookie por email del
- * navegador que lo hizo. Solo el alta que crea la cuenta guarda su hash, en la credencial
- * (`account.signup_proof_hash`); las simuladas reciben un valor que no corresponde a nada.
+ * Prueba del alta (D31): un valor aleatorio en una cookie por email del navegador que pidió el
+ * alta. Solo el alta que crea la cuenta guarda su hash, en la credencial
+ * (`account.signup_proof_hash`); las simuladas no guardan nada. Ambas dejan la misma cookie, con
+ * la prueba que elige `signupProofOf`.
  */
 const SIGNUP_COOKIE_PREFIX = "foco_signup_";
 export const signupCookieName = (email: string) =>
@@ -178,8 +186,25 @@ export const signupCookieName = (email: string) =>
   createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 16);
 const newProof = () => randomBytes(32).toString("base64url");
 const hashProof = (proof: string) => createHash("sha256").update(proof).digest("base64url");
-/** Prueba creada por el alta real de cada petición, para que el hook `after` la ponga en la cookie. */
+/** Prueba de cada petición de alta, elegida antes de crear nada: la guarda el alta real y la pone
+ * en la cookie el hook `after`, sea real o simulada. */
 const proofByRequest = new WeakMap<object, string>();
+
+/**
+ * La prueba de un alta: la que el navegador ya tenga para ese email (un alta anterior; así la real
+ * y la simulada dejan la misma cookie, fila 36), si no la que propone el formulario (la misma en
+ * cada envío, para que dos respuestas solapadas no se pisen, fila 34), y si no una nueva. Un valor
+ * con otro formato no se usa.
+ */
+function signupProofOf(request: Request, email: string): string {
+  const valid = (value: string | null | undefined) =>
+    value !== null && value !== undefined && SIGNUP_PROOF_PATTERN.test(value) ? value : undefined;
+  return (
+    valid(cookieFrom(request, signupCookieName(email))) ??
+    valid(request.headers.get(SIGNUP_PROOF_HEADER)) ??
+    newProof()
+  );
+}
 /** Inicio (reloj de la base) de cada inicio de sesión, para la sesión que abra (`authenticatedAt`). */
 const authenticatedAtByRequest = new WeakMap<object, Date>();
 /** Cuenta cuyo token de recuperación trae la petición, leída antes de que Better Auth lo consuma. */
@@ -336,6 +361,22 @@ export function createAuth(deps: AuthDeps) {
       `reset-password:${token}`,
     );
     return found === null ? null : found.value;
+  }
+
+  /** Acuse del alta, igual para la real y la simulada: `{ status: true }` y la cookie con la prueba
+   * de la petición (`signupProofOf`). */
+  function ackSignUp(ctx: AuthContext, email: unknown) {
+    const proof = ctx.request && proofByRequest.get(ctx.request);
+    if (typeof email === "string" && proof !== undefined) {
+      ctx.setCookie(signupCookieName(email), proof, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: deps.appUrl.startsWith("https:"),
+        path: AUTH_BASE_PATH,
+        maxAge: 24 * 60 * 60,
+      });
+    }
+    return ctx.json({ status: true });
   }
 
   /**
@@ -599,10 +640,10 @@ export function createAuth(deps: AuthDeps) {
       account: {
         create: {
           // Alta real con contraseña: el hash de la prueba va en la misma fila, en la transacción.
+          // Solo en el alta (que siempre trae petición): otra credencial nueva no lleva prueba.
           before: async (created, context) => {
-            if (created.providerId !== "credential" || context?.request === undefined) return;
-            const proof = newProof();
-            proofByRequest.set(context.request, proof);
+            const proof = context?.request && proofByRequest.get(context.request);
+            if (created.providerId !== "credential" || proof === undefined) return;
             return { data: { ...created, signupProofHash: hashProof(proof) } };
           },
         },
@@ -634,6 +675,7 @@ export function createAuth(deps: AuthDeps) {
             if (fallback === undefined || !(await maySignUp(user.email, fallback))) {
               throw new APIError("FORBIDDEN");
             }
+            await deps.testHooks?.beforeUserCreate?.();
           },
         },
       },
@@ -645,25 +687,26 @@ export function createAuth(deps: AuthDeps) {
         if (ctx.path === "/reset-password") return signInAfterReset(ctx);
         if (ctx.path !== "/sign-up/email") return;
         const returned = ctx.context.returned;
-        if (returned instanceof APIError || returned instanceof Error) return;
         const email = (ctx.body as Record<string, unknown> | undefined)?.["email"];
-        if (typeof email === "string") {
-          // Real: la prueba nueva. Simulada: la que ya tuviera este navegador para ese email (no se
-          // pisa la de un alta anterior) o un valor que no corresponde a nada.
-          const name = signupCookieName(email);
-          const proof =
-            (ctx.request && proofByRequest.get(ctx.request)) ??
-            cookieFrom(ctx.request, name) ??
-            newProof();
-          ctx.setCookie(name, proof, {
-            httpOnly: true,
-            sameSite: "lax",
-            secure: deps.appUrl.startsWith("https:"),
-            path: AUTH_BASE_PATH,
-            maxAge: 24 * 60 * 60,
+        if (returned instanceof APIError || returned instanceof Error) {
+          // Otra alta del mismo email ganó la carrera entre la búsqueda y la inserción (fila 31):
+          // esta responde como la simulada, sin delatar que la cuenta acaba de crearse.
+          const lostRace =
+            returned instanceof APIError &&
+            returned.statusCode === 422 &&
+            typeof email === "string" &&
+            (await ctx.context.internalAdapter.findUserByEmail(email)) !== null;
+          if (!lostRace) return;
+          // Better Auth conserva el código del error aunque el hook cambie el cuerpo; con una
+          // `Response` manda su código, y le añade las cabeceras del hook (la cookie). Lo vigila
+          // signup-race-pg.test.ts.
+          ackSignUp(ctx, email);
+          return new Response(JSON.stringify({ status: true }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
           });
         }
-        return ctx.json({ status: true });
+        return ackSignUp(ctx, email);
       }),
       before: createAuthMiddleware(async (ctx) => {
         const body = (ctx.body ?? {}) as Record<string, unknown>;
@@ -698,6 +741,13 @@ export function createAuth(deps: AuthDeps) {
           }
         }
         if (ctx.path === "/sign-up/email") {
+          // Sin petición no hay navegador que guarde la prueba (D31): Foco no da de alta así.
+          if (ctx.request === undefined) {
+            throw reject("BAD_REQUEST", "SIGNUP_NEEDS_BROWSER", "Sign up from the browser");
+          }
+          if (typeof body["email"] === "string") {
+            proofByRequest.set(ctx.request, signupProofOf(ctx.request, body["email"]));
+          }
           checkProfile(body, true);
           await checkHandleFree(ctx, body);
         }

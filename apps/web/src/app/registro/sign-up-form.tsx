@@ -5,7 +5,14 @@
 // o no el email: la pantalla tampoco lo distingue. Desde una invitación (FLUJO §4), con el email
 // fijado y el texto de la invitación.
 import { zodResolver } from "@hookform/resolvers/zod";
-import { signUpInput, suggestHandle, type SignUpInput } from "@foco/core/account-forms";
+import {
+  newSignupProof,
+  SIGNUP_PROOF_HEADER,
+  SIGNUP_PROOF_PATTERN,
+  signUpInput,
+  suggestHandle,
+  type SignUpInput,
+} from "@foco/core/account-forms";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -48,6 +55,28 @@ export interface InvitedSignUp {
   returnPath: string;
 }
 
+const SIGNUP_PROOF_KEY = "foco.signupProof";
+
+/** La prueba del alta que propone este navegador (D31): la misma en todas sus pestañas, para que
+ * dos altas solapadas del mismo email no dejen cookies distintas. La primera escritura va bajo un
+ * Web Lock, así que dos pestañas que la piden a la vez reciben la misma. Sin almacenamiento, una
+ * nueva. */
+async function browserSignupProof(): Promise<string> {
+  const readOrCreate = () => {
+    const stored = window.localStorage.getItem(SIGNUP_PROOF_KEY);
+    if (stored !== null && SIGNUP_PROOF_PATTERN.test(stored)) return stored;
+    const fresh = newSignupProof();
+    window.localStorage.setItem(SIGNUP_PROOF_KEY, fresh);
+    return fresh;
+  };
+  try {
+    if (typeof navigator.locks === "undefined") return readOrCreate();
+    return await navigator.locks.request(SIGNUP_PROOF_KEY, readOrCreate);
+  } catch {
+    return newSignupProof();
+  }
+}
+
 export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
   const t = useTranslations("signUp");
   const tf = useTranslations("account.fields");
@@ -55,6 +84,8 @@ export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const hydrated = useHydrated();
   const sentTitle = useRef<HTMLHeadingElement>(null);
+  // La de este navegador, fijada al primer envío: la misma aunque el almacenamiento falle.
+  const signupProof = useRef<string | null>(null);
   // El formulario desaparece con el botón que tenía el foco: pasa al título de la confirmación.
   useEffect(() => {
     if (sentTo !== null) sentTitle.current?.focus();
@@ -78,11 +109,16 @@ export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
 
   async function onSubmit(values: SignUpInput) {
     const timezone = browserTimeZone();
-    const result = await authPost("/sign-up/email", {
-      ...values,
-      ...(timezone === undefined ? {} : { timezone }),
-      ...(invited === undefined ? {} : { callbackURL: invited.returnPath }),
-    });
+    signupProof.current ??= await browserSignupProof();
+    const result = await authPost(
+      "/sign-up/email",
+      {
+        ...values,
+        ...(timezone === undefined ? {} : { timezone }),
+        ...(invited === undefined ? {} : { callbackURL: invited.returnPath }),
+      },
+      { headers: { [SIGNUP_PROOF_HEADER]: signupProof.current } },
+    );
     if (result.status === 200) {
       setSentTo(values.email);
       return;

@@ -20,10 +20,11 @@ beforeAll(async () => {
   await db.client.listen("foco_events", (payload) => notified.push(payload));
 });
 afterAll(() => db.close());
+let baseline = { events: 0, outbox: 0 };
 beforeEach(async () => {
-  // TRUNCATE no dispara el trigger que impide borrar eventos a mano.
-  await db.execute(sql`TRUNCATE events CASCADE`);
+  // Los eventos no se borran (ni con TRUNCATE): cada caso cuenta desde lo que ya había.
   await settle();
+  baseline = await rawCounts();
   notified = [];
 });
 
@@ -43,10 +44,15 @@ function sized(bytes: number): NewEvent<"workspace.deleted"> {
   return deleted(ids);
 }
 
-const counts = async () => ({
+const rawCounts = async () => ({
   events: (await db.select().from(events)).length,
   outbox: (await db.select().from(eventOutbox)).length,
 });
+/** Eventos y filas del outbox añadidos por el caso en curso. */
+const counts = async () => {
+  const now = await rawCounts();
+  return { events: now.events - baseline.events, outbox: now.outbox - baseline.outbox };
+};
 
 describe("events.no-notify-on-rollback", () => {
   const failing = writeUseCase("test.failsAfterEmit", async (ctx) => {
@@ -245,6 +251,17 @@ describe("tabla events", () => {
     const anonymous = { ...deleted(), actor: { userId: null, client: "web" as const } };
     await expect(db.transaction((tx) => emit(tx as unknown as Tx, anonymous))).rejects.toThrow();
     expect(await counts()).toEqual({ events: 0, outbox: 0 });
+  });
+
+  test("fila 25: ni events ni event_outbox se vacían con TRUNCATE", async () => {
+    await db.transaction((tx) => emit(tx as unknown as Tx, deleted()));
+    expect(await sqlState(() => db.execute(sql`TRUNCATE events CASCADE`))).toBe(
+      SQLSTATE.restrictViolation,
+    );
+    expect(await sqlState(() => db.execute(sql`TRUNCATE event_outbox`))).toBe(
+      SQLSTATE.restrictViolation,
+    );
+    expect(await counts()).toEqual({ events: 1, outbox: 1 });
   });
 
   test("borrar un workspace borra en cascada sus eventos y su outbox", async () => {
