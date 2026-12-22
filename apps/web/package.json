@@ -10,6 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit -p ."
   },
   "dependencies": {
+    "@atlaskit/pragmatic-drag-and-drop": "4.0.2",
+    "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "3.2.3",
     "@foco/api": "workspace:*",
     "@foco/core": "workspace:*",
     "@foco/email": "workspace:*",

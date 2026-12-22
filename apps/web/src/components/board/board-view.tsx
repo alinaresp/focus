@@ -3,7 +3,12 @@
 // Vista de tablero (FLUJO §7, DESIGN-SYSTEM §5–§6): columnas con icono de categoría, nombre,
 // contador y «+ Tarea»; tarjetas en orden de posición. Hace scroll horizontal dentro de su
 // contenedor, nunca la página. Owner y admin gestionan columnas desde el menú de su cabecera. Lo que
-// se ofrece sale de `allowed`, que decide `core`; cada acción se vuelve a comprobar allí.
+// se ofrece sale de `allowed`, que decide `core`; cada acción se vuelve a comprobar allí. Quien puede
+// escribir arrastra tarjetas (drag.tsx): el movimiento se pinta al instante y, si el servidor lo
+// rechaza, la tarjeta vuelve a su sitio y un toast da el motivo y «Reintentar» (DESIGN-SYSTEM §9).
+import { monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
+import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import type { TaskList } from "@foco/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, Circle, CircleDot, MoreHorizontal, Plus } from "lucide-react";
@@ -15,6 +20,8 @@ import { useTRPC } from "../api/trpc";
 import { useEscape } from "../shell/use-escape";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
+import { useToasts } from "../ui/toast";
+import { CardSlot, ColumnTarget, dropPlace, isCardDrag } from "./drag";
 import { type CardPerson, TaskCardView } from "./task-card";
 
 type Column = TaskList["columns"][number];
@@ -64,6 +71,129 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   }, [initial, queryClient, listOptions.queryKey]);
   const board = data ?? initial;
   const { write, manageColumns } = board.allowed;
+  const { toast, announce } = useToasts();
+  // Identidad de este tablero montado: un destino solo acepta tarjetas suyas.
+  const [instance] = useState(() => Symbol("tablero"));
+  const scroller = useRef<HTMLElement>(null);
+  const moveTask = useMutation(trpc.tasks.move.mutationOptions());
+  // Un movimiento a la vez: el siguiente partiría de un estado que el servidor aún no tiene, y
+  // deshacer uno restauraría también los demás.
+  const moving = useRef(false);
+
+  /** Mueve en la caché, llama al servidor y, si falla, deshace y avisa con «Reintentar». */
+  const moveCard = useCallback(
+    async (taskId: string, columnId: string, afterTaskId: string | null | undefined) => {
+      if (moving.current) return;
+      moving.current = true;
+      const key = listOptions.queryKey;
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<TaskList>(key);
+      const card = before?.tasks.find((task) => task.id === taskId);
+      if (before === undefined || card === undefined) {
+        moving.current = false;
+        return;
+      }
+      const rest = before.tasks.filter((task) => task.id !== taskId);
+      const inColumn = rest.filter((task) => task.columnId === columnId);
+      let at: number;
+      if (afterTaskId === undefined) {
+        const last = inColumn.at(-1);
+        at = last === undefined ? rest.length : rest.indexOf(last) + 1;
+      } else if (afterTaskId === null) {
+        const first = inColumn[0];
+        at = first === undefined ? rest.length : rest.indexOf(first);
+      } else {
+        at = rest.findIndex((task) => task.id === afterTaskId) + 1;
+      }
+      const moved = { ...card, columnId };
+      const tasks = [...rest.slice(0, at), moved, ...rest.slice(at)];
+      queryClient.setQueryData<TaskList>(key, { ...before, tasks });
+      try {
+        await moveTask.mutateAsync({
+          taskId,
+          columnId,
+          ...(afterTaskId === undefined ? {} : { afterTaskId }),
+        });
+        const column = before.columns.find((c) => c.id === columnId);
+        const siblings = tasks.filter((task) => task.columnId === columnId);
+        // Con el tablero recortado, la posición y el total no se conocen.
+        announce(
+          before.truncated
+            ? t("movedShort", { key: card.key, column: column?.name ?? "" })
+            : t("moved", {
+                key: card.key,
+                column: column?.name ?? "",
+                position: siblings.indexOf(moved) + 1,
+                total: siblings.length,
+              }),
+        );
+      } catch (error) {
+        queryClient.setQueryData<TaskList>(key, before);
+        const { code } = apiError(error);
+        if (code === "NOT_FOUND") {
+          // La tarea, la columna o la tarjeta de referencia ya no están: reintentar lo mismo no
+          // sirve; si había referencia, se suelta de nuevo con el tablero al día.
+          toast({
+            message: t(typeof afterTaskId === "string" ? "movePlaceGone" : "moveGone", {
+              key: card.key,
+            }),
+          });
+        } else {
+          toast({
+            message: t("moveFailed", { key: card.key }),
+            action: {
+              label: t("retry"),
+              run: () => void moveCard(taskId, columnId, afterTaskId),
+            },
+          });
+        }
+      } finally {
+        moving.current = false;
+        await queryClient.invalidateQueries({ queryKey: key });
+      }
+    },
+    [announce, listOptions.queryKey, moveTask, queryClient, t, toast],
+  );
+
+  useEffect(() => {
+    const element = scroller.current;
+    if (element === null || !write) return;
+    return combine(
+      autoScrollForElements({
+        element,
+        canScroll: ({ source }) => isCardDrag(source.data, instance),
+      }),
+      monitorForElements({
+        canMonitor: ({ source }) => isCardDrag(source.data, instance),
+        onDrop: ({ source, location }) => {
+          const place = dropPlace(location.current.dropTargets);
+          const taskId = source.data.taskId as string;
+          if (place === null || place.card?.taskId === taskId) return;
+          const current = queryClient.getQueryData<TaskList>(listOptions.queryKey);
+          if (current === undefined) return;
+          const column = current.tasks.filter(
+            (task) => task.columnId === place.columnId && task.id !== taskId,
+          );
+          let after: string | null | undefined;
+          if (place.card === null) after = undefined;
+          else if (place.card.edge === "bottom") after = place.card.taskId;
+          else {
+            const index = column.findIndex((task) => task.id === place.card!.taskId);
+            after = index <= 0 ? null : column[index - 1]!.id;
+          }
+          // Soltar en su mismo sitio no es un movimiento.
+          const self = current.tasks.find((task) => task.id === taskId);
+          if (self?.columnId === place.columnId) {
+            const own = current.tasks.filter((task) => task.columnId === place.columnId);
+            const index = own.findIndex((task) => task.id === taskId);
+            const previous = index <= 0 ? null : own[index - 1]!.id;
+            if (after === previous || (after === undefined && index === own.length - 1)) return;
+          }
+          void moveCard(taskId, place.columnId, after);
+        },
+      }),
+    );
+  }, [instance, listOptions.queryKey, moveCard, queryClient, write]);
 
   const people = useMemo(
     () => new Map<string, CardPerson>(board.people.map((person) => [person.userId, person])),
@@ -345,6 +475,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       {/* La región desplazable recibe el foco para poder moverla con el teclado aunque no tenga
           controles (un guest con view): WCAG 2.1.1 y la regla scrollable-region-focusable de axe. */}
       <section
+        ref={scroller}
         aria-label={t("columns")}
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable
         tabIndex={0}
@@ -354,111 +485,127 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
           const cards = byColumn.get(column.id) ?? [];
           const menuOpen = manageColumns && menu === column.id;
           return (
-            <section
-              key={column.id}
-              aria-label={t("columnRegion", { column: column.name })}
-              className="bg-background flex w-72 shrink-0 flex-col gap-2"
-            >
-              <header className="flex items-center gap-1">
-                <h2 className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
-                  <CategoryIcon category={column.category} />
-                  <span className="sr-only">{t(`category.${column.category as Category}`)}</span>
-                  <span className="truncate" dir="auto" data-user-content>
-                    {column.name}
-                  </span>
-                  {/* Con el tablero recortado, el número de una columna no se sabe. */}
-                  {board.truncated ? null : (
-                    <span className="text-muted-foreground text-sm font-normal">
-                      <span aria-hidden="true" data-user-content>
-                        {cards.length}
-                      </span>
-                      <span className="sr-only">{t("tasksInColumn", { count: cards.length })}</span>
-                    </span>
-                  )}
-                </h2>
-                {write ? (
-                  <button
-                    id={`${prefix}-nueva-${column.id}`}
-                    type="button"
-                    className={iconButtonClass}
-                    aria-label={t("newTaskIn", { column: column.name })}
-                    title={t("newTaskIn", { column: column.name })}
-                    onClick={() => start({ kind: "task", columnId: column.id })}
-                  >
-                    <Plus aria-hidden="true" className="size-5" />
-                  </button>
-                ) : null}
-                {manageColumns ? (
-                  <button
-                    id={`${prefix}-menu-${column.id}`}
-                    type="button"
-                    className={iconButtonClass}
-                    aria-label={t("columnActions", { column: column.name })}
-                    aria-expanded={menuOpen}
-                    aria-controls={`${prefix}-acciones-${column.id}`}
-                    onClick={() => setMenu(menuOpen ? null : column.id)}
-                  >
-                    <MoreHorizontal aria-hidden="true" className="size-5" />
-                  </button>
-                ) : null}
-              </header>
-              {menuOpen ? (
-                <ul
-                  id={`${prefix}-acciones-${column.id}`}
-                  className="bg-card flex flex-col rounded-control border border-border p-1"
+            <ColumnTarget key={column.id} board={instance} columnId={column.id} enabled={write}>
+              {({ ref, over }) => (
+                <section
+                  ref={ref}
+                  aria-label={t("columnRegion", { column: column.name })}
+                  className={`bg-background flex w-72 shrink-0 flex-col gap-2 self-stretch rounded-surface outline-2 outline-offset-4 ${
+                    over ? "outline-primary outline-dashed" : "outline-transparent"
+                  }`}
                 >
-                  {[
-                    {
-                      label: t("renameColumn"),
-                      act: () => start({ kind: "rename", columnId: column.id }, column.name),
-                    },
-                    {
-                      label: t("columnCategory"),
-                      act: () => start({ kind: "category", columnId: column.id }, "", column),
-                    },
-                    ...(index > 0 ? [{ label: t("moveLeft"), act: () => move(column, -1) }] : []),
-                    ...(index < board.columns.length - 1
-                      ? [{ label: t("moveRight"), act: () => move(column, 1) }]
-                      : []),
-                    ...(board.columns.length > 1
-                      ? [
-                          {
-                            label: t("deleteColumn"),
-                            act: () => start({ kind: "delete", columnId: column.id }),
-                          },
-                        ]
-                      : []),
-                  ].map((item) => (
-                    <li key={item.label}>
+                  <header
+                    className={`flex items-center gap-1 rounded-control ${over ? "bg-muted" : ""}`}
+                  >
+                    <h2 className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
+                      <CategoryIcon category={column.category} />
+                      <span className="sr-only">
+                        {t(`category.${column.category as Category}`)}
+                      </span>
+                      <span className="truncate" dir="auto" data-user-content>
+                        {column.name}
+                      </span>
+                      {/* Con el tablero recortado, el número de una columna no se sabe. */}
+                      {board.truncated ? null : (
+                        <span className="text-muted-foreground text-sm font-normal">
+                          <span aria-hidden="true" data-user-content>
+                            {cards.length}
+                          </span>
+                          <span className="sr-only">
+                            {t("tasksInColumn", { count: cards.length })}
+                          </span>
+                        </span>
+                      )}
+                    </h2>
+                    {write ? (
                       <button
+                        id={`${prefix}-nueva-${column.id}`}
                         type="button"
-                        onClick={item.act}
-                        className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
+                        className={iconButtonClass}
+                        aria-label={t("newTaskIn", { column: column.name })}
+                        title={t("newTaskIn", { column: column.name })}
+                        onClick={() => start({ kind: "task", columnId: column.id })}
                       >
-                        {item.label}
+                        <Plus aria-hidden="true" className="size-5" />
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {editor(column.id)}
-              {board.truncated ? (
-                <p className="text-muted-foreground px-1 text-sm">{t("columnPartial")}</p>
-              ) : null}
-              {cards.length === 0 ? (
-                board.truncated ? null : (
-                  <p className="text-muted-foreground px-1 text-sm">{t("emptyColumn")}</p>
-                )
-              ) : (
-                <ul className="flex flex-col gap-2">
-                  {cards.map((card) => (
-                    <li key={card.id}>
-                      <TaskCardView card={card} people={people} />
-                    </li>
-                  ))}
-                </ul>
+                    ) : null}
+                    {manageColumns ? (
+                      <button
+                        id={`${prefix}-menu-${column.id}`}
+                        type="button"
+                        className={iconButtonClass}
+                        aria-label={t("columnActions", { column: column.name })}
+                        aria-expanded={menuOpen}
+                        aria-controls={`${prefix}-acciones-${column.id}`}
+                        onClick={() => setMenu(menuOpen ? null : column.id)}
+                      >
+                        <MoreHorizontal aria-hidden="true" className="size-5" />
+                      </button>
+                    ) : null}
+                  </header>
+                  {menuOpen ? (
+                    <ul
+                      id={`${prefix}-acciones-${column.id}`}
+                      className="bg-card flex flex-col rounded-control border border-border p-1"
+                    >
+                      {[
+                        {
+                          label: t("renameColumn"),
+                          act: () => start({ kind: "rename", columnId: column.id }, column.name),
+                        },
+                        {
+                          label: t("columnCategory"),
+                          act: () => start({ kind: "category", columnId: column.id }, "", column),
+                        },
+                        ...(index > 0
+                          ? [{ label: t("moveLeft"), act: () => move(column, -1) }]
+                          : []),
+                        ...(index < board.columns.length - 1
+                          ? [{ label: t("moveRight"), act: () => move(column, 1) }]
+                          : []),
+                        ...(board.columns.length > 1
+                          ? [
+                              {
+                                label: t("deleteColumn"),
+                                act: () => start({ kind: "delete", columnId: column.id }),
+                              },
+                            ]
+                          : []),
+                      ].map((item) => (
+                        <li key={item.label}>
+                          <button
+                            type="button"
+                            onClick={item.act}
+                            className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
+                          >
+                            {item.label}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {editor(column.id)}
+                  {board.truncated ? (
+                    <p className="text-muted-foreground px-1 text-sm">{t("columnPartial")}</p>
+                  ) : null}
+                  {cards.length === 0 ? (
+                    board.truncated ? null : (
+                      <p className="text-muted-foreground px-1 text-sm">{t("emptyColumn")}</p>
+                    )
+                  ) : (
+                    <ul className="flex flex-col gap-2">
+                      {cards.map((card) => (
+                        <CardSlot key={card.id} board={instance} taskId={card.id} enabled={write}>
+                          {({ dragging }) => (
+                            <TaskCardView card={card} people={people} dragging={dragging} />
+                          )}
+                        </CardSlot>
+                      ))}
+                    </ul>
+                  )}
+                </section>
               )}
-            </section>
+            </ColumnTarget>
           );
         })}
         {manageColumns ? (

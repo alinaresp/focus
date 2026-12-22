@@ -46,9 +46,12 @@ const MAX_AVATARS = 3;
 export function TaskCardView({
   card,
   people,
+  dragging = false,
 }: {
   card: Card;
   people: ReadonlyMap<string, CardPerson>;
+  /** La tarjeta que se arrastra: borde de 2 px en `primary` y opacidad 0,9 (DESIGN-SYSTEM §4). */
+  dragging?: boolean;
 }) {
   const t = useTranslations("board");
   const assignees = card.assigneeIds
@@ -61,7 +64,11 @@ export function TaskCardView({
   const due = card.dueDate !== null && card.dueGroup !== "none" ? card.dueGroup : null;
 
   return (
-    <article className="border-border bg-card hover:border-primary flex flex-col gap-2 rounded-surface border p-3 transition-colors duration-150">
+    <article
+      className={`bg-card hover:border-primary flex flex-col gap-2 rounded-surface p-3 transition-colors duration-150 ${
+        dragging ? "border-primary border-2 opacity-90" : "border-border border"
+      }`}
+    >
       <p className="text-muted-foreground font-mono text-xs tabular-nums" data-user-content>
         {card.key}
       </p>

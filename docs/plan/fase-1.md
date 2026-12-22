@@ -141,7 +141,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): 💄 vista de tablero con columnas, tarjetas y alta rápida`
 
 #### F1-T13 · Arrastrar y soltar
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `pragmatic-drag-and-drop` con auto-scroll, indicador de destino y movimiento optimista con reversión y toast ([DESIGN-SYSTEM §7](../DESIGN-SYSTEM.md#7-arrastre-y-teclado)).
 - **Tests primero:** `dnd.drop-from-foreign-source-ignored`, `dnd.drag-data-not-trusted` (E2E).
 - **Commit:** `feat(web): 🚸 arrastrar tarjetas entre columnas con movimiento optimista`

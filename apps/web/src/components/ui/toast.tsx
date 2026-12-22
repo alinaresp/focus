@@ -1,0 +1,145 @@
+"use client";
+
+// Toasts (DESIGN-SYSTEM §6): abajo en móvil, abajo a la derecha en escritorio; duran 5 s y se
+// pausan con el puntero encima o con el foco dentro. Una sola región `role="status"` los anuncia, y
+// también los avisos que no se ven (el resultado de un movimiento, §7). Con movimiento reducido
+// aparecen sin desplazarse.
+import { X } from "lucide-react";
+import { useTranslations } from "next-intl";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+export const TOAST_MS = 5000;
+
+export interface ToastInput {
+  message: string;
+  /** Acción del toast, como «Reintentar» o «Deshacer». */
+  action?: { label: string; run: () => void };
+}
+
+interface ToastItem extends ToastInput {
+  id: number;
+}
+
+interface Toasts {
+  toast: (input: ToastInput) => void;
+  /** Anuncia un texto en la región de estado sin mostrar un toast. */
+  announce: (text: string) => void;
+}
+
+const ToastContext = createContext<Toasts | null>(null);
+
+export function useToasts(): Toasts {
+  const value = useContext(ToastContext);
+  if (value === null) throw new Error("useToasts fuera de ToastProvider");
+  return value;
+}
+
+function ToastView({ item, onClose }: { item: ToastItem; onClose: () => void }) {
+  const t = useTranslations("toast");
+  const [paused, setPaused] = useState(false);
+  const left = useRef(TOAST_MS);
+  const box = useRef<HTMLLIElement>(null);
+  // Pausa con el puntero encima o con el foco dentro (escuchas directas: el elemento no es un
+  // control, solo contiene los botones).
+  useEffect(() => {
+    const element = box.current;
+    if (element === null) return;
+    const pause = () => setPaused(true);
+    const resume = () => {
+      if (!element.matches(":hover") && !element.contains(document.activeElement)) setPaused(false);
+    };
+    const events = [
+      ["pointerenter", pause],
+      ["focusin", pause],
+      ["pointerleave", resume],
+      ["focusout", () => requestAnimationFrame(resume)],
+    ] as const;
+    for (const [name, handler] of events) element.addEventListener(name, handler);
+    return () => {
+      for (const [name, handler] of events) element.removeEventListener(name, handler);
+    };
+  }, []);
+  useEffect(() => {
+    if (paused) return;
+    const started = Date.now();
+    const timer = setTimeout(onClose, left.current);
+    return () => {
+      clearTimeout(timer);
+      left.current -= Date.now() - started;
+    };
+  }, [paused, onClose]);
+  return (
+    <li
+      ref={box}
+      className="border-border bg-card toast-in flex items-center gap-2 rounded-control border p-3"
+    >
+      <p className="flex-1 text-sm">{item.message}</p>
+      {item.action === undefined ? null : (
+        <button
+          type="button"
+          className="min-h-11 rounded-control px-3 text-sm font-bold underline-offset-4 hover:underline"
+          onClick={() => {
+            item.action!.run();
+            onClose();
+          }}
+        >
+          {item.action.label}
+        </button>
+      )}
+      <button
+        type="button"
+        className="inline-flex size-11 items-center justify-center rounded-control"
+        aria-label={t("close")}
+        onClick={onClose}
+      >
+        <X aria-hidden="true" className="size-5" />
+      </button>
+    </li>
+  );
+}
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<ToastItem[]>([]);
+  const [spoken, setSpoken] = useState("");
+  const next = useRef(0);
+  const close = useCallback((id: number) => {
+    setItems((current) => current.filter((item) => item.id !== id));
+  }, []);
+  const value = useMemo<Toasts>(
+    () => ({
+      toast: (input) => {
+        next.current += 1;
+        const id = next.current;
+        setItems((current) => [...current.slice(-2), { ...input, id }]);
+      },
+      announce: (text) => {
+        // Vaciar antes para que el mismo texto dos veces se vuelva a leer.
+        setSpoken("");
+        requestAnimationFrame(() => setSpoken(text));
+      },
+    }),
+    [],
+  );
+  return (
+    <ToastContext.Provider value={value}>
+      {children}
+      <output className="fixed inset-x-4 bottom-4 z-50 flex flex-col items-stretch gap-2 md:right-4 md:left-auto md:w-96">
+        <span className="sr-only">{spoken}</span>
+        <ul className="flex flex-col gap-2">
+          {items.map((item) => (
+            <ToastView key={item.id} item={item} onClose={() => close(item.id)} />
+          ))}
+        </ul>
+      </output>
+    </ToastContext.Provider>
+  );
+}

@@ -12,8 +12,16 @@ export function Avatar({
 }) {
   const box = size === "small" ? "size-7 text-xs" : "size-10 text-sm";
   if (image !== null) {
-    // eslint-disable-next-line @next/next/no-img-element -- imagen de un dominio cualquiera
-    return <img src={image} alt="" className={`${box} shrink-0 rounded-full object-cover`} />;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- imagen de un dominio cualquiera
+      <img
+        src={image}
+        alt=""
+        // La foto no se arrastra sola: el gesto mueve la tarjeta que la contiene.
+        draggable={false}
+        className={`${box} shrink-0 rounded-full object-cover`}
+      />
+    );
   }
   const initials = name
     .split(/\s+/)
