@@ -3,6 +3,7 @@
 // toda mutación de workspaces, miembros e invitaciones es un caso de uso de `core` que escribe en
 // las tablas del plugin y emite su evento (D21). Aquí solo hay identidad: registro limitado,
 // verificación obligatoria, política de contraseñas y límites de tasa.
+import { hasControlOrDirection } from "../schemas/text";
 import {
   betterAuth,
   getCurrentAdapter,
@@ -159,6 +160,24 @@ const reject = (
 type AuthContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 type FreshSession = NonNullable<Awaited<ReturnType<typeof getSessionFromCtx>>> | undefined;
 
+/**
+ * `/list-sessions` sin el token de cada sesión (auth.list-sessions-without-tokens): con él, un
+ * script en la página (un XSS) se llevaría también las sesiones de los otros dispositivos, aunque
+ * la cookie sea `httpOnly`. Foco no revoca sesiones por token desde la web.
+ */
+function withoutSessionTokens(returned: unknown): Response | undefined {
+  if (!Array.isArray(returned)) return undefined;
+  const sessions = returned.map((session: unknown) => {
+    if (typeof session !== "object" || session === null) return session;
+    const { token: _token, ...rest } = session as Record<string, unknown>;
+    return rest;
+  });
+  return new Response(JSON.stringify(sessions), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 /** Rutas de Better Auth que cambian la cuenta o la sesión: exigen la sesión vigente en la base. */
 const FRESH_SESSION_ROUTES = new Set([
   "/update-user",
@@ -256,7 +275,7 @@ function checkProfile(body: Record<string, unknown>, required: boolean) {
     if (
       typeof value !== "string" ||
       [...value].length > max ||
-      (field === "name" && value.trim() === "") ||
+      (field === "name" && (value.trim() === "" || hasControlOrDirection(value))) ||
       (field === "image" && !isAvatarUrl(value))
     ) {
       throw reject400(field);
@@ -685,6 +704,10 @@ export function createAuth(deps: AuthDeps) {
       // registrado o no permitido) no se distinguen ni por sus fechas ni por su id.
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === "/reset-password") return signInAfterReset(ctx);
+        // Solo por HTTP: una llamada desde el servidor (`auth.api.listSessions`) recibe su lista.
+        if (ctx.path === "/list-sessions" && ctx.request !== undefined) {
+          return withoutSessionTokens(ctx.context.returned);
+        }
         if (ctx.path !== "/sign-up/email") return;
         const returned = ctx.context.returned;
         const email = (ctx.body as Record<string, unknown> | undefined)?.["email"];

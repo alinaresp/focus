@@ -45,3 +45,14 @@ export interface UseCaseExample<I> {
   input: (world: World) => I;
   emits: readonly EventType[];
 }
+
+/** El último evento y el tamaño del outbox: una petición rechazada no cambia ninguno. */
+export async function eventState(db: TestDb): Promise<{ lastSeq: number; outbox: number }> {
+  const [state] = await db
+    .select({
+      lastSeq: sql<number>`(select coalesce(max(${events.seq}), 0)::int from ${events})`,
+      outbox: sql<number>`(select count(*)::int from ${eventOutbox})`,
+    })
+    .from(sql`(select 1) as one`);
+  return state!;
+}

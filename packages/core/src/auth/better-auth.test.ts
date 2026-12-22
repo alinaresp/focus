@@ -644,6 +644,51 @@ describe("auth.password-change-closes-sessions", () => {
     expect((await t.call("/list-sessions", { method: "GET", cookies: other })).status).toBe(401);
   });
 
+  test("auth.list-sessions-without-tokens: lista las sesiones sin el token de ninguna", async () => {
+    // Una instancia y una cuenta propias: no depende de los tests anteriores.
+    const own = createTestAuth(db, ["sesiones@foco.test"]);
+    const cookies = await own.signedIn("sesiones@foco.test");
+    expect((await own.signIn("sesiones@foco.test")).status).toBe(200);
+    const listed = await own.call("/list-sessions", { method: "GET", cookies });
+    expect(listed.status).toBe(200);
+    const sessions = listed.body as Record<string, unknown>[];
+    expect(sessions.length).toBeGreaterThanOrEqual(2);
+    for (const session of sessions) expect(Object.keys(session)).not.toContain("token");
+    expect(JSON.stringify(sessions)).not.toMatch(/"token"/);
+  });
+
+  test("auth.name-without-controls: un nombre con ANSI, NUL, salto o marcas bidi no entra", async () => {
+    const own = createTestAuth(db, ["nombres@foco.test", "nombres-alta@foco.test"]);
+    const cookies = await own.signedIn("nombres@foco.test");
+    for (const name of [
+      "\u001b[31mRoja\u001b[0m",
+      "Nu\u0000la",
+      "Dos\nlíneas",
+      "beto\u202Eevil",
+      "a\u2066b",
+      "a\u200Fb",
+      "a\u200Eb",
+      "a\u061Cb",
+    ]) {
+      expect((await own.call("/update-user", { body: { name }, cookies })).status).toBe(400);
+      // Nada guardado: el nombre sigue siendo el del alta.
+      const [stored] = await db
+        .select({ name: user.name })
+        .from(user)
+        .where(eq(user.email, "nombres@foco.test"));
+      expect(stored?.name).toBe("Persona de prueba");
+    }
+    // Al registrarse, igual: 400 y ninguna cuenta (con un email de la lista y lo demás válido).
+    for (const name of ["sara\u202Eevil", "\tSara", "Sara\u2028"]) {
+      expect((await own.signUp("nombres-alta@foco.test", { name })).status).toBe(400);
+    }
+    expect(await db.select().from(user).where(eq(user.email, "nombres-alta@foco.test"))).toEqual(
+      [],
+    );
+    // Con un nombre válido, la misma alta sí entra: el 400 venía del nombre.
+    expect((await own.signUp("nombres-alta@foco.test", { name: "Sara" })).status).toBe(200);
+  });
+
   test("un nombre de más de 100 caracteres no entra en la cuenta", async () => {
     const cookies = (await t.signIn("quique@foco.test", NEW_STRONG_PASSWORD)).cookies;
     const update = await t.call("/update-user", { body: { name: "n".repeat(101) }, cookies });

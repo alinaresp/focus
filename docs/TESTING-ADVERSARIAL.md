@@ -50,6 +50,9 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `auth.sign-up-no-email-enumeration` | Registrar un email existente | Misma respuesta que con uno nuevo | F0 |
 | `auth.signup-password-needs-mailbox` | Registrar un email ajeno de la lista con una contraseña conocida y que su dueño abra el enlace en su navegador | La cuenta se verifica y entra, pero la contraseña del alta ya no abre la cuenta | F0 |
 | `auth.verify-email-same-origin` | Abrir la API de verificación desde otro sitio, sin navegador o con un escáner | 403; ni verifica ni abre sesión | F0 |
+| `api.mutation-same-origin` | Mutación tRPC con la cookie de sesión desde otro origen (incluido un subdominio hermano), con `Origin: null` o sin `Origin` | 403 sin ejecutarse; solo vale el `Origin` de `APP_URL` | F0 |
+| `auth.list-sessions-without-tokens` | Leer `/api/auth/list-sessions` desde la página (un XSS) para llevarse las sesiones de otros dispositivos | La lista no trae el token de ninguna sesión | F0 |
+| `auth.name-without-controls` | Nombre de cuenta con secuencias ANSI, NUL, saltos de línea o marcas bidi (al registrarse o al editarlo) | 400; la misma regla que el nombre de un workspace | F0 |
 | `auth.password-change-closes-sessions` | Iniciar sesión con la contraseña antigua mientras se restablece, o crear una sesión con un instante anterior al cambio | La sesión no nace o se borra; quien cambia su contraseña sigue dentro | F0 |
 | `auth.unverified-cannot-act` | Crear workspace o aceptar invitación sin verificar | Rechazado | F0 |
 | `auth.organization-http-routes-closed` | Llamar por HTTP a cada ruta del plugin `organization` (incluidas `accept-invitation` y `set-active`), también con un guest | 404; ningún email ni miembro sale | F0 |

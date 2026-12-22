@@ -1,5 +1,6 @@
 // Esquemas de entrada de workspaces: los usan los casos de uso, el router y el CLI (ESTANDARES §4).
 import { z } from "zod";
+import { hasControlOrDirection } from "./text";
 
 export const WORKSPACE_NAME_MAX = 80;
 
@@ -11,7 +12,7 @@ export const workspaceName = z
   .refine((value) => [...value].length <= WORKSPACE_NAME_MAX, {
     message: `hasta ${WORKSPACE_NAME_MAX} caracteres`,
   })
-  .refine((value) => !/[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u.test(value), {
+  .refine((value) => !hasControlOrDirection(value), {
     message: "sin caracteres de control",
   });
 

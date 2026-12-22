@@ -22,6 +22,22 @@ describe("account forms", () => {
     expect(parsed.email).toBe("angel@ejemplo.com");
   });
 
+  test("nombre: sin controles ni marcas de dirección, como en el servidor", () => {
+    for (const name of [
+      "\u001b[31mRoja",
+      "beto\u202Eevil",
+      "Dos\nlíneas",
+      "a\u200Fb",
+      "a\u061Cb",
+      "\tAna",
+      "Ana\u2028",
+    ]) {
+      const issue = signUpInput.safeParse({ ...valid, name }).error?.issues[0];
+      expect(issue?.path).toEqual(["name"]);
+      expect(issue?.message).toBe("invisible");
+    }
+  });
+
   test("handle: la forma de CONTEXT", () => {
     for (const ok of ["ana", "a_1", "x".repeat(30)])
       expect(accountHandle.safeParse(ok).success).toBe(true);

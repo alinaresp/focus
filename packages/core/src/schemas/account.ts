@@ -1,6 +1,7 @@
 // Formularios de cuenta (FLUJO §1): la misma forma que valida el servidor, para que la web avise
 // antes de enviar. Solo Zod y la política de contraseñas, sin nada de servidor: la web lo importa
 // en el navegador por `@foco/core/account-forms`.
+import { hasControlOrDirection } from "./text";
 import { z } from "zod";
 import {
   checkPassword,
@@ -29,10 +30,14 @@ export const HANDLE_PATTERN = /^[a-z0-9_]{3,30}$/;
 export const HANDLE_MAX = 30;
 export const accountHandle = z.string().regex(HANDLE_PATTERN);
 
-/** El nombre viaja en la cookie de sesión cacheada: límite en caracteres, no en unidades UTF-16. */
+/** El nombre viaja en la cookie de sesión cacheada: límite en caracteres, no en unidades UTF-16.
+ * Sin controles ni marcas de dirección, como el de un workspace. */
 export const ACCOUNT_NAME_MAX = 100;
 export const accountName = z
   .string()
+  // Antes de recortar: un tabulador o un separador de línea en un extremo tampoco vale (como en
+  // el servidor, que mira el valor tal cual).
+  .refine((value) => !hasControlOrDirection(value), { message: "invisible" })
   .trim()
   .min(1)
   .refine((value) => [...value].length <= ACCOUNT_NAME_MAX);

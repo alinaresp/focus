@@ -192,7 +192,8 @@ test("respuestas fuera de orden: con la cookie cacheada antigua, el activo es el
   const setActive = await handler(
     new Request("http://foco.test/api/trpc/session.setActive", {
       method: "POST",
-      headers: { cookie, "content-type": "application/json" },
+      // Como el navegador desde la web (api.mutation-same-origin).
+      headers: { cookie, "content-type": "application/json", origin: "http://foco.test" },
       body: JSON.stringify({ workspaceId: zeta.workspaceId }),
     }),
   );

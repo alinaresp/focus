@@ -208,7 +208,11 @@ export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
           id="nombre"
           label={tf("name")}
           autoComplete="name"
-          error={errors.name ? tf("nameInvalid") : undefined}
+          error={
+            errors.name
+              ? tf(errors.name.message === "invisible" ? "nameInvisible" : "nameInvalid")
+              : undefined
+          }
           {...nameField}
         />
         <TextField

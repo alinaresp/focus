@@ -263,7 +263,7 @@ prd: docs/PRD.md
 - **Commit:** `ci(infra): 🚀 desplegar en Coolify con copias diarias y restauración`
 
 #### F0-T23 · Cierre de la fase 0
-- [ ] Hecha
+- [x] Hecha. **Sesión de ataque (2026-12-22)** con los siete atacantes sobre una instancia propia (web, worker y base aparte): cuatro hallazgos. Tres van como tests y arreglados: `api.mutation-same-origin`, `auth.list-sessions-without-tokens` y `auth.name-without-controls`. El cuarto (los límites por IP leen `x-forwarded-for`) depende del proxy de Coolify y va en la fila 90. H1–H7 resueltas. **Pendiente del autor:** H10 en Coolify (F0-T22).
 - **Hace:** todos los tests con F0 en verde; sesión de ataque manual con los atacantes de [TESTING-ADVERSARIAL §3](../TESTING-ADVERSARIAL.md#3-atacantes) sobre lo construido; hallazgos añadidos como tests; hipótesis H1–H7 y H10 resueltas en el TRD.
 - **Tests primero:** los que salgan de la sesión manual (cada uno, rojo y luego verde).
 - **Commit:** `test(core): ✅ cerrar F0 con la batería adversarial y el ataque manual`
@@ -365,17 +365,18 @@ prd: docs/PRD.md
 | 87 | Revisión de F0-T22: las dos copias se programan con 30 min de diferencia en Coolify; si el volcado de la base tarda más, la de adjuntos empieza antes de que termine y `restore.sh` rechaza la pareja, aunque las dos tareas digan que fueron bien. | Encadenar la copia de adjuntos al fin del volcado (o volcar la base desde la misma tarea del worker) y avisar si un día no queda pareja válida. | F0-T22 (autor, con las copias reales) |
 | 88 | Revisión de F0-T22: `restore.sh` toma el fin del volcado de la fecha de modificación del archivo; al traerlo de un S3 o de otro servidor sin conservarla, rechaza una pareja válida. | Guardar el fin del volcado junto a la copia (un archivo hermano o el nombre) y leerlo de ahí. | F0-T22 (autor, con las copias reales) |
 | 89 | Revisión de F0-T22: `restore.sh` no comprueba que la copia de base y la de adjuntos sean de la misma instalación; con dos instalaciones de Foco en un servidor, una pareja mezclada pasaría la comprobación de horas. | Identificador de instalación en las dos copias (p. ej., el de la base en un archivo dentro del `.tar.gz`) y compararlos antes de parar nada. | F0-T22 (autor, con las copias reales) |
+| 90 | Sesión de ataque de F0-T23: los límites por IP de `/api/auth/*` leen la IP de `x-forwarded-for`; si el proxy de Coolify añade la del cliente a la que este manda en vez de sustituirla, rotando esa cabecera se salta el límite por IP (el de 10 intentos por email sigue cortando). | En Coolify, mandar varias peticiones con `x-forwarded-for` distintos y comprobar que el límite por IP corta igual; si no, tomar la IP que añade el proxy (la última). | F0-T22 (autor, con el despliegue) |
 
 
 ## §5. Checklist de salida
 
 - [ ] Registro, invitación y despliegue funcionando de punta a punta.
-- [ ] Todos los tests con fase F0 de [TESTING-ADVERSARIAL](../TESTING-ADVERSARIAL.md) en verde.
+- [x] Todos los tests con fase F0 de [TESTING-ADVERSARIAL](../TESTING-ADVERSARIAL.md) en verde.
 - [ ] Hipótesis H1–H7 y H10 resueltas en [TRD §16](../TRD.md#16-hipótesis-por-verificar); H8 completa con su test.
 - [ ] Hallazgos de §4 resueltos.
-- [ ] Revisión de seguridad de §6 marcada.
-- [ ] Sesión de ataque manual hecha y sus hallazgos convertidos en tests.
-- [ ] Documentación sincronizada con el código (README, TRD, FLUJO, este plan).
+- [x] Revisión de seguridad de §6 marcada.
+- [x] Sesión de ataque manual hecha y sus hallazgos convertidos en tests.
+- [x] Documentación sincronizada con el código (README, TRD, FLUJO, este plan).
 - [ ] Casilla F0 de [PRD §22](../PRD.md#22-checklist-de-salida) marcada en el commit de cierre; después, `develop` se fusiona a `main` ([cierre](./README.md#cierre-de-un-hito-y-de-una-fase)).
 
 ## §6. Revisión de seguridad (control → test)
@@ -399,8 +400,9 @@ prd: docs/PRD.md
 | Contenedores sin root | TRD §3 | `infra.dev-container-non-root`, `infra.images-non-root` |
 | Semilla imposible en producción; copia restaurable | PRD §18 | `seed.refuses-production`, `ops.restore-roundtrip` |
 | Rutas privadas sin sesión redirigen | [FLUJO](../FLUJO.md#mapa-de-rutas) | `auth.protected-route-redirects` |
+| Mutaciones con cookie solo desde la propia web; sesiones listadas sin token; nombres sin controles (sesión de ataque) | [TRD §9](../TRD.md#9-autenticación-por-cliente) | `api.mutation-same-origin`, `auth.list-sessions-without-tokens`, `auth.name-without-controls` |
 
-Se marca verificada en la tarea de cierre (F0-T23).
+Se marca verificada en la tarea de cierre (F0-T23). **Verificada el 2026-12-22:** cada test de la tabla existe y pasa.
 
 ## §9. Desvíos
 

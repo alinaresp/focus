@@ -13,6 +13,7 @@
     "fields": {
       "name": "Nombre",
       "nameInvalid": "Escribe tu nombre (hasta 100 caracteres).",
+      "nameInvisible": "Tu nombre lleva caracteres invisibles (de control o de dirección del texto). Escríbelo de nuevo en vez de pegarlo.",
       "handle": "Handle",
       "handleHint": "Así te mencionan: minúsculas, números y guion bajo, de 3 a 30.",
       "handleInvalid": "De 3 a 30 caracteres: minúsculas, números y guion bajo.",

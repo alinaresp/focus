@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createLogger } from "@foco/core";
 import { Writable } from "node:stream";
 import { createTestDb, type TestDb } from "../../core/test/db";
+import { eventState } from "../../core/test/events";
 import { createWorld, type World } from "../../core/test/fixtures/world";
 import { isPublicError, PublicError } from "./errors";
 import { createApiCaller, createApiHandler } from "./handler";
@@ -41,7 +42,12 @@ const NO_SESSION = "0190a000-0000-7000-8000-00000000ffff";
 
 async function call(
   path: string,
-  options: { as?: string; input?: unknown; method?: "GET" | "POST" } & Setup = {},
+  options: {
+    as?: string;
+    input?: unknown;
+    method?: "GET" | "POST";
+    headers?: Record<string, string>;
+  } & Setup = {},
 ) {
   const lines: string[] = [];
   const sent: Sent[] = [];
@@ -67,6 +73,7 @@ async function call(
   const method = options.method ?? "POST";
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (options.as !== undefined) headers["x-test-user"] = options.as;
+  Object.assign(headers, options.headers);
   const query =
     method === "GET" && options.input !== undefined
       ? `?input=${encodeURIComponent(JSON.stringify(options.input))}`
@@ -357,5 +364,63 @@ describe("llamadas desde el servidor de la web", () => {
     expect(isPublicError(fromOtherBundle)).toBe(true);
     expect(isPublicError(new Error("otro"))).toBe(false);
     expect(isPublicError(null)).toBe(false);
+  });
+});
+
+describe("api.mutation-same-origin", () => {
+  // Cada caso con su nombre: el orden de los tests no cambia lo que ve un rechazo.
+  const rename = (headers: Record<string, string>, name = "Renombrado desde fuera") =>
+    call("workspaces.rename", {
+      as: world.people.owner,
+      input: { workspaceId: world.workspaces.foc, name },
+      headers,
+    });
+
+  test.each([
+    ["otro origen", { origin: "https://evil.example", cookie: "s=1" }],
+    [
+      "un origen que empieza como el de la web",
+      { origin: "http://foco.test.evil.example", cookie: "s=1" },
+    ],
+    ["Origin null", { origin: "null", cookie: "s=1" }],
+    // Mismo sitio que la web: las cookies SameSite=Lax sí viajan desde aquí.
+    ["un subdominio hermano", { origin: "http://otra.foco.test", cookie: "s=1" }],
+    ["cookie sin Origin", { cookie: "s=1" }],
+  ])("una mutación con %s: 403 sin ejecutarse", async (_case, headers) => {
+    const names = async () =>
+      (await call("workspaces.list", { as: world.people.owner, method: "GET" })).text;
+    const before = await names();
+    const eventsBefore = await eventState(db);
+    const res = await rename(headers);
+    expect(res.status).toBe(403);
+    expect(res.body.error?.data["code"]).toBe("FORBIDDEN");
+    expect(await names()).toBe(before);
+    expect(await eventState(db)).toEqual(eventsBefore);
+    expect(before).not.toContain("Renombrado desde fuera");
+  });
+
+  test("sin cookie (un token, F2) no se exige el Origin de la web", async () => {
+    const res = await rename({ origin: "https://otra.example" }, "Renombrado con token");
+    expect(res.status).toBe(200);
+    // Vuelve a su nombre: otros tests de este archivo esperan «Foco».
+    expect((await rename({}, "Foco")).status).toBe(200);
+  });
+
+  test("desde la web (su Origin, con cookie) sí", async () => {
+    const res = await rename(
+      { origin: "http://foco.test", cookie: "s=1" },
+      "Renombrado desde la web",
+    );
+    expect(res.status).toBe(200);
+    expect((await rename({}, "Foco")).status).toBe(200);
+  });
+
+  test("una consulta (GET) de otro origen no se bloquea aquí: no cambia nada y CORS no deja leerla", async () => {
+    const res = await call("workspaces.list", {
+      as: world.people.owner,
+      method: "GET",
+      headers: { origin: "https://evil.example", cookie: "s=1" },
+    });
+    expect(res.status).toBe(200);
   });
 });

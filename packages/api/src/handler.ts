@@ -65,6 +65,24 @@ export function createApiCaller(options: ApiHandlerOptions) {
     });
 }
 
+/**
+ * Una mutación con la cookie de sesión solo vale desde la propia web (api.mutation-same-origin):
+ * su `Origin` debe ser el de APP_URL, como en el socket (TRD §8). Los navegadores siempre lo mandan
+ * en un POST hecho con `fetch` (modo `cors`, el del cliente tRPC), también en páginas con
+ * `referrer: no-referrer` como /invitacion: esa política solo lo cambia a `null` fuera del modo
+ * `cors` (un formulario), y Foco no manda formularios a la API; lo cubre invitation.e2e.ts. Sin
+ * `Origin`, no viene de una página. Sin cookie (el CLI con token, F2) no se exige. Basta cualquier
+ * cookie, no solo la de sesión: así no depende de sus nombres, y sin sesión el 403 en vez del 401
+ * no cambia nada para quien llama. Las
+ * cookies `SameSite=Lax` ya frenan a otro sitio, pero no a otro origen del mismo sitio (otra
+ * aplicación en un subdominio hermano).
+ */
+function crossOriginWithCookie(request: Request, appUrl: string): boolean {
+  if (request.method === "GET" || request.method === "HEAD") return false;
+  if (!request.headers.has("cookie")) return false;
+  return request.headers.get("origin") !== new URL(appUrl).origin;
+}
+
 /** Las respuestas de la API son de una persona: ninguna caché las guarda ni las comparte. */
 const NO_STORE = "private, no-store";
 
@@ -81,6 +99,16 @@ export function createApiHandler(options: ApiHandlerOptions) {
         },
       };
       return Response.json(body, { status: 406, headers: { "cache-control": NO_STORE } });
+    }
+    if (crossOriginWithCookie(request, options.services.appUrl)) {
+      const body = {
+        error: {
+          message: ERROR_MESSAGES.FORBIDDEN,
+          code: TRPC_ERROR_CODES_BY_KEY.FORBIDDEN,
+          data: { code: "FORBIDDEN", httpStatus: 403, requestId },
+        },
+      };
+      return Response.json(body, { status: 403, headers: { "cache-control": NO_STORE } });
     }
     return fetchRequestHandler({
       endpoint: API_ENDPOINT,
