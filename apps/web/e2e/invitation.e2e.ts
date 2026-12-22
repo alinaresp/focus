@@ -90,7 +90,7 @@ test("auth.invitation-accepted-by-other-email: crear cuenta, volver y aceptar; o
   await eva.unroute("**/api/trpc/session.setActive**");
   await eva.getByRole("button", { name: "Abrir el workspace" }).click();
   await eva.waitForURL("**/me");
-  await expect(eva.getByText("Casa Dalia", { exact: true })).toBeVisible();
+  await expect(eva.getByRole("main").getByText("Casa Dalia", { exact: true })).toBeVisible();
 
   // Ya aceptada: quien la aceptó lo ve; con otra cuenta o sin sesión, ya no es válida.
   await eva.goto(evaLink);
@@ -149,7 +149,7 @@ test("vuelta a la invitación exacta y cambio de workspace activo sin carreras (
   await gema.waitForURL(`**/invitacion/${invitationId}`);
   await gema.getByRole("button", { name: "Aceptar invitación" }).click();
   await gema.waitForURL("**/me");
-  await expect(gema.getByText("Casa Hugo", { exact: true })).toBeVisible();
+  await expect(gema.getByRole("main").getByText("Casa Hugo", { exact: true })).toBeVisible();
 
   // Gema crea su propio workspace: pasa a ser el activo.
   await gema.goto("/w/nuevo");
@@ -168,7 +168,7 @@ test("vuelta a la invitación exacta y cambio de workspace activo sin carreras (
   await gema.goto("/w/casa-hugo/ajustes/general");
   await gema.getByRole("link", { name: "Ir a Mis tareas" }).click();
   await gema.waitForURL("**/me");
-  await expect(gema.getByText("Casa Hugo", { exact: true })).toBeVisible();
+  await expect(gema.getByRole("main").getByText("Casa Hugo", { exact: true })).toBeVisible();
   await gema.unroute("**/api/trpc/session.setActive**");
 
   // De vuelta en Gema Estudio, la invitación ya aceptada abre Casa Hugo sin volver a aceptar
@@ -180,6 +180,6 @@ test("vuelta a la invitación exacta y cambio de workspace activo sin carreras (
   await checkPage(gema, "ya aceptada");
   await gema.getByRole("button", { name: "Abrir el workspace" }).click();
   await gema.waitForURL("**/me");
-  await expect(gema.getByText("Casa Hugo", { exact: true })).toBeVisible();
+  await expect(gema.getByRole("main").getByText("Casa Hugo", { exact: true })).toBeVisible();
   await gemaBrowser.close();
 });

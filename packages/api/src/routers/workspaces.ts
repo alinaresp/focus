@@ -9,6 +9,7 @@ import {
   resolveHome,
   suggestWorkspaceKey,
   workspaceSettings,
+  workspaceStructure,
   transferOwnership,
 } from "@foco/core";
 import { z } from "zod";
@@ -31,6 +32,14 @@ export const workspacesRouter = router({
     .input(z.strictObject({ slug: z.string().max(64) }))
     .query(({ ctx, input }) =>
       workspaceSettings(ctx.services.db, { actor: ctx.actor, slug: input.slug }),
+    ),
+
+  /** Proyectos, carpetas y tableros de un workspace por su dirección, para la barra lateral, con
+   * lo que quien mira puede hacer en ellos (FLUJO §7). */
+  structure: sessionProcedure
+    .input(z.strictObject({ slug: z.string().max(64) }))
+    .query(({ ctx, input }) =>
+      workspaceStructure(ctx.services.db, { actor: ctx.actor, slug: input.slug }),
     ),
 
   canCreate: sessionProcedure.query(({ ctx }) =>

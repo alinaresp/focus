@@ -129,7 +129,7 @@ prd: docs/PRD.md
 **Objetivo:** que en la web se navegue la estructura y se trabajen las tareas en tablero, lista, «Mis tareas», panel de tarea y papelera.
 
 #### F1-T11 · Navegación y estructura en la web
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** barra lateral de escritorio y tablet con selector de workspace y árbol Proyecto → Carpeta → Tablero; crear, renombrar, archivar y borrar según rol ([DESIGN-SYSTEM §5](../DESIGN-SYSTEM.md#5-puntos-de-corte-y-estructura-de-la-app)). Árbol navegable por teclado; en tablet, barra reducida a iconos con nombre accesible.
 - **Tests primero:** `can.member-creates-structure-not-manages` (E2E: controles visibles según rol), `a11y.axe-pages`.
 - **Commit:** `feat(web): ✨ añadir barra lateral con workspaces y proyectos`

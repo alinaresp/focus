@@ -4,15 +4,23 @@
 // si no, /me mostraría el activo anterior (fila 70).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { waitForActivation } from "./activate-workspace";
 
-export function HomeLink({ className, children }: { className?: string; children: ReactNode }) {
+export function HomeLink({
+  className,
+  children,
+  ...rest
+}: {
+  className?: string;
+  children: ReactNode;
+} & Pick<AnchorHTMLAttributes<HTMLAnchorElement>, "aria-label" | "aria-current" | "title">) {
   const router = useRouter();
   return (
     <Link
       href="/me"
       className={className}
+      {...rest}
       onClick={(event) => {
         // Con modificadores (nueva pestaña) o en otro botón, el navegador decide.
         if (

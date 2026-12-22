@@ -67,7 +67,7 @@ test.describe("workspace.create-and-land", () => {
     await page.getByRole("main").getByRole("link", { name: "Ir a Mis tareas" }).first().click();
     await page.waitForURL("**/me");
     await expect(page.getByRole("heading", { name: "Mis tareas" })).toBeVisible();
-    await expect(page.getByText("Estudio Yago", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("Estudio Yago", { exact: true })).toBeVisible();
     expect(await textOutsideCatalog(page)).toEqual([]);
     const workspaceId = await activeWorkspace(page);
     expect(workspaceId).not.toBeNull();
@@ -94,7 +94,7 @@ test.describe("workspace.create-and-land", () => {
     await page.getByRole("button", { name: "Crear workspace" }).click();
     await page.waitForURL("**/ajustes/personas?nuevo=1");
     await page.goto("/me");
-    await expect(page.getByText("Sin Sugerencia", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText("Sin Sugerencia", { exact: true })).toBeVisible();
     await page.unroute("**/api/trpc/workspaces.suggestKey**");
 
     // Entrar de nuevo, en otro navegador, lleva al mismo inicio (fila 59).
@@ -104,7 +104,7 @@ test.describe("workspace.create-and-land", () => {
     await again.getByLabel("Contraseña").fill(E2E_PASSWORD);
     await again.getByRole("button", { name: "Entrar" }).click();
     await again.waitForURL("**/me");
-    await expect(again.getByText("Estudio Yago", { exact: true })).toBeVisible();
+    await expect(again.getByRole("main").getByText("Estudio Yago", { exact: true })).toBeVisible();
     // Esa sesión nueva no tenía activo: el inicio lo fija.
     await expect.poll(() => activeWorkspace(again)).toBe(workspaceId);
     await again.close();

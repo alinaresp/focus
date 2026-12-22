@@ -92,6 +92,31 @@ for (const scheme of ["light", "dark"] as const) {
       await check("propiedad sin admins");
       await page.goto("/me");
       await check("/me");
+      // Barra lateral: crear un proyecto y un tablero, con formularios y acciones a la vista.
+      const nav = page.getByRole("navigation", { name: "Navegación principal" });
+      await nav.getByRole("button", { name: "Nuevo proyecto" }).click();
+      await check("/me con el formulario de proyecto");
+      await nav.getByLabel("Nombre del proyecto").fill("Web");
+      await nav.getByRole("button", { name: "Crear", exact: true }).click();
+      await page.waitForURL("**/p/web");
+      await check("proyecto sin tableros");
+      await nav.getByRole("button", { name: "Acciones de Web" }).click();
+      await check("acciones de un proyecto");
+      await nav.getByRole("button", { name: "Nuevo tablero" }).click();
+      await nav.getByLabel("Nombre del tablero").fill("Sprint");
+      await nav.getByRole("button", { name: "Crear", exact: true }).click();
+      await page.waitForURL("**/p/web/b/sprint");
+      await check("tablero");
+      // Tablet: barra de iconos y el árbol en un panel; móvil: barra superior.
+      await page.setViewportSize({ width: 800, height: 900 });
+      await page.getByRole("button", { name: "Proyectos", exact: true }).click();
+      await expect(page.getByRole("link", { name: "Sprint" })).toBeVisible();
+      await check("tablero en tablet con el panel de proyectos");
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.goto("/me");
+      await page.getByRole("button", { name: "Mostrar proyectos" }).click();
+      await check("/me en móvil con los proyectos");
+      await page.setViewportSize({ width: 1280, height: 720 });
       await page.goto("/compartido");
       await check("/compartido");
       await page.goto("/w/nuevo");

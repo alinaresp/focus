@@ -35,6 +35,13 @@ export { suggestWorkspaceKey } from "./usecases/workspaces/suggest-key";
 export { canCreateWorkspace } from "./usecases/workspaces/can-create";
 export { resolveHome } from "./usecases/workspaces/home";
 export { workspaceSettings } from "./usecases/workspaces/settings";
+export { workspaceStructure } from "./usecases/workspaces/structure";
+export type {
+  BoardNode,
+  FolderNode,
+  ProjectNode,
+  WorkspaceStructure,
+} from "./usecases/workspaces/structure";
 export type { WorkspaceSettings } from "./usecases/workspaces/settings";
 export type { Home } from "./usecases/workspaces/home";
 export { createWorkspace } from "./usecases/workspaces/create";

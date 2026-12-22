@@ -6,7 +6,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { buttonClass } from "../../components/ui/button";
 import { ActivateWorkspace } from "../../components/api/activate-workspace";
+import { AppShell } from "../../components/shell/app-shell";
 import { loadFromApi } from "../../server/api";
+import { loadShell } from "../../server/shell";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("myTasks");
@@ -19,8 +21,9 @@ export default async function MyTasksPage() {
   if (home.to === "shared") redirect("/compartido");
   if (home.to === "invitation") redirect(`/invitacion/${encodeURIComponent(home.invitationId)}`);
   const t = await getTranslations("myTasks");
+  const { structure, workspaces } = await loadShell(home.workspace.slug);
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 p-4 md:p-8">
+    <AppShell structure={structure} workspaces={workspaces}>
       {home.activate ? (
         <ActivateWorkspace workspaceId={home.workspace.workspaceId} expected={home.seenActive} />
       ) : null}
@@ -35,6 +38,6 @@ export default async function MyTasksPage() {
       >
         {t("settings")}
       </Link>
-    </main>
+    </AppShell>
   );
 }

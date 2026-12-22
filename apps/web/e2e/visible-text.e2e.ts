@@ -7,7 +7,7 @@ import { fromCatalog, textOutsideCatalog } from "./support/visible-text";
 test("detecta texto suelto en el contenido y en las etiquetas accesibles", async ({ page }) => {
   await page.goto("/verificar");
   await page.evaluate(() => {
-    const label = "Guardar"; // como si llegara por una variable
+    const label = "Pulsa aquí"; // como si llegara por una variable
     document.body.insertAdjacentHTML(
       "beforeend",
       `<p>${label}</p><button type="button" aria-label="Cerrar"></button>` +
@@ -20,7 +20,7 @@ test("detecta texto suelto en el contenido y en las etiquetas accesibles", async
     );
   });
   expect(await textOutsideCatalog(page)).toEqual([
-    "Guardar",
+    "Pulsa aquí",
     "Siguiente",
     "x",
     "Cerrar",
