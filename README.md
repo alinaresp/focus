@@ -93,6 +93,7 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
 | `scripts/ci.sh <comprobación>` | Una comprobación de la CI tal como la corre GitHub Actions, **desde el equipo** (necesita Docker): `prepare` primero; luego `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets`, `e2e`, `images` o `commits` (con `CI_BASE`) |
 | `scripts/ci.test.sh` | Prueba la CI en un clon completo en `.ci-test/`, **desde el equipo**: todas pasan en limpio y cada una falla con un fallo plantado de su tipo (lento) |
+| `scripts/restore.test.sh` | `ops.restore-roundtrip`, **desde el equipo** (necesita Docker): copia la base y los adjuntos de una instalación de prueba, los cambia o los borra, y comprueba que `scripts/restore.sh` los deja idénticos a la copia; con una copia rota no cambia nada |
 | `scripts/check-images.sh` | Construye las imágenes de producción y arranca `compose.coolify.yml` con un Postgres de prueba, **desde el equipo** (necesita Docker): usuario sin privilegios, sin `.env` ni herramientas de compilación, salida con 1 si falta una variable, `migrate` antes de web y worker y `/api/health` en 200 |
 | `scripts/smoke-cli.sh` | Flujo completo con el binario contra una instancia efímera (desde F2) |
 
@@ -138,7 +139,7 @@ Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WOR
 
 ## Integración continua
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada PR y en cada push a `develop` y `main`. Tiene un job por comprobación: `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets` (historial completo), `e2e`, `images` y, en los PR, `commits` (el mensaje de cada commit del PR). Cada job llama a `scripts/ci.sh` sobre el mismo contenedor `dev` que en local.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada PR y en cada push a `develop` y `main`. Tiene un job por comprobación: `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets` (historial completo), `e2e`, `images` (con la restauración de ida y vuelta) y, en los PR, `commits` (el mensaje de cada commit del PR). Cada job llama a `scripts/ci.sh` sobre el mismo contenedor `dev` que en local.
 
 Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una regla para `develop` y otra para `main` con **Require status checks to pass**, **Require branches to be up to date before merging** (un PR se prueba contra la base actual, no contra la que tenía) y esos nueve checks marcados como obligatorios.
 
@@ -157,9 +158,20 @@ Coolify vigila `/api/health?scope=self` en la web y `/health` en el worker, y re
 
 ## Copias de seguridad
 
-- **Base:** copia programada diaria del recurso Postgres en Coolify, retención de 7 días.
-- **Adjuntos:** tarea programada diaria en Coolify que empaqueta el volumen `attachments` en el mismo destino, retención de 7 días.
-- **Restaurar:** `scripts/restore.sh <copia-de-base> <copia-de-adjuntos>` detiene web y worker, restaura ambos y los vuelve a arrancar. Se prueba al cerrar la fase 0 y después una vez por fase.
+Las dos copias quedan en el servidor; para tenerlas fuera de él, Coolify puede subir además la de la base a un S3.
+
+- **Base:** en el recurso Postgres, **Backups**: copia programada diaria (`0 3 * * *`) con **Days to keep** en 7. Coolify usa `pg_dump --format=custom` y deja el archivo bajo `/data/coolify/backups`; la ruta exacta de cada copia está en **Executions › Backup path**.
+- **Adjuntos:** después de la de la base (TRD D41), en la aplicación, **Scheduled Tasks**: tarea diaria (`30 3 * * *`) en el contenedor `worker` con el comando `apps/worker/scripts/backup-attachments.sh`. Borra las de más de 7 días y empaqueta el volumen `attachments` en `attachments-<inicio UTC>-<fin UTC>.tar.gz` dentro del volumen `attachment-backups`. En el servidor, `docker volume ls | grep attachment-backups` da el nombre del volumen y `docker volume inspect` su ruta.
+- **Restaurar:** primero, en Coolify, desactiva el despliegue automático de la aplicación y espera a que no haya ningún despliegue en curso: uno que empezara durante la restauración arrancaría web y worker nuevos sobre datos a medias. Después, en el servidor, desde un clon del repo:
+
+  ```sh
+  FOCO_NETWORK=coolify \
+  FOCO_ATTACHMENTS_VOLUME='<volumen attachments de la aplicación>' \
+  FOCO_WEB='<contenedor web>' FOCO_WORKER='<contenedor worker>' \
+  scripts/restore.sh <copia-de-base.dmp> <copia-de-adjuntos.tar.gz>
+  ```
+
+  La base es la del `DATABASE_URL` de web y worker (deben coincidir y llevar la contraseña antes de `@`, no como parámetro). Las dos copias deben formar pareja: la de adjuntos empieza después de la de base y termina menos de 24 h después (TRD D41); si falta la de adjuntos de ese día, usa una pareja anterior. `FOCO_NETWORK` es la red predefinida de Coolify (paso 3 del despliegue); `docker ps` da los nombres de los contenedores, que Coolify termina con el identificador de la aplicación. Antes de tocar nada, el script lee las dos copias y comprueba que web y worker montan ese volumen. Después detiene web y worker, extrae los adjuntos aparte, deja la base como en la copia en una sola transacción (borra también lo creado después, como tablas de una migración posterior), sustituye los adjuntos, aplica las migraciones de la versión desplegada con la imagen del worker y vuelve a arrancar web y worker. Antes de borrar nada, comprueba que psql y la aplicación (node-postgres) llegan a la misma base con esa URL. La contraseña de la URL no aparece en ninguna línea de órdenes. Al terminar, vuelve a activar el despliegue automático. Si falla con ellos parados, quedan parados y lo dice (con la salida de migrate si fallaron las migraciones): revisa y repítelo. Dos restauraciones del mismo volumen no corren a la vez. `pg_restore` sale de la imagen `postgres:19` (`FOCO_PG_IMAGE`), la versión del servidor. Se prueba con `scripts/restore.test.sh` en cada CI, y en el servidor al cerrar la fase 0 y después una vez por fase.
 
 ## Licencia
 

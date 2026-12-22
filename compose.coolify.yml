@@ -75,6 +75,8 @@ services:
       SENTRY_DSN: ${SENTRY_DSN:-}
     volumes:
       - attachments:/data/attachments
+      # Copias de los adjuntos: la tarea programada de Coolify (README, Copias de seguridad).
+      - attachment-backups:/backups
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -93,3 +95,4 @@ services:
 
 volumes:
   attachments:
+  attachment-backups:

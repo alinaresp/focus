@@ -93,7 +93,7 @@ prd: docs/PRD.md
 
 #### F3-T05 · Almacenamiento y subida de adjuntos
 - [ ] Hecha
-- **Hace:** interfaz `Storage` local, subida por streaming con corte a 25 MB, tipo real por bytes, clave UUID, cuota configurable y descarga con verificación de permisos ([TRD §12](../TRD.md#12-adjuntos-f3)). SVG y HTML nunca se sirven en línea; las claves se comprueban por prefijo dentro del directorio.
+- **Hace:** interfaz `Storage` local, subida por streaming con corte a 25 MB, tipo real por bytes, clave UUID, cuota configurable y descarga con verificación de permisos ([TRD §12](../TRD.md#12-adjuntos-f3)). SVG y HTML nunca se sirven en línea; las claves se comprueban por prefijo dentro del directorio. Orden de escritura y borrado del archivo respecto a su fila según [TRD D41](../TRD.md#15-decisiones), para que las copias diarias restauren sin referencias rotas.
 - **Tests primero:** `attachments.upload-requires-comment-level`, `attachments.download-requires-read`, `attachments.mime-spoofing`, `attachments.svg-and-html-never-inline`, `attachments.oversize-declared-vs-real`, `attachments.filename-path-traversal`, `attachments.path-outside-dir`, `attachments.quota-exceeded`.
 - **Commit:** `feat(core): 🦺 subir adjuntos por streaming y verificar su tipo real`
 

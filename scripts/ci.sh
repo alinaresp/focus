@@ -32,7 +32,9 @@ case "$check" in
   scripts)
     # Tests en bash de los scripts (los .test.ts van con `test`) y el contraste del sistema de diseño.
     for script in scripts/*.test.sh; do
-      [ "$script" = "scripts/ci.test.sh" ] && continue   # necesita Docker en el equipo: se lanza aparte
+      # Los que necesitan Docker en el equipo se lanzan aparte: ci.test.sh a mano, restore.test.sh
+      # con `images`.
+      case "$script" in scripts/ci.test.sh | scripts/restore.test.sh) continue ;; esac
       echo "== $script"
       dc bash "$script"
     done
@@ -41,7 +43,8 @@ case "$check" in
   secrets) dc bash scripts/check-secrets.sh ;;
   # CI=true dentro del contenedor: Playwright rechaza un test.only olvidado (forbidOnly).
   e2e) "${compose[@]}" --profile e2e run --build --rm -e CI=true e2e ;;
-  images) scripts/check-images.sh ;;
+  # Las imágenes de producción y la restauración de ida y vuelta (ops.restore-roundtrip).
+  images) scripts/check-images.sh && scripts/restore.test.sh ;;
   commits)
     base="${CI_BASE:?commits necesita CI_BASE (el commit base del PR)}"
     head="${CI_HEAD:-HEAD}"
