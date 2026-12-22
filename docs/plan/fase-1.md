@@ -159,7 +159,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): ✨ panel y página de tarea con Markdown sanitizado`
 
 #### F1-T16 · Vista de lista
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** lista virtualizada con TanStack Table, filtros y orden en la URL con `nuqs`. Virtualización con TanStack Virtual; los parámetros de la URL se validan y los inválidos se ignoran.
 - **Tests primero:** `adv.url-filters-tampering`.
 - **Commit:** `feat(web): ✨ vista de lista con filtros y orden compartibles por URL`

@@ -13,6 +13,8 @@ export interface PickOption {
   id: string;
   name: string;
   hint?: string;
+  /** El nombre sale del catálogo, no de un usuario. */
+  fixed?: boolean;
 }
 
 const plain = (text: string) =>
@@ -28,6 +30,7 @@ export function CheckPicker({
   options,
   selected,
   onToggle,
+  max = Number.POSITIVE_INFINITY,
   children = null,
 }: {
   trigger: string;
@@ -36,12 +39,15 @@ export function CheckPicker({
   options: readonly PickOption[];
   selected: ReadonlySet<string>;
   onToggle: (id: string, on: boolean) => void;
+  /** Cuántos se pueden elegir a la vez. */
+  max?: number;
   children?: ReactNode;
 }) {
   const t = useTranslations("task");
   const id = useId();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const full = selected.size >= max;
   const wanted = plain(filter.trim());
   const shown = options.filter(
     (option) =>
@@ -72,6 +78,7 @@ export function CheckPicker({
               onChange={(event) => setFilter(event.target.value)}
             />
           ) : null}
+          {full ? <p className="text-sm">{t("pickLimit", { max })}</p> : null}
           <fieldset className="flex max-h-64 flex-col overflow-y-auto">
             <legend className="sr-only">{legend}</legend>
             {shown.length === 0 ? (
@@ -88,9 +95,14 @@ export function CheckPicker({
                   type="checkbox"
                   className="size-5 shrink-0"
                   checked={selected.has(option.id)}
+                  disabled={full && !selected.has(option.id)}
                   onChange={(event) => onToggle(option.id, event.target.checked)}
                 />
-                <span className="min-w-0 wrap-anywhere" dir="auto" data-user-content>
+                <span
+                  className="min-w-0 wrap-anywhere"
+                  dir="auto"
+                  data-user-content={option.fixed === true ? undefined : true}
+                >
                   {option.name}
                 </span>
                 {option.hint === undefined ? null : (

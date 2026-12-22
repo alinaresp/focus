@@ -13,6 +13,7 @@ import {
   removeTag,
   restoreTask,
   setAssignees,
+  taskFilters,
   taskListQuery,
   transferTask,
   trashTask,
@@ -34,6 +35,11 @@ export const tasksRouter = router({
   list: sessionProcedure
     .input(z.strictObject({ boardId: id, query: taskListQuery.optional() }))
     .query(({ ctx, input }) => listTasks(ctx.services.db, { actor: ctx.actor, ...given(input) })),
+
+  /** Personas y tags por los que se puede filtrar el tablero. */
+  filters: sessionProcedure
+    .input(z.strictObject({ boardId: id }))
+    .query(({ ctx, input }) => taskFilters(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
   mine: sessionProcedure
     .input(

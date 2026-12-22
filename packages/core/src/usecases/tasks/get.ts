@@ -5,10 +5,9 @@
 // Un guest con grant solo de tarea no ve sus contenedores: ni proyecto ni tablero (`place`), ni un
 // padre que no puede leer. `allowed`, decidido por `can()`, dice qué controles tienen sentido; cada
 // acción lo vuelve a comprobar en su caso de uso.
-import { and, asc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { type Actor, authorize, can } from "../../auth/can";
-import { member, organization, user } from "../../db/schema/auth";
-import { grants } from "../../db/schema/grants";
+import { organization, user } from "../../db/schema/auth";
 import {
   boards,
   checklistItems,
@@ -24,17 +23,10 @@ import { NotFound } from "../../errors";
 import { accountCalendar, dueGroup } from "../../work/calendar";
 import type { DueGroup } from "../../schemas/task-list";
 import { resolveProject } from "../../work/resolve";
+import { personFields, readersOf, type TaskPerson } from "../../work/people";
 import { visibleTags } from "../../work/tag-visibility";
-import { type ResolvedTask, resolveTask, shortTime } from "../../work/tasks";
+import { resolveTask, shortTime } from "../../work/tasks";
 import { readUseCase } from "../define";
-import type { Tx } from "../../db/client";
-
-export interface TaskPerson {
-  userId: string;
-  name: string;
-  handle: string;
-  image: string | null;
-}
 
 export interface TaskTag {
   tagId: string;
@@ -83,46 +75,7 @@ export interface TaskDetail {
   options: { columns: TaskColumn[]; people: TaskPerson[]; tags: TaskTag[] };
 }
 
-const personFields = {
-  userId: user.id,
-  name: user.name,
-  handle: user.handle,
-  image: user.image,
-};
 const columnFields = { columnId: columns.id, name: columns.name, category: columns.category };
-
-/** Quién puede leer la tarea (`resource.people`): el equipo y los guests con un grant que la cubre. */
-async function readersOf(tx: Tx, task: ResolvedTask): Promise<TaskPerson[]> {
-  const covering = [task.taskId, ...(task.parentTaskId === null ? [] : [task.parentTaskId])];
-  return tx
-    .select(personFields)
-    .from(member)
-    .innerJoin(user, eq(user.id, member.userId))
-    .where(
-      and(
-        eq(member.organizationId, task.workspaceId),
-        or(
-          ne(member.role, "guest"),
-          exists(
-            tx
-              .select({ one: sql`1` })
-              .from(grants)
-              .where(
-                and(
-                  eq(grants.userId, member.userId),
-                  eq(grants.workspaceId, task.workspaceId),
-                  or(
-                    and(eq(grants.resourceType, "project"), eq(grants.resourceId, task.projectId)),
-                    and(eq(grants.resourceType, "task"), inArray(grants.resourceId, covering)),
-                  ),
-                ),
-              ),
-          ),
-        ),
-      ),
-    )
-    .orderBy(asc(user.handle));
-}
 
 export const getTask = readUseCase(
   "tasks.get",
@@ -281,7 +234,10 @@ export const getTask = readUseCase(
       options: write
         ? {
             columns: boardColumns,
-            people: await readersOf(tx, task),
+            people: await readersOf(tx, task, [
+              task.taskId,
+              ...(task.parentTaskId === null ? [] : [task.parentTaskId]),
+            ]),
             tags: await visibleTags(tx, actor, task.workspaceId),
           }
         : { columns: [], people: [], tags: [] },

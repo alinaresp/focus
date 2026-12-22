@@ -20,16 +20,20 @@ export function MoveDialog({
   onMove,
   onClose,
 }: {
-  card: { key: string; columnId: string | null };
+  card: { key: string; columnId: string | null; parentId: string | null };
   columns: TaskList["columns"];
   onMove: (choice: MoveChoice) => void;
   onClose: () => void;
 }) {
   const t = useTranslations("board");
+  const subtask = card.parentId !== null;
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [columnId, setColumnId] = useState(card.columnId ?? columns[0]?.id ?? "");
-  const [position, setPosition] = useState<MoveChoice["position"]>("top");
+  const [position, setPosition] = useState<MoveChoice["position"]>(
+    // Una subtarea se ordena dentro de su padre: solo cambia de columna.
+    subtask ? "bottom" : "top",
+  );
 
   useEffect(() => {
     const element = dialog.current;
@@ -89,22 +93,24 @@ export function MoveDialog({
             </label>
           ))}
         </fieldset>
-        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <legend className="mb-1 text-sm font-semibold">{t("movePosition")}</legend>
-          {(["top", "bottom"] as const).map((value) => (
-            <label key={value} className="flex min-h-11 items-center gap-2">
-              <input
-                type="radio"
-                name="posicion"
-                value={value}
-                checked={position === value}
-                onChange={() => setPosition(value)}
-                className="size-5"
-              />
-              {t(value === "top" ? "moveTop" : "moveBottom")}
-            </label>
-          ))}
-        </fieldset>
+        {subtask ? null : (
+          <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <legend className="mb-1 text-sm font-semibold">{t("movePosition")}</legend>
+            {(["top", "bottom"] as const).map((value) => (
+              <label key={value} className="flex min-h-11 items-center gap-2">
+                <input
+                  type="radio"
+                  name="posicion"
+                  value={value}
+                  checked={position === value}
+                  onChange={() => setPosition(value)}
+                  className="size-5"
+                />
+                {t(value === "top" ? "moveTop" : "moveBottom")}
+              </label>
+            ))}
+          </fieldset>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">{t("moveSubmit")}</Button>
           <Button variant="ghost" onClick={() => dialog.current?.close()}>

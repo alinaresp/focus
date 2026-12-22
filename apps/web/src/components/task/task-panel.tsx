@@ -9,6 +9,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useBoardPlace } from "../board/board-place";
 import { cardLinkId } from "../board/task-card";
 import { smallIconButton } from "./line-form";
 import { TaskView } from "./task-view";
@@ -32,9 +33,11 @@ function PanelDialog({ task, boardHref }: PanelProps) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const guard = useLeave();
+  // A la vista del tablero de la que se vino, con sus filtros.
+  const place = useBoardPlace();
   const leave = useCallback(
-    () => router.replace(boardHref, { scroll: false }),
-    [boardHref, router],
+    () => router.replace(place?.current ?? boardHref, { scroll: false }),
+    [boardHref, place, router],
   );
   const askToLeave = useCallback(() => guard(leave), [guard, leave]);
 

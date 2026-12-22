@@ -365,7 +365,10 @@
     "moveTop": "Arriba",
     "moveBottom": "Abajo",
     "moveSubmit": "Mover",
-    "shortcutsLink": "Atajos de teclado"
+    "shortcutsLink": "Atajos de teclado",
+    "views": "Vista",
+    "viewBoard": "Tablero",
+    "viewList": "Lista"
   },
   "toast": {
     "close": "Cerrar aviso"
@@ -443,6 +446,7 @@
     "tagInvalid": "Escribe un nombre de 1 a 40 caracteres, en una línea.",
     "filter": "Filtrar",
     "noMatches": "Nada coincide con el filtro.",
+    "pickLimit": "Se pueden elegir hasta {max} a la vez.",
     "description": "Descripción",
     "noDescription": "Sin descripción.",
     "descriptionHint": "Texto de la descripción, en Markdown",
@@ -495,5 +499,52 @@
       "too_many_items": "Una checklist admite hasta 200 ítems.",
       "tag_exists": "Ya hay un tag con ese nombre: elígelo en la lista."
     }
+  },
+  "list": {
+    "region": "Lista de tareas",
+    "filtersLabel": "Filtros",
+    "filterActive": "{name} ({count})",
+    "filters": {
+      "assignee": "Asignado",
+      "tag": "Tags",
+      "priority": "Prioridad",
+      "category": "Categoría",
+      "due": "Vencimiento"
+    },
+    "noPeople": "No hay nadie que elegir.",
+    "noTags": "Aún no hay tags que elegir.",
+    "noPriority": "Sin prioridad",
+    "dueGroup": {
+      "overdue": "Vencidas",
+      "today": "Hoy",
+      "week": "Esta semana",
+      "later": "Más adelante",
+      "none": "Sin fecha"
+    },
+    "sortBy": "Ordenar por",
+    "sort": {
+      "position": "Orden del tablero",
+      "due": "Vencimiento",
+      "priority": "Prioridad",
+      "title": "Título",
+      "created": "Fecha de creación"
+    },
+    "direction": {
+      "asc": "Ascendente",
+      "desc": "Descendente"
+    },
+    "includeSubtasks": "Incluir subtareas",
+    "subtask": "Subtarea",
+    "key": "Clave",
+    "column": "Columna",
+    "actions": "Acciones",
+    "count": "Tareas: {count}",
+    "countTruncated": "Hay más tareas de las que caben: se muestran las primeras {count}.",
+    "loading": "Cargando…",
+    "clear": "Quitar filtros",
+    "noMatches": "Ninguna tarea coincide con los filtros.",
+    "empty": "Este tablero no tiene tareas.",
+    "failed": "No se ha podido cargar la lista.",
+    "moveFailed": "No se ha podido mover {key}."
   }
 }

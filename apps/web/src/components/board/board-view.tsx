@@ -18,6 +18,7 @@ import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { FormMessage } from "../account/account-shell";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
+import { useServerData } from "../api/use-server-data";
 import { taskPath } from "../shell/paths";
 import { useEscape } from "../shell/use-escape";
 import { Button } from "../ui/button";
@@ -27,7 +28,8 @@ import { CategoryIcon } from "./category-icon";
 import { CardSlot, ColumnTarget, dropPlace, isCardDrag } from "./drag";
 import { type MoveChoice, MoveDialog } from "./move-dialog";
 import { isTyping, useShortcutPrefs } from "./shortcuts";
-import { type CardPerson, TaskCardView } from "./task-card";
+import { TaskCardView } from "./task-card";
+import type { CardPerson } from "./task-meta";
 
 type Column = TaskList["columns"][number];
 /** Destino de un movimiento, calculado con el tablero del momento; `null`, nada que mover. */
@@ -57,16 +59,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   const prefix = useId();
   const listOptions = trpc.tasks.list.queryOptions({ boardId });
   const { data } = useQuery({ ...listOptions, initialData: initial });
-  // Una carga nueva del servidor (tras archivar o desarchivar desde la barra lateral) manda sobre la
-  // caché: `initialData` solo vale para crearla, y los permisos podrían quedarse viejos.
-  // También al montar: la caché puede ser de una visita anterior al tablero. `queryKey` es un
-  // array nuevo en cada render: el efecto solo actúa ante una carga del servidor que no ha visto.
-  const seen = useRef<TaskList | null>(null);
-  useEffect(() => {
-    if (seen.current === initial) return;
-    seen.current = initial;
-    queryClient.setQueryData(listOptions.queryKey, initial);
-  }, [initial, queryClient, listOptions.queryKey]);
+  useServerData(listOptions.queryKey, initial);
   const board = data ?? initial;
   const { write, manageColumns } = board.allowed;
   const { toast, announce } = useToasts();

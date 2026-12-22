@@ -8,6 +8,7 @@
     "./env": "./src/env.ts",
     "./account-forms": "./src/schemas/account.ts",
     "./workspace-forms": "./src/schemas/workspace.ts",
+    "./task-list": "./src/schemas/task-list.ts",
     "./realtime-protocol": "./src/realtime/protocol.ts"
   },
   "scripts": {
