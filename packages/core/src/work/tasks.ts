@@ -9,10 +9,11 @@
 // movimiento con la tarea ya bloqueada esperaría la columna que un borrado de columna tiene, y el
 // borrado esperaría la tarea: un ciclo que ningún test puede forzar (no hay sentencia entre ambos
 // bloqueos donde abrir la ventana), por eso queda escrito aquí.
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne, or, sql } from "drizzle-orm";
 import { type Actor, authorize, type ResolvedResource } from "../auth/can";
 import type { Tx } from "../db/client";
-import { organization } from "../db/schema/auth";
+import { member, organization } from "../db/schema/auth";
+import { grants } from "../db/schema/grants";
 import { boards, columns, tasks } from "../db/schema/work";
 import { Conflict, NotFound } from "../errors";
 import { uuidOrNull } from "../schemas/id";
@@ -28,17 +29,52 @@ export type ResolvedTask = Extract<ResolvedResource, { kind: "task" }> & {
 
 const TASK_KEY = /^([A-Za-z]{2,5})-([1-9]\d{0,8})$/;
 
-/** El id de la tarea que nombra `ref` (UUID o clave), sin mirar permisos; `null` si no existe. */
-async function taskIdOf(tx: Tx, ref: string): Promise<string | null> {
+/**
+ * El id de la tarea que nombra `ref` (UUID o clave); `null` si no existe. Con un actor, solo entre
+ * los workspaces de los que es miembro y, si es guest, solo si algún grant suyo alcanza la tarea
+ * (su proyecto, ella o su padre: la regla de lectura de `can()`), en una sola consulta: una tarea
+ * que no puede ver y una inexistente cuestan lo mismo y responden igual
+ * (escalation.key-enumeration-no-leak). El resto de permisos los decide `can()` después.
+ */
+async function taskIdOf(tx: Tx, ref: string, actor?: Actor): Promise<string | null> {
   const id = uuidOrNull(ref);
-  if (id !== null) return id;
-  const key = TASK_KEY.exec(ref.trim());
-  if (key === null) return null;
+  const key = id === null ? TASK_KEY.exec(ref.trim()) : null;
+  if (id === null && key === null) return null;
+  const named =
+    id !== null
+      ? eq(tasks.id, id)
+      : and(eq(organization.key, key![1]!.toUpperCase()), eq(tasks.number, Number(key![2])));
+  if (actor === undefined || actor.via === "system") {
+    if (id !== null) return id;
+    const [row] = await tx
+      .select({ id: tasks.id })
+      .from(tasks)
+      .innerJoin(organization, eq(organization.id, tasks.workspaceId))
+      .where(named);
+    return row?.id ?? null;
+  }
   const [row] = await tx
     .select({ id: tasks.id })
     .from(tasks)
     .innerJoin(organization, eq(organization.id, tasks.workspaceId))
-    .where(and(eq(organization.key, key[1]!.toUpperCase()), eq(tasks.number, Number(key[2]))));
+    .innerJoin(boards, eq(boards.id, tasks.boardId))
+    .innerJoin(
+      member,
+      and(eq(member.organizationId, tasks.workspaceId), eq(member.userId, actor.userId)),
+    )
+    .where(
+      and(
+        named,
+        or(
+          ne(member.role, "guest"),
+          sql`EXISTS (SELECT 1 FROM ${grants} WHERE ${grants.userId} = ${actor.userId}
+            AND ${grants.workspaceId} = ${tasks.workspaceId}
+            AND ((${grants.resourceType} = 'project' AND ${grants.resourceId} = ${boards.projectId})
+              OR (${grants.resourceType} = 'task'
+                AND ${grants.resourceId} IN (${tasks.id}, ${tasks.parentId}))))`,
+        ),
+      ),
+    );
   return row?.id ?? null;
 }
 
@@ -46,8 +82,9 @@ export async function resolveTask(
   tx: Tx,
   ref: string,
   lock?: "key share" | "no key update" | "update",
+  actor?: Actor,
 ): Promise<ResolvedTask> {
-  const id = await taskIdOf(tx, ref);
+  const id = await taskIdOf(tx, ref, actor);
   if (id === null) throw new NotFound("task");
   if (lock !== undefined) {
     // Se bloquea la fila sola: con el join, Postgres revisaría tras la espera la fila nueva contra
@@ -104,7 +141,7 @@ export async function writableTask(
   options: { lock?: "no key update" | "update"; allowTrashed?: boolean } = {},
 ): Promise<ResolvedTask> {
   const { lock = "no key update", allowTrashed = false } = options;
-  const found = await resolveTask(tx, ref);
+  const found = await resolveTask(tx, ref, undefined, actor);
   const project = await resolveProject(tx, found.projectId, "share");
   await authorize(tx, actor, "task.write", found);
   if (project.archived) throw new Conflict("project_archived");

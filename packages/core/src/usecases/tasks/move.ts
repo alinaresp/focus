@@ -68,7 +68,7 @@ export const moveTask = writeUseCase(
         before = null;
         next = await edgeCard(tx, column.id, task.taskId, "first");
       } else {
-        const after = await resolveTask(tx, input.afterTaskId);
+        const after = await resolveTask(tx, input.afterTaskId, undefined, input.actor);
         // Una tarjeta que no puede leer no existe para él, esté donde esté.
         await authorize(tx, input.actor, "task.read", after);
         const visible =

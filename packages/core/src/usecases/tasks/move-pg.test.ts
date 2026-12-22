@@ -226,6 +226,53 @@ test("race.create-subtask-then-transfer: la transferencia espera y se la lleva",
   expect(children[0]!.boardId).toBe(target.boardId);
 });
 
+test("un padre ajeno bloqueado por otra transacción da NotFound sin esperarla (TRD D49)", async () => {
+  const other = await pgWorkspace(db, "AJE");
+  const foreignBoard = await addBoard(db, {
+    workspaceId: other.workspaceId,
+    projectId: other.projectId,
+  });
+  const foreign = await addTask(db, {
+    workspaceId: other.workspaceId,
+    boardId: foreignBoard.boardId,
+    columnId: foreignBoard.columns.not_started,
+    title: "Ajena",
+  });
+  const mine = await newBoard();
+  const sibling = await newBoard();
+  const otherBoard = await task(sibling.boardId, sibling.columns.not_started, "De otro tablero");
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let locked!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    locked = resolve;
+  });
+  const holder = db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT 1 FROM tasks WHERE id IN (${foreign.id}, ${otherBoard.id}) FOR UPDATE`,
+    );
+    locked();
+    await held;
+  });
+  await ready;
+  try {
+    for (const parentId of [foreign.id, otherBoard.id]) {
+      const outcome = await Promise.race([
+        createTask(db, { actor: actor(), boardId: mine.boardId, parentId, title: "Hija" }).catch(
+          (e: unknown) => e,
+        ),
+        Bun.sleep(1500).then(() => "esperó"),
+      ]);
+      expect(outcome).toBeInstanceOf(NotFound);
+    }
+  } finally {
+    release();
+    await holder;
+  }
+});
+
 test("race.property-random-interleaving: operaciones al azar en paralelo mantienen las invariantes", async () => {
   // Generador determinista: el mismo reparto en cada ejecución.
   // LCG de 32 bits con aritmética exacta (Math.imul); se usan los bits altos.

@@ -105,7 +105,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): ✨ enviar tareas a la papelera y restaurarlas`
 
 #### F1-T08 · Grants sobre tareas reales
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** aplica `can()` con grants de proyecto y de tarea a todos los casos de uso de F1; operaciones por clave en el workspace del recurso aunque el activo sea otro ([PRD §5](../PRD.md#5-modelo-de-acceso)).
 - **Tests primero:** `can.guest-project-view-grant-reads-tasks`, `can.guest-project-edit-grant-creates-tasks`, `can.guest-task-grant-covers-subtasks`, `can.guest-task-grant-does-not-read-board`, `can.guest-grants-accumulate`, `can.grant-on-foreign-workspace-resource-ignored`, `can.property-grant-monotonic`, `can.resource-workspace-not-active`, `escalation.guest-comment-grant-cannot-edit-title`, `escalation.guest-view-cannot-trash-or-transfer`, `escalation.guest-task-grant-cannot-list-board`, `escalation.key-enumeration-no-leak`.
 - **Commit:** `feat(core): 🛂 aplicar grants de proyecto y tarea a cada operación`
@@ -113,13 +113,13 @@ prd: docs/PRD.md
 #### F1-T09 · Consultas de lista y Mis tareas con zona horaria
 - [ ] Hecha
 - **Hace:** listados de tablero y lista con filtros y orden; "Mis tareas" agrupada en Vencidas, Hoy, Esta semana y Sin fecha con la zona de la cuenta y la semana de lunes a domingo, incluyendo subtareas y excluyendo proyectos archivados. Hoy y esta semana se calculan en el servidor.
-- **Tests primero:** `dates.today-uses-account-timezone`, `trash.hidden-everywhere` (casos de listado).
+- **Tests primero:** `dates.today-uses-account-timezone`, `trash.hidden-everywhere` (casos de listado), `escalation.guest-task-grant-cannot-list-board` (con el listado del tablero; F1-T08 lo cubrió con lo que ya leía el tablero).
 - **Commit:** `feat(core): ✨ listar tareas con filtros y zona horaria de la cuenta`
 
 #### F1-T10 · Router tRPC de trabajo y límite por sesión
 - [ ] Hecha
 - **Hace:** procedimientos de estructura, columnas y tareas; limitador por sesión; el servidor revalida todo id que llega de un arrastre. Procedimientos delgados sobre los casos de uso; el limitador es `rate-limiter-flexible` (D19).
-- **Tests primero:** `api.rate-limit-per-session`, `dnd.drag-data-not-trusted` (por API).
+- **Tests primero:** `api.rate-limit-per-session`, `dnd.drag-data-not-trusted` (por API), `escalation.guest-comment-grant-cannot-edit-title` (por tRPC directo; F1-T08 lo cubrió en el núcleo).
 - **Commit:** `feat(api): ✨ router tRPC de estructura y tareas con límite por sesión`
 
 **Listo cuando:** F1-T01 a F1-T10 marcadas; en verde los tests de §4.2, §4.3 y §4.4 del catálogo con fase F1 más `tasks.subtask-single-level`, `adv.unicode.titles`, `dates.today-uses-account-timezone`, `trash.hidden-everywhere` (núcleo y API), `api.rate-limit-per-session` y `dnd.drag-data-not-trusted` (API); por el router tRPC se crea, mueve, transfiere, envía a la papelera y restaura una tarea, y cada mutación deja su evento.

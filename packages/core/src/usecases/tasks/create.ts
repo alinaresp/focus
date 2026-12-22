@@ -61,9 +61,13 @@ export const createTask = writeUseCase(
 
     let parent: string | null = null;
     if (parentId !== undefined && parentId !== null) {
+      // Primero sin bloqueo y solo en los workspaces del actor: un padre de otro tablero o workspace
+      // responde como uno inexistente, sin esperar a nadie (TRD D49).
+      const seen = await resolveTask(tx, parentId, undefined, input.actor);
+      if (seen.boardId !== board.boardId) throw new NotFound("task");
       // `NO KEY UPDATE`, no `KEY SHARE`: el trigger de nivel único escribe en el padre, y subir de un
       // bloqueo a otro con una transferencia esperando sería un interbloqueo (TRD D47).
-      const found = await resolveTask(tx, parentId, "no key update");
+      const found = await resolveTask(tx, seen.taskId, "no key update");
       if (found.boardId !== board.boardId) throw new NotFound("task");
       if (found.trashed) throw new Conflict("task_trashed");
       if (found.parentTaskId !== null) throw new Invalid("parent_is_subtask", ["parentId"]);

@@ -11,7 +11,7 @@ import { sql } from "drizzle-orm";
 import type { GrantLevel, GrantResourceType, MemberRole } from "../../src/auth/roles";
 import { invitation, member, organization, user } from "../../src/db/schema/auth";
 import { grants } from "../../src/db/schema/grants";
-import type { TestDb } from "../db";
+import type { Db } from "../../src/db/client";
 import { addBoard, addFolder, addProject, addTask } from "../work";
 
 export const WORLD_RESOURCES = {
@@ -39,7 +39,7 @@ const PEOPLE = {
 
 export type WorldPerson = keyof typeof PEOPLE | "outsider";
 
-export async function createWorld(db: TestDb) {
+export async function createWorld(db: Db) {
   const people = Object.fromEntries(
     await Promise.all(
       [...Object.keys(PEOPLE), "outsider"].map(async (name) => {
@@ -107,7 +107,7 @@ export async function createWorld(db: TestDb) {
   };
 }
 
-async function createWork(db: TestDb, foc: string, otr: string) {
+async function createWork(db: Db, foc: string, otr: string) {
   await addProject(db, {
     workspaceId: foc,
     id: WORLD_RESOURCES.project,
