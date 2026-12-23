@@ -18,7 +18,8 @@ import {
 import { CLOSE_CODES, MAX_CLIENT_MESSAGE_BYTES } from "@foco/core/realtime-protocol";
 import { deliver, recheck } from "./delivery";
 import { createHub, type Socket, type SocketData } from "./hub";
-import { handleMessage } from "./messages";
+import { isIdle, newLimits } from "./limits";
+import { handleMessage, receive } from "./messages";
 
 export interface WorkerOptions {
   db: Db;
@@ -45,6 +46,9 @@ export interface Worker {
   drain(): Promise<void>;
   /** Revalida las sesiones de todos los sockets: cierra con 4001 las revocadas o caducadas. */
   sweepCredentials(): Promise<void>;
+  /** Cierra con 4002 los sockets que llevan `IDLE_TIMEOUT_MS` sin `ping` (reloj simulado en los
+   * tests). */
+  closeIdle(nowMs?: number): void;
   /** Recomprueba todas las suscripciones abiertas. */
   recheckAll(): Promise<void>;
   /** Una pasada del barrido periódico (reloj simulado en los tests). */
@@ -231,6 +235,7 @@ export function startWorker(options: WorkerOptions): Worker {
           queue: Promise.resolve(),
           missed: false,
           held: [],
+          limits: newLimits(Date.now()),
         },
       });
       return upgraded ? undefined : new Response(null, { status: 400 });
@@ -255,8 +260,10 @@ export function startWorker(options: WorkerOptions): Worker {
         );
       },
       message(ws, raw) {
+        const message = receive(hub, ws, raw);
+        if (message === null) return;
         ws.data.queue = ws.data.queue
-          .then(() => (hub.has(ws) ? handleMessage(ctx, ws, raw) : undefined))
+          .then(() => (hub.has(ws) ? handleMessage(ctx, ws, message) : undefined))
           .catch((error: unknown) => {
             log.error({ error: diagnose(error) }, "mensaje del socket");
             ws.close(1011, "error");
@@ -294,16 +301,26 @@ export function startWorker(options: WorkerOptions): Worker {
   const sweep = setInterval(() => {
     void catchUp().catch(report("barrido periódico"));
   }, options.sweepMs ?? 30_000);
+  const closeIdle = (nowMs = Date.now()) => {
+    for (const ws of hub.all()) {
+      if (!isIdle(ws.data.limits, nowMs)) continue;
+      hub.remove(ws);
+      ws.close(CLOSE_CODES.idle, "idle");
+    }
+  };
+  const idle = setInterval(() => closeIdle(), 1_000);
 
   return {
     port: server.port ?? options.port,
     drain,
     sweepCredentials,
+    closeIdle,
     recheckAll,
     sweep: catchUp,
     async stop() {
       stopped = true;
       clearInterval(sweep);
+      clearInterval(idle);
       openGate();
       await listener?.stop();
       for (const ws of hub.all()) {

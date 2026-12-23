@@ -92,6 +92,14 @@ describe("canal del workspace", () => {
         },
       },
       {
+        type: "grant.revoked",
+        payload: {
+          userId: world.people.guestEdit,
+          resourceType: "project",
+          resourceId: world.resources.project,
+        },
+      },
+      {
         type: "member.role_changed",
         payload: { userId: world.people.member, from: "admin", to: "member" },
       },
@@ -137,6 +145,182 @@ describe("canal del workspace", () => {
       userIds: [world.people.owner],
     });
     expect(kinds(outcomes)).toEqual({ owner: "skip" });
+  });
+});
+
+describe("canales de proyecto, tablero y tarea", () => {
+  const taskEvent = (
+    task: { id: string },
+    place: { projectId: string; boardId: string },
+    event: Pick<StoredEvent, "type" | "payload">,
+  ): StoredEvent => ({ ...inFoc(event), ...place, taskId: task.id }) as StoredEvent;
+  const tablero = () => ({
+    projectId: world.resources.project,
+    boardId: world.work.boards.tablero.boardId,
+  });
+  const interno = () => ({
+    projectId: world.spare.focProject,
+    boardId: world.work.boards.interno.boardId,
+  });
+  const renamed = {
+    type: "task.updated",
+    payload: { title: "Nueva", changes: { title: "Nueva" } },
+  } as const;
+  const at = async (event: StoredEvent, channel: string) =>
+    filterRecipients(db, { event, channel, userIds: Object.values(world.people) });
+  const sentTo = (outcomes: Awaited<ReturnType<typeof at>>, person: string) => {
+    const outcome = outcomes.get(world.people[person as keyof World["people"]]);
+    return outcome?.kind === "event" ? outcome.event : undefined;
+  };
+
+  test("cada canal del evento llega a quien lee ese canal; los demás lo pierden", async () => {
+    const { portada } = world.work.tasks;
+    const event = taskEvent(portada, tablero(), renamed);
+    const team = { owner: "event", admin: "event", member: "event" };
+    for (const channel of [`project:${event.projectId}`, `board:${event.boardId}`]) {
+      expect(kinds(await at(event, channel))).toEqual({
+        ...team,
+        guestView: "event",
+        guestEdit: "event",
+        guestComment: "lost",
+        outsider: "lost",
+      });
+    }
+    const onTask = await at(event, `task:${portada.id}`);
+    expect(kinds(onTask)).toEqual({
+      ...team,
+      guestView: "event",
+      guestEdit: "event",
+      guestComment: "event",
+      outsider: "lost",
+    });
+    // Con grant solo de la tarea no se aprende en qué proyecto ni tablero vive (D56).
+    expect(sentTo(onTask, "guestComment")).toMatchObject({
+      taskId: portada.id,
+      projectId: null,
+      boardId: null,
+    });
+    expect(sentTo(onTask, "guestView")).toMatchObject(tablero());
+    // Por un canal que no lo contiene, a nadie.
+    const other = await at(event, `board:${world.work.boards.campana.boardId}`);
+    expect(new Set(Object.values(kinds(other)))).toEqual(new Set(["skip"]));
+  });
+
+  test("un evento de una tarea que hoy está en otro proyecto no llega al guest del de entonces", async () => {
+    // Ocurrió en «Tablero», pero hoy «Nómina» vive en «Interno»: sigue en el canal, sin el evento.
+    const event = taskEvent(world.work.tasks.nomina, tablero(), renamed);
+    const outcomes = await at(event, `board:${event.boardId}`);
+    expect(kinds(outcomes)).toMatchObject({ member: "event", guestView: "skip" });
+  });
+
+  test("realtime.transfer-reaches-both-boards: el origen recibe task.left si ya no puede leerla", async () => {
+    const { nomina } = world.work.tasks;
+    const to = interno();
+    const event = taskEvent(nomina, to, {
+      type: "task.transferred",
+      payload: {
+        title: "Nómina",
+        fromProjectId: tablero().projectId,
+        fromBoardId: tablero().boardId,
+        columnId: world.work.boards.interno.columns.not_started,
+        position: "a0",
+        subtasks: 0,
+      },
+    });
+    for (const channel of [`project:${tablero().projectId}`, `board:${tablero().boardId}`]) {
+      const outcomes = await at(event, channel);
+      expect(sentTo(outcomes, "member")).toMatchObject({ type: "task.transferred", ...to });
+      // Ni el título ni nada del destino.
+      expect(sentTo(outcomes, "guestView")).toEqual({
+        id: envelope.id,
+        seq: envelope.seq,
+        createdAt: envelope.createdAt,
+        type: "task.left",
+        taskId: nomina.id,
+        boardId: tablero().boardId,
+      });
+    }
+    for (const channel of [`project:${to.projectId}`, `board:${to.boardId}`]) {
+      expect(kinds(await at(event, channel))).toMatchObject({ member: "event", guestView: "lost" });
+    }
+  });
+
+  test("la que volvió a salir del proyecto: el tablero de origen la quita; el proyecto espera a su evento", async () => {
+    // «Tablero» → «Campaña» (mismo proyecto), cuando «Nómina» ya está en «Interno».
+    const { nomina } = world.work.tasks;
+    const campana = { ...tablero(), boardId: world.work.boards.campana.boardId };
+    const event = taskEvent(nomina, campana, {
+      type: "task.transferred",
+      payload: {
+        title: "Nómina",
+        fromProjectId: tablero().projectId,
+        fromBoardId: tablero().boardId,
+        columnId: world.work.boards.campana.columns.not_started,
+        position: "a0",
+        subtasks: 0,
+      },
+    });
+    expect(sentTo(await at(event, `board:${tablero().boardId}`), "guestView")?.type).toBe(
+      "task.left",
+    );
+    for (const channel of [`board:${campana.boardId}`, `project:${campana.projectId}`]) {
+      expect(kinds(await at(event, channel))).toMatchObject({ member: "event", guestView: "skip" });
+    }
+  });
+
+  test("con grant de tarea, ni el origen de una transferencia ni un padre que no puede leer", async () => {
+    const { portada, boceto } = world.work.tasks;
+    const moved = taskEvent(portada, tablero(), {
+      type: "task.transferred",
+      payload: {
+        title: "Portada",
+        fromProjectId: world.spare.focProject,
+        fromBoardId: world.work.boards.interno.boardId,
+        columnId: world.work.boards.tablero.columns.not_started,
+        position: "a0",
+        subtasks: 1,
+      },
+    });
+    const outcomes = await at(moved, `task:${portada.id}`);
+    for (const person of ["guestComment", "guestView"]) {
+      const payload = sentTo(outcomes, person)?.["payload"];
+      expect(payload).toMatchObject({ title: "Portada", subtasks: 1 });
+      expect(payload).not.toHaveProperty("fromProjectId");
+      expect(payload).not.toHaveProperty("fromBoardId");
+    }
+    expect(sentTo(outcomes, "member")?.["payload"]).toHaveProperty("fromBoardId");
+
+    const created = (task: { id: string }, parentId: string) =>
+      taskEvent(task, tablero(), {
+        type: "task.created",
+        payload: {
+          key: "FOC-9",
+          number: 9,
+          title: "Hija",
+          columnId: world.work.boards.tablero.columns.not_started,
+          parentId,
+          position: "a0",
+        },
+      });
+    const readable = await at(created(boceto, portada.id), `task:${boceto.id}`);
+    expect(sentTo(readable, "guestComment")?.["payload"]).toMatchObject({ parentId: portada.id });
+    const hidden = created(portada, world.work.tasks.nomina.id);
+    expect(
+      sentTo(await at(hidden, `task:${portada.id}`), "guestComment")?.["payload"],
+    ).toMatchObject({ parentId: null });
+  });
+
+  test("al borrarse un tablero, su canal se pierde y el del proyecto recibe el aviso", async () => {
+    const event = {
+      ...inFoc({ type: "board.deleted", payload: {} }),
+      projectId: world.resources.project,
+      boardId: "0190a000-0000-7000-8000-00000000dead",
+    } as StoredEvent;
+    expect(kinds(await at(event, `board:${event.boardId}`))).toMatchObject({ owner: "lost" });
+    expect(kinds(await at(event, `project:${event.projectId}`))).toMatchObject({
+      owner: "event",
+      guestView: "event",
+    });
   });
 });
 

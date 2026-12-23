@@ -1,29 +1,41 @@
 // Protocolo del WebSocket (TRD §8), validado con Zod en ambos lados: el worker con `clientMessage`,
-// la web (F1) con `serverMessage`. F0 sirve los canales `ws:` y `user:`; `project:`, `board:` y
-// `task:` llegan en F1-T19, la presencia también, y el mensaje `auth` de los tokens en F2.
+// la web con `serverMessage`. La presencia llega en F1-T20 y el mensaje `auth` de los tokens, en F2.
 import { z } from "zod";
 
 /** Tamaño máximo de un mensaje de texto del cliente. */
 export const MAX_CLIENT_MESSAGE_BYTES = 64 * 1024;
+/** Canales abiertos a la vez por socket. */
+export const MAX_CHANNELS = 50;
+/** Mensajes por segundo y socket; admite esa misma cantidad de golpe. */
+export const MAX_MESSAGES_PER_SECOND = 20;
+/** Sin un `ping` en este tiempo, el worker cierra el socket. */
+export const IDLE_TIMEOUT_MS = 60_000;
 
 const LOWER_UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const CHANNEL = new RegExp(`^(ws|user):(${LOWER_UUID})$`);
+const CHANNEL = new RegExp(`^(ws|project|board|task|user):(${LOWER_UUID})$`);
 
 /** Nombre de canal: tipo e id en minúsculas, la misma clave con la que el worker los registra. */
 export const channelName = z.string().max(64).regex(CHANNEL);
 export type ChannelName = z.infer<typeof channelName>;
 
-export type Channel = { kind: "ws"; workspaceId: string } | { kind: "user"; userId: string };
+export type ChannelKind = "ws" | "project" | "board" | "task" | "user";
+export interface Channel {
+  kind: ChannelKind;
+  id: string;
+}
 
 /** El canal de un nombre ya validado; `null` si no tiene la forma. */
 export function parseChannel(name: string): Channel | null {
   const match = CHANNEL.exec(name);
   if (match === null) return null;
-  const [, kind, id] = match as unknown as [string, "ws" | "user", string];
-  return kind === "ws" ? { kind, workspaceId: id } : { kind, userId: id };
+  const [, kind, id] = match as unknown as [string, ChannelKind, string];
+  return { kind, id };
 }
 
 export const wsChannel = (workspaceId: string): ChannelName => `ws:${workspaceId}`;
+export const projectChannel = (projectId: string): ChannelName => `project:${projectId}`;
+export const boardChannel = (boardId: string): ChannelName => `board:${boardId}`;
+export const taskChannel = (taskId: string): ChannelName => `task:${taskId}`;
 export const userChannel = (userId: string): ChannelName => `user:${userId}`;
 
 export const clientMessage = z.discriminatedUnion("t", [
@@ -75,4 +87,6 @@ export type ServerMessage = z.infer<typeof serverMessage>;
 export const CLOSE_CODES = {
   /** La sesión (o el token) se revocó o caducó. */
   credentialsRevoked: 4001,
+  /** Sin `ping` durante `IDLE_TIMEOUT_MS`. */
+  idle: 4002,
 } as const;

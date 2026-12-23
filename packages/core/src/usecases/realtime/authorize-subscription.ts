@@ -1,26 +1,41 @@
-// Suscribirse a un canal (TRD §8): `ws:<id>` exige `workspace.subscribe` (roles, nunca un guest) y
-// `user:<id>`, ser esa cuenta. Cualquier otro caso es `NotFound`: un canal ajeno no existe para quien
-// lo pide (ws.user-channel-not-spoofable, ws.guest-cannot-sub-workspace-channel).
+// Suscribirse a un canal (TRD §8): `ws:<id>` exige `workspace.subscribe` (roles, nunca un guest);
+// `project:<id>` y `board:<id>`, `project.read`; `task:<id>`, `task.read`; y `user:<id>`, ser esa
+// cuenta. Cualquier otro caso es `NotFound`: un canal ajeno no existe para quien lo pide
+// (ws.user-channel-not-spoofable, ws.guest-cannot-sub-workspace-channel).
 import { type Actor, authorize } from "../../auth/can";
 import { resolveWorkspace } from "../../auth/resolve";
+import type { Tx } from "../../db/client";
 import { NotFound } from "../../errors";
-import { parseChannel } from "../../realtime/protocol";
+import { type Channel, parseChannel } from "../../realtime/protocol";
+import { resolveBoard, resolveProject } from "../../work/resolve";
+import { resolveTask } from "../../work/tasks";
 import { readUseCase } from "../define";
+
+async function authorizeChannel(tx: Tx, actor: Actor, { kind, id }: Channel): Promise<void> {
+  switch (kind) {
+    case "user":
+      if (actor.via !== "session" || actor.userId !== id) throw new NotFound("channel");
+      return;
+    case "ws":
+      return authorize(tx, actor, "workspace.subscribe", await resolveWorkspace(tx, id));
+    case "project":
+      return authorize(tx, actor, "project.read", await resolveProject(tx, id));
+    case "board": {
+      const board = await resolveBoard(tx, id);
+      return authorize(tx, actor, "project.read", await resolveProject(tx, board.projectId));
+    }
+    case "task":
+      return authorize(tx, actor, "task.read", await resolveTask(tx, id, undefined, actor));
+  }
+}
 
 export const authorizeSubscription = readUseCase(
   "realtime.authorizeSubscription",
   async (tx, input: { actor: Actor; channel: string }): Promise<void> => {
     const channel = parseChannel(input.channel);
     if (channel === null) throw new NotFound("channel");
-    if (channel.kind === "user") {
-      if (input.actor.via !== "session" || input.actor.userId !== channel.userId) {
-        throw new NotFound("channel");
-      }
-      return;
-    }
     try {
-      const workspace = await resolveWorkspace(tx, channel.workspaceId);
-      await authorize(tx, input.actor, "workspace.subscribe", workspace);
+      await authorizeChannel(tx, input.actor, channel);
     } catch (error) {
       if (error instanceof NotFound) throw new NotFound("channel");
       throw error;

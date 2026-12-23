@@ -1,4 +1,4 @@
-// realtime.authorizeSubscription: quién puede suscribirse a `ws:` y `user:` (TRD §8).
+// realtime.authorizeSubscription: quién puede suscribirse a cada canal (TRD §8).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World, type WorldPerson } from "../../../test/fixtures/world";
@@ -43,10 +43,63 @@ describe("canal del workspace", () => {
       `ws:${world.workspaces.foc.toUpperCase()}`,
       `ws:${world.workspaces.foc} `,
       "ws:foco",
-      `project:${world.resources.project}`,
+      `project:${world.spare.otrProject}`,
+      `board:${world.work.boards.ajeno.boardId}`,
+      `task:${world.work.tasks.factura.id}`,
+      "project:0190a000-0000-7000-8000-00000000dead",
+      "board:0190a000-0000-7000-8000-00000000dead",
+      "task:0190a000-0000-7000-8000-00000000dead",
+      // Un id de otro tipo, o una clave: el canal de una tarea va solo por su UUID.
+      `project:${world.work.tasks.portada.id}`,
+      `task:${world.resources.project}`,
+      "task:FOC-1",
+      "proyecto:x",
     ];
     for (const channel of channels) {
       await expect(sub(as("member"), channel)).rejects.toBeInstanceOf(NotFound);
+    }
+  });
+});
+
+describe("canales de proyecto, tablero y tarea", () => {
+  test("ws.sub-unauthorized-channel-not-found: cada cual, solo lo que hoy puede leer", async () => {
+    const { boards, tasks } = world.work;
+    const producto = [
+      `project:${world.resources.project}`,
+      `board:${boards.tablero.boardId}`,
+      `board:${boards.campana.boardId}`,
+      `task:${tasks.texto.id}`,
+      `task:${tasks.anuncio.id}`,
+    ];
+    const portada = [`task:${tasks.portada.id}`, `task:${tasks.boceto.id}`];
+    const interno = [
+      `project:${world.spare.focProject}`,
+      `board:${boards.interno.boardId}`,
+      `task:${tasks.nomina.id}`,
+    ];
+    const team = [...producto, ...portada, ...interno];
+    const expected: Record<WorldPerson, string[]> = {
+      owner: team,
+      admin: team,
+      member: team,
+      guestView: [...producto, ...portada],
+      guestEdit: [...producto, ...portada],
+      // Con grant de tarea: ella y su subtarea, nunca su tablero ni su proyecto.
+      guestComment: portada,
+      outsider: [],
+    };
+    for (const [person, channels] of Object.entries(expected)) {
+      const allowed: string[] = [];
+      for (const channel of team) {
+        try {
+          await sub(as(person as WorldPerson), channel);
+          allowed.push(channel);
+        } catch (error) {
+          expect(error).toBeInstanceOf(NotFound);
+          expect((error as NotFound).message).not.toMatch(/project|board|task/);
+        }
+      }
+      expect([person, allowed]).toEqual([person, team.filter((c) => channels.includes(c))]);
     }
   });
 });

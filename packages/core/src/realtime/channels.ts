@@ -1,25 +1,55 @@
-// Por qué canales pasa cada evento (TRD §8) y qué eventos cambian el acceso de alguien. En F0 solo
-// hay canales `ws:` y `user:`; los de proyecto, tablero y tarea llegan en F1-T19.
+// Por qué canales pasa cada evento (TRD §8) y qué eventos pueden quitarle el acceso a alguien.
 import type { StoredEvent } from "../events/outbox";
-import { type ChannelName, userChannel, wsChannel } from "./protocol";
+import {
+  boardChannel,
+  type ChannelName,
+  projectChannel,
+  taskChannel,
+  userChannel,
+  wsChannel,
+} from "./protocol";
 
-/** Canales que contienen el evento: el del workspace y, para `workspace.deleted`, el `user:` de
- * cada cuenta que era miembro (el evento ya no tiene workspace). */
+/** Canales que contienen el evento: los de su workspace, proyecto, tablero y tarea; en una
+ * transferencia, también los de origen; y, para `workspace.deleted`, el `user:` de cada cuenta que
+ * era miembro (el evento ya no tiene workspace). */
 export function eventChannels(event: StoredEvent): ChannelName[] {
   if (event.type === "workspace.deleted") return event.payload.memberIds.map(userChannel);
-  return event.workspaceId === null ? [] : [wsChannel(event.workspaceId)];
+  const channels: ChannelName[] = [];
+  if (event.workspaceId !== null) channels.push(wsChannel(event.workspaceId));
+  if (event.projectId !== null) channels.push(projectChannel(event.projectId));
+  if (event.boardId !== null) channels.push(boardChannel(event.boardId));
+  if (event.taskId !== null) channels.push(taskChannel(event.taskId));
+  if (event.type === "task.transferred") {
+    channels.push(projectChannel(event.payload.fromProjectId));
+    channels.push(boardChannel(event.payload.fromBoardId));
+  }
+  return [...new Set(channels)];
 }
 
 /** Cuentas cuyas suscripciones hay que recomprobar antes de entregar este evento o cualquier otro
  * posterior (TRD §8, «Pérdida de acceso»). */
-export function accessLossAccounts(event: StoredEvent): string[] {
+export function accessLossAccounts(event: StoredEvent): readonly string[] | "everyone" {
   switch (event.type) {
     case "member.removed":
     case "member.role_changed":
+    case "grant.revoked":
       return [event.payload.userId];
     case "workspace.deleted":
       return event.payload.memberIds;
+    // Quien leía la tarea, o una de sus subtareas, por un grant del proyecto de origen: el evento no
+    // dice quiénes son.
+    case "task.transferred":
+      return event.payload.fromProjectId === event.projectId ? [] : "everyone";
     default:
       return [];
   }
+}
+
+/** Eventos de una tarea que cambian también sus subtareas, que el evento no nombra. */
+export function changesSubtasks(event: StoredEvent): boolean {
+  return (
+    event.type === "task.transferred" ||
+    event.type === "task.trashed" ||
+    event.type === "task.restored"
+  );
 }

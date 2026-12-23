@@ -9,6 +9,7 @@ import {
   recheckSubscriptions,
   type Outcome,
   type StoredEvent,
+  subtaskChannels,
 } from "@foco/core";
 import type { Hub, Socket } from "./hub";
 
@@ -40,9 +41,12 @@ export interface DeliveryContext {
 
 export async function deliver(ctx: DeliveryContext, event: StoredEvent): Promise<void> {
   const affected = accessLossAccounts(event);
-  if (affected.length > 0) await recheck(ctx, ctx.hub.socketsOf(affected));
+  if (affected.length > 0) {
+    await recheck(ctx, affected === "everyone" ? ctx.hub.all() : ctx.hub.socketsOf(affected));
+  }
 
-  for (const channel of eventChannels(event)) {
+  const channels = [...eventChannels(event), ...(await subtaskChannels(ctx.db, { event }))];
+  for (const channel of channels) {
     // Decidir y enviar dentro de la misma época abierta de la compuerta; si se cerró mientras
     // `core` decidía, se vuelve a decidir tras la puesta al día (un rol pudo cambiar).
     let decided: { subscribers: Socket[]; outcomes: Map<string, Outcome> } | null = null;

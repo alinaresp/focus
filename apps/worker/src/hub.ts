@@ -2,6 +2,7 @@
 // evento se filtra destinatario a destinatario en `core` antes de enviarlo.
 import type { ServerWebSocket } from "bun";
 import { CLOSE_CODES, type ServerMessage } from "@foco/core/realtime-protocol";
+import type { SocketLimits } from "./limits";
 
 export interface SocketData {
   sessionId: string;
@@ -16,6 +17,7 @@ export interface SocketData {
   missed: boolean;
   /** Mensajes que no son eventos retenidos por esa caducidad: salen, en orden, si se renueva. */
   held: ServerMessage[];
+  limits: SocketLimits;
 }
 
 export type Socket = ServerWebSocket<SocketData>;

@@ -190,7 +190,7 @@ prd: docs/PRD.md
 **Objetivo:** que tablero y tarea se actualicen en vivo entre sesiones, con presencia, reconexión sin pérdidas y C1 medido.
 
 #### F1-T19 · Canales de proyecto, tablero y tarea
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** canales `project:`, `board:` y `task:` autorizados por `core`; `recheckSubscriptions` ante pérdida de acceso con `unsubscribed`; límites de canales, tamaño, frecuencia e inactividad ([TRD §8](../TRD.md#8-tiempo-real)). Límites concretos: 50 canales por socket, 64 KB por mensaje y cierre tras 60 s sin ping.
 - **Tests primero:** `ws.sub-unauthorized-channel-not-found`, `ws.sub-flood-limited-to-50`, `ws.message-over-64kb-closed`, `ws.binary-frame-closed`, `ws.unknown-message-type-closed`, `ws.idle-socket-closed-at-60s`, `realtime.revoke-closes-subscriptions`, `escalation.revoked-grant-mid-session`, `realtime.transfer-reaches-both-boards`.
 - **Commit:** `feat(worker): 🛂 canales de proyecto, tablero y tarea con recomprobación`

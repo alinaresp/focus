@@ -10,6 +10,7 @@ import { createWorld, type World } from "../../../packages/core/test/fixtures/wo
 import { member } from "../../../packages/core/src/db/schema/auth";
 import { deliver } from "./delivery";
 import { createHub, type Socket } from "./hub";
+import { newLimits } from "./limits";
 
 let db: TestDb;
 let world: World;
@@ -33,6 +34,7 @@ function fakeSocket(userId: string, channel: string) {
       queue: Promise.resolve(),
       missed: false,
       held: [],
+      limits: newLimits(0),
     },
     send: (raw: string) => {
       sent.push(JSON.parse(raw) as ServerMessage);

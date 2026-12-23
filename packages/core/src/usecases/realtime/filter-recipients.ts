@@ -1,16 +1,27 @@
 // A quién de los suscritos a un canal se entrega un evento y en qué forma (TRD §8): se decide con el
 // estado de hoy, antes de cada envío, porque el orden de `seq` no es el de confirmación y una
-// revocación pudo confirmarse en medio. Una consulta por evento para todos sus suscriptores.
-// - `ws:<id>`: quien ya no puede `workspace.subscribe` pierde el canal (`lost`). Los eventos que
-//   llevan invitaciones, grants o roles de otros solo llegan a quien gestiona personas (DP-06); las
-//   altas y bajas llegan a todos, pero sin el rol a quien no gestiona personas (PRD §6.3.4).
+// revocación pudo confirmarse en medio. Un número fijo de consultas por evento y canal, sea cual sea
+// el de suscriptores.
+// - Quien ya no puede leer el canal lo pierde (`lost`). Quien sí, pero no la tarea del evento, no
+//   recibe nada; si es la transferencia que la sacó de su tablero o proyecto, `task.left`.
+// - Por el canal de una subtarea, lo que cambió con su padre va como `task.parent_changed`.
+// - Los eventos que llevan invitaciones, grants o roles de otros solo llegan a quien gestiona personas
+//   (DP-06); las altas y bajas llegan a todos, pero sin el rol a quien no gestiona personas (PRD
+//   §6.3.4).
+// - Un guest no recibe los ids de los contenedores que no puede leer, como en `tasks.get` (D56).
 // - `user:<id>`: `workspace.deleted` llega a cada exmiembro proyectado, sin la lista de miembros.
-import { and, eq, inArray } from "drizzle-orm";
 import { roleAllows } from "../../auth/can";
-import type { MemberRole } from "../../auth/roles";
-import { member } from "../../db/schema/auth";
+import { loadReadAccess } from "../../auth/read-access";
 import type { StoredEvent } from "../../events/outbox";
-import { parseChannel, type RealtimeEvent } from "../../realtime/protocol";
+import { changesSubtasks, eventChannels } from "../../realtime/channels";
+import {
+  boardChannel,
+  parseChannel,
+  projectChannel,
+  type RealtimeEvent,
+  taskChannel,
+} from "../../realtime/protocol";
+import { resolveChannels } from "../../realtime/resolve";
 import { wireEvent } from "../../realtime/wire";
 import { readUseCase } from "../define";
 
@@ -27,6 +38,7 @@ const MANAGERS_ONLY = new Set<string>([
   "invitation.resent",
   "invitation.accepted",
   "grant.created",
+  "grant.revoked",
   "member.role_changed",
   "workspace.ownership_transferred",
 ]);
@@ -47,7 +59,7 @@ export const filterRecipients = readUseCase(
 
     if (channel.kind === "user") {
       for (const userId of input.userIds) {
-        const own = userId === channel.userId;
+        const own = userId === channel.id;
         if (own && event.type === "workspace.deleted" && event.payload.memberIds.includes(userId)) {
           outcomes.set(userId, {
             kind: "event",
@@ -67,34 +79,101 @@ export const filterRecipients = readUseCase(
       return outcomes;
     }
 
-    // Un evento solo pasa por el canal de su propio workspace.
-    if (event.workspaceId !== channel.workspaceId) {
+    // Un evento solo pasa por los canales que lo contienen, y el que cambia una tarea con sus
+    // subtareas, además, por los de ellas.
+    if (!eventChannels(event).some((name) => name === input.channel)) {
+      const family = channel.kind === "task" && changesSubtasks(event);
+      const own = family ? (await resolveChannels(tx, [input.channel])).get(input.channel) : null;
+      if (own?.kind === "task" && own.parentTaskId === event.taskId) {
+        const access = await loadReadAccess(tx, input.userIds, [own.workspaceId]);
+        // Sin nada del padre: quien lee la subtarea puede no poder leerlo.
+        const { id, seq, createdAt } = event;
+        const notice = { id, seq, createdAt, type: "task.parent_changed", taskId: own.taskId };
+        for (const userId of input.userIds) {
+          outcomes.set(
+            userId,
+            access.reads(userId, own) ? { kind: "event", event: notice } : { kind: "lost" },
+          );
+        }
+        return outcomes;
+      }
       for (const userId of input.userIds) outcomes.set(userId, { kind: "skip" });
       return outcomes;
     }
-    const rows = await tx
-      .select({ userId: member.userId, role: member.role })
-      .from(member)
-      .where(
-        and(
-          eq(member.organizationId, channel.workspaceId),
-          inArray(member.userId, [...new Set(input.userIds)]),
-        ),
-      );
-    const roles = new Map(rows.map((row) => [row.userId, row.role as MemberRole]));
+    const task = event.taskId === null ? null : taskChannel(event.taskId);
+    const transfer = event.type === "task.transferred" ? event.payload : null;
+    const project = event.projectId === null ? null : projectChannel(event.projectId);
+    const origin = transfer === null ? null : projectChannel(transfer.fromProjectId);
+    const parent =
+      event.type === "task.created" && event.payload.parentId !== null
+        ? taskChannel(event.payload.parentId)
+        : null;
+    const resources = await resolveChannels(
+      tx,
+      [input.channel, task, project, origin, parent].filter((name) => name !== null),
+    );
+    const access = await loadReadAccess(
+      tx,
+      input.userIds,
+      [...resources.values()].map((resource) => resource.workspaceId),
+    );
+    const reads = (userId: string, name: string | null) => {
+      const resource = name === null ? undefined : resources.get(name);
+      return resource !== undefined && access.reads(userId, resource);
+    };
+    // El canal pierde la tarea con esta transferencia: su tablero de origen o, si cambia de proyecto,
+    // el proyecto de origen.
+    const leaves =
+      transfer !== null &&
+      (input.channel === boardChannel(transfer.fromBoardId) ||
+        (input.channel === origin && origin !== project));
+
     const full = wireEvent(event);
-    const redacted = WITHOUT_ROLE.has(event.type)
+    const withoutRole = WITHOUT_ROLE.has(event.type)
       ? { ...full, payload: { userId: (event.payload as { userId: string }).userId } }
       : full;
+    /** Lo que recibe un guest: sin los contenedores que no puede leer. */
+    const forGuest = (userId: string): RealtimeEvent => {
+      const payload: Record<string, unknown> = { ...event.payload };
+      if (transfer !== null && !reads(userId, origin)) {
+        delete payload["fromProjectId"];
+        delete payload["fromBoardId"];
+      }
+      if (parent !== null && !reads(userId, parent)) payload["parentId"] = null;
+      const place = reads(userId, project) ? {} : { projectId: null, boardId: null };
+      return { ...full, ...place, payload };
+    };
+
     for (const userId of input.userIds) {
-      const role = roles.get(userId);
-      if (role === undefined || !roleAllows(role, "workspace.subscribe")) {
+      const role = event.workspaceId === null ? undefined : access.role(userId, event.workspaceId);
+      if (role === undefined || !reads(userId, input.channel)) {
         outcomes.set(userId, { kind: "lost" });
-      } else if (MANAGERS_ONLY.has(event.type) && !roleAllows(role, "members.manage")) {
+        continue;
+      }
+      const manager = roleAllows(role, "members.manage");
+      if (channel.kind !== "ws" && task !== null && !reads(userId, task)) {
+        outcomes.set(
+          userId,
+          leaves
+            ? {
+                kind: "event",
+                event: {
+                  id: event.id,
+                  seq: event.seq,
+                  createdAt: event.createdAt,
+                  type: "task.left",
+                  taskId: event.taskId,
+                  boardId: transfer.fromBoardId,
+                },
+              }
+            : { kind: "skip" },
+        );
+      } else if (MANAGERS_ONLY.has(event.type) && !manager) {
         outcomes.set(userId, { kind: "skip" });
+      } else if (role === "guest") {
+        outcomes.set(userId, { kind: "event", event: forGuest(userId) });
       } else {
-        const manager = roleAllows(role, "members.manage");
-        outcomes.set(userId, { kind: "event", event: manager ? full : redacted });
+        outcomes.set(userId, { kind: "event", event: manager ? full : withoutRole });
       }
     }
     return outcomes;

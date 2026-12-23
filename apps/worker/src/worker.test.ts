@@ -1,5 +1,5 @@
 // Worker de tiempo real con su conexión LISTEN (TRD §7–§8), contra Postgres real y Better Auth real:
-// handshake, canales `ws:` y `user:`, reparto filtrado por `core` y cierre 4001 al revocar.
+// handshake, canales `ws:` y `user:` (los demás, en channels.test.ts), reparto filtrado por `core` y cierre 4001 al revocar.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import {
@@ -85,21 +85,6 @@ describe("canales", () => {
       channel: `user:${dora.id}`,
     });
     client.close();
-  });
-
-  test("un mensaje que no es del protocolo, o binario, cierra el socket", async () => {
-    const { cookies } = await s.account("fina@foco.test");
-    const binary = new Uint8Array([1, 2, 3]);
-    {
-      const client = await connect(s.url, cookies);
-      client.send(binary);
-      expect(await client.closed).toBe(1003);
-    }
-    for (const bad of ["no es json", JSON.stringify({ t: "presence", channel: "x" })]) {
-      const client = await connect(s.url, cookies);
-      client.send(bad);
-      expect(await client.closed).toBe(1008);
-    }
   });
 });
 

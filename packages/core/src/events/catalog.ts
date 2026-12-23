@@ -49,6 +49,8 @@ export const eventPayloads = {
     to: memberRole.exclude(["owner"]),
   }),
   "grant.created": z.strictObject({ userId: uuid, ...grantRef.shape }),
+  /** Lo emitirá compartir (F3-T01); el worker ya corta con él las suscripciones (TRD §8). */
+  "grant.revoked": z.strictObject({ userId: uuid, ...grantRef.omit({ level: true }).shape }),
   // Estructura (F1). El evento lleva `projectId` (y `boardId`, si es de un tablero) en sus columnas.
   "project.created": z.strictObject({ name: z.string().min(1), slug: z.string().min(1) }),
   "project.renamed": z.strictObject({ name: z.string().min(1) }),

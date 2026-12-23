@@ -1,35 +1,64 @@
-// Mensajes del cliente (TRD §8), validados con el protocolo de `core`. Un marco binario, un JSON
-// roto o un mensaje que no es del protocolo cierran el socket. Los límites de canales y de
-// frecuencia llegan en F1-T19; la presencia también.
+// Mensajes del cliente (TRD §8), validados con el protocolo de `core`. Un marco binario, un JSON roto
+// o un mensaje que no es del protocolo cierran el socket. Al llegar (`receive`) se cuentan y se
+// validan; lo que pasa se trata en orden (`handleMessage`). La presencia llega en F1-T20.
 import { authorizeSubscription, type Db, NotFound, recheckSubscriptions } from "@foco/core";
-import { clientMessage } from "@foco/core/realtime-protocol";
+import {
+  type ClientMessage,
+  clientMessage,
+  CLOSE_CODES,
+  MAX_CHANNELS,
+  type ServerMessage,
+} from "@foco/core/realtime-protocol";
 import type { Hub, Socket } from "./hub";
+import { isIdle, takeMessage } from "./limits";
 
 const CLOSE_UNSUPPORTED = 1003;
 const CLOSE_POLICY = 1008;
 
+function parse(raw: string): ClientMessage | null {
+  try {
+    const parsed = clientMessage.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Un mensaje recién llegado: el que hay que tratar, o `null` si ya se resolvió aquí. */
+export function receive(
+  hub: Hub,
+  ws: Socket,
+  raw: string | Buffer,
+  nowMs = Date.now(),
+): ClientMessage | null {
+  // Ya se cerró: lo que quedara en camino no cuenta.
+  if (!hub.has(ws)) return null;
+  const close = (code: number, reason: string) => {
+    hub.remove(ws);
+    ws.close(code, reason);
+    return null;
+  };
+  if (typeof raw !== "string") return close(CLOSE_UNSUPPORTED, "binary");
+  // Un ping que llega tarde, antes del repaso de cada segundo, no revive el socket.
+  if (isIdle(ws.data.limits, nowMs)) return close(CLOSE_CODES.idle, "idle");
+  const turn = takeMessage(ws.data.limits, nowMs);
+  if (turn === "close") return close(CLOSE_POLICY, "rate");
+  const message = parse(raw);
+  if (message === null) return close(CLOSE_POLICY, "invalid");
+  if (turn === "reject") {
+    const refusal: ServerMessage = { t: "error", code: "rate_limited" };
+    hub.send(ws, "channel" in message ? { ...refusal, channel: message.channel } : refusal);
+    return null;
+  }
+  if (message.t === "ping") ws.data.limits.lastPingMs = nowMs;
+  return message;
+}
+
 export async function handleMessage(
   ctx: { db: Db; hub: Hub },
   ws: Socket,
-  raw: string | Buffer,
+  message: ClientMessage,
 ): Promise<void> {
-  if (typeof raw !== "string") {
-    ws.close(CLOSE_UNSUPPORTED, "binary");
-    return;
-  }
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    ws.close(CLOSE_POLICY, "invalid");
-    return;
-  }
-  const parsed = clientMessage.safeParse(json);
-  if (!parsed.success) {
-    ws.close(CLOSE_POLICY, "invalid");
-    return;
-  }
-  const message = parsed.data;
   switch (message.t) {
     case "ping":
       ctx.hub.send(ws, { t: "pong" });
@@ -39,6 +68,11 @@ export async function handleMessage(
       return;
     case "sub": {
       const { channel } = message;
+      // Los mensajes van de uno en uno: nadie añade otro canal entre esta cuenta y el registro.
+      if (!ws.data.channels.has(channel) && ws.data.channels.size >= MAX_CHANNELS) {
+        ctx.hub.send(ws, { t: "error", code: "rate_limited", channel });
+        return;
+      }
       try {
         await authorizeSubscription(ctx.db, {
           actor: { via: "session", userId: ws.data.userId, activeWorkspaceId: null },
@@ -65,7 +99,7 @@ export async function handleMessage(
       // Una baja procesada entretanto ya lo quitó (y avisó con `unsubscribed`): no se confirma.
       if (!ws.data.channels.has(channel)) return;
       ctx.hub.send(ws, { t: "subscribed", channel });
-      // Sin replay hasta F1-T20: quien reconecta con `since` recarga los datos del canal.
+      // Sin replay hasta F1-T21: quien reconecta con `since` recarga los datos del canal.
       if (message.since !== undefined) ctx.hub.send(ws, { t: "resync", channel });
       return;
     }
