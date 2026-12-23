@@ -325,7 +325,7 @@ flowchart LR
 
 - Desde el panel de la tarea, enviarla a la papelera lo cierra y el toast queda sobre el tablero; con algo escrito sin guardar, pregunta antes.
 - Enviar una tarea a la papelera también envía sus subtareas; restaurar las restaura juntas.
-- **Vista de papelera** (`/w/<slug>/papelera`, desde F1): las tareas del workspace activo en la papelera que el actor puede leer hoy, con su clave, título, proyecto (solo si puede leer el proyecto: un guest con grant de tarea no lo ve) y cuándo se envió, más recientes primero. "Restaurar" aparece si puede escribir en ella. Sin tareas: «La papelera está vacía». En F1 no hay purga: las tareas esperan en la papelera hasta F3.
+- **Vista de papelera** (`/w/<slug>/papelera`, desde F1): las tareas del workspace activo en la papelera que el actor puede leer hoy, con su clave, título, proyecto (solo si puede leer el proyecto: un guest con grant de tarea no lo ve) y cuándo se envió, más recientes primero. "Restaurar" aparece si puede escribir en ella. Las subtareas que se fueron con su padre vuelven con él: van en su fila, como un número; la que se envió antes por separado tiene la suya y espera a que se restaure el padre. Se abre desde la barra lateral. Sin tareas: «La papelera está vacía». En F1 no hay purga: las tareas esperan en la papelera hasta F3.
 - "Eliminar para siempre" (F3) solo lo ven owner y admin, en la web, con confirmación que nombra la tarea.
 - Abrir `/t/<clave>` de una tarea en la papelera, si el actor podía leerla, muestra "Esta tarea está en la papelera" con "Restaurar" (si puede escribir); si no podía leerla, 404 como siempre. Es el único camino, además de la vista de papelera y `restore`, que alcanza una tarea en la papelera.
 

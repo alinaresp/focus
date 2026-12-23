@@ -7,6 +7,7 @@ import { sessionRouter } from "./routers/session";
 import { boardsRouter, foldersRouter, projectsRouter } from "./routers/structure";
 import { tagsRouter } from "./routers/tags";
 import { tasksRouter } from "./routers/tasks";
+import { trashRouter } from "./routers/trash";
 import { workspacesRouter } from "./routers/workspaces";
 import { router } from "./trpc";
 
@@ -21,6 +22,7 @@ export const appRouter = router({
   columns: columnsRouter,
   tags: tagsRouter,
   tasks: tasksRouter,
+  trash: trashRouter,
   checklists: checklistsRouter,
 });
 

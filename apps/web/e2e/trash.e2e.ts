@@ -11,8 +11,8 @@ import { WEB_URL } from "./support/env";
 import { expect, test } from "./support/test";
 import { textOutsideCatalog } from "./support/visible-text";
 
-async function confirmed(page: Page, email: string) {
-  await signUp(page, email);
+async function confirmed(page: Page, email: string, timezone?: string) {
+  await signUp(page, email, timezone);
   await page.goto(await linkFromMailbox(page, email, "/verificar?token="));
   await page.getByRole("button", { name: "Confirmar mi email" }).click();
 }
@@ -237,6 +237,22 @@ test("transferir y enviar a la papelera, y lo que un guest con view no puede", a
     await expect(guest.getByText(/Esta tarea está en la papelera/)).toBeVisible();
     await expect(guest.getByRole("button", { name: "Restaurar" })).toHaveCount(0);
     expect((await direct("tasks.restore", { taskId })).status()).toBe(403);
+
+    // Y en la vista de papelera, lo mismo: solo lo de su proyecto y sin «Restaurar».
+    const hidden = await mutate<{ taskId: string; key: string }>(page, "tasks.create", {
+      boardId: banco.boardId,
+      title: "Del taller",
+    });
+    await mutate(page, "tasks.trash", { taskId: hidden.taskId });
+    await guest.goto(`/w/${slug}/papelera`);
+    await expect(guest.getByRole("link", { name: "Uno" })).toBeVisible();
+    await expect(guest.getByText("Del taller")).toHaveCount(0);
+    await expect(guest.getByRole("button", { name: /^Restaurar/ })).toHaveCount(0);
+    expect(await textOutsideCatalog(guest)).toEqual([]);
+    await page.goto(`/w/${slug}/papelera`);
+    await expect(page.getByRole("listitem").filter({ hasText: "Del taller" })).toContainText(
+      "Taller",
+    );
     await guest.context().close();
   });
 });
@@ -411,5 +427,121 @@ test("con la red lenta o lo elegido borrado, nada se cierra, se adelanta ni se c
       await expect(page.getByRole("link", { name: title })).toHaveCount(0);
     }
     await expect(page.getByRole("region", { name: "Lista de tareas" })).toBeFocused();
+  });
+});
+
+test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Trece horas por delante de UTC: la hora del envío es la de la cuenta, no la del servidor.
+  await confirmed(page, "candela@foco.test", "Pacific/Auckland");
+  await page.waitForURL("**/w/nuevo");
+  await mutate(page, "workspaces.create", { name: "Trastero", key: "TRA" });
+  const [workspace] = await query<{ workspaceId: string; slug: string }[]>(page, "workspaces.list");
+  const { workspaceId, slug } = workspace!;
+  const casa = await mutate<{ projectId: string; slug: string }>(page, "projects.create", {
+    workspaceId,
+    name: "Casa",
+  });
+  const board = await mutate<{ boardId: string; slug: string }>(page, "boards.create", {
+    projectId: casa.projectId,
+    name: "Salón",
+  });
+  const create = (title: string, parentId?: string) =>
+    mutate<{ taskId: string; key: string }>(page, "tasks.create", {
+      boardId: board.boardId,
+      title,
+      ...(parentId === undefined ? {} : { parentId }),
+    });
+  const trash = (taskId: string) => mutate(page, "tasks.trash", { taskId });
+  const boardUrl = `/w/${slug}/p/${casa.slug}/b/${board.slug}`;
+  const parent = await create("Con familia");
+  const child = await create("Primera hija", parent.taskId);
+  await create("Segunda hija", parent.taskId);
+  await trash(child.taskId);
+
+  const list = page.getByRole("region", { name: "Tareas en la papelera" });
+  const row = (title: string) => list.getByRole("listitem").filter({ hasText: title });
+  const restore = (key: string) => page.getByRole("button", { name: `Restaurar ${key}` });
+
+  await test.step("se llega desde el tablero, con lo que se acaba de enviar", async () => {
+    await page.goto(boardUrl);
+    await page.getByRole("button", { name: `Acciones de ${parent.key}` }).focus();
+    await page.keyboard.press("Delete");
+    await expect(page.getByRole("button", { name: "Deshacer" })).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "Navegación principal" })
+      .getByRole("link", { name: "Papelera" })
+      .click();
+    await page.waitForURL(`**/w/${slug}/papelera`);
+    await expect(list.getByRole("listitem").getByRole("link")).toHaveText([
+      "Con familia",
+      "Primera hija",
+    ]);
+    await expect(row("Con familia")).toContainText("Subtareas que vuelven con ella: 1");
+    const sent = await query<{ tasks: { trashedAt: string }[] }>(page, "trash.list", {
+      workspaceId,
+    });
+    const time = new Intl.DateTimeFormat("es", {
+      timeStyle: "short",
+      timeZone: "Pacific/Auckland",
+    }).format(new Date(sent.tasks[0]!.trashedAt));
+    await expect(row("Con familia").getByText(/^Enviada el/)).toContainText(time);
+    // La hija que se envió antes espera a su padre.
+    await expect(row("Primera hija")).toContainText("restaura antes esa");
+    await expect(restore(child.key)).toHaveCount(0);
+    expect(await textOutsideCatalog(page)).toEqual([]);
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
+      expect(await violations(page), colorScheme).toEqual([]);
+    }
+  });
+
+  await test.step("restaurar la devuelve a su sitio y el foco sigue en la lista", async () => {
+    await restore(parent.key).click();
+    await expect(page.getByRole("link", { name: "Con familia" })).toHaveCount(0);
+    await expect(page.getByRole("status").getByText(`${parent.key} restaurada`)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Primera hija" })).toBeFocused();
+    await restore(child.key).click();
+    await expect(page.getByText("La papelera está vacía")).toBeVisible();
+    await expect(list).toBeFocused();
+    await page.goto(boardUrl);
+    await expect(titlesIn(page, "Por hacer")).toHaveText(["Con familia"]);
+  });
+
+  await test.step("más de una página, y en móvil sin desplazamiento a lo ancho", async () => {
+    for (let i = 1; i <= 52; i += 1) await trash((await create(`Trasto ${i}.`)).taskId);
+    await page.setViewportSize({ width: 375, height: 700 });
+    await page.goto(`/w/${slug}/papelera`);
+    const links = list.getByRole("listitem").getByRole("link");
+    await expect(links).toHaveCount(50);
+    expect((await links.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // Si falla, se dice y se puede repetir; restaurar entonces no pierde el foco.
+    await page.route("**/api/trpc/trash.list*", (route) => route.abort());
+    const moreButton = page.getByRole("button", { name: "Ver más" });
+    await moreButton.click();
+    await expect(page.getByText("No se han podido cargar más tareas.")).toBeVisible();
+    await page.unroute("**/api/trpc/trash.list*");
+    const newest = await query<{ tasks: { key: string }[] }>(page, "trash.list", { workspaceId });
+    await restore(newest.tasks[0]!.key).click();
+    await expect(page.getByRole("link", { name: "Trasto 52." })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Trasto 51." })).toBeFocused();
+    // Otra sesión restaura una de las que se ven: «Ver más» no se salta ninguna.
+    const seen = await query<{ tasks: { taskId: string }[] }>(page, "trash.list", { workspaceId });
+    await mutate(page, "tasks.restore", { taskId: seen.tasks[3]!.taskId });
+    await moreButton.click();
+    await expect(page.getByRole("link", { name: "Trasto 1.", exact: true })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Ver más" })).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+  });
+
+  await test.step("perdido el acceso, lo leído deja de mostrarse", async () => {
+    await expect(page.getByRole("link", { name: "Trasto 40." })).toBeVisible();
+    await mutate(page, "workspaces.delete", { workspaceId, confirmKey: "TRA" });
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await expect(page.getByText("Ya no tienes acceso a esta papelera.")).toBeVisible();
+    await expect(page.getByText("Trasto 40.")).toHaveCount(0);
   });
 });

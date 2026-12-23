@@ -262,6 +262,7 @@
     "navLabel": "Navegación principal",
     "myTasks": "Mis tareas",
     "settings": "Ajustes del workspace",
+    "trash": "Papelera",
     "workspaces": "Tus workspaces",
     "switchWorkspace": "Cambiar de workspace, ahora {name}",
     "newWorkspace": "Nuevo workspace",
@@ -387,6 +388,25 @@
     "restored": "{key} restaurada",
     "restoreFailed": "No se ha podido restaurar {key}.",
     "trashFailed": "No se ha podido enviar {key} a la papelera."
+  },
+  "trash": {
+    "title": "Papelera",
+    "region": "Tareas en la papelera",
+    "empty": "La papelera está vacía",
+    "intro": "Restaurar una tarea la devuelve a su columna, con las subtareas que se enviaron con ella.",
+    "sent": "Enviada el {date}",
+    "withSubtasks": "Subtareas que vuelven con ella: {count}",
+    "restore": "Restaurar",
+    "restoreTask": "Restaurar {key}",
+    "restored": "{key} restaurada",
+    "restoreFailed": "No se ha podido restaurar {key}.",
+    "retry": "Reintentar",
+    "parentTrashed": "Su tarea padre también está en la papelera: restaura antes esa.",
+    "projectArchived": "Su proyecto está archivado: no se puede restaurar.",
+    "showMore": "Ver más",
+    "loading": "Cargando…",
+    "moreFailed": "No se han podido cargar más tareas. Inténtalo otra vez.",
+    "gone": "Ya no tienes acceso a esta papelera."
   },
   "transfer": {
     "title": "Transferir {key}",

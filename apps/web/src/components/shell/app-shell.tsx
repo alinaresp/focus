@@ -6,7 +6,7 @@
 // superior con el selector y el árbol plegable (la navegación inferior llega con su vista). Solo se
 // muestran destinos ya entregados: Foco, Buscar y Avisos aparecen en su fase.
 import type { WorkspaceStructure } from "@foco/core";
-import { FolderTree, ListTodo, Settings, X } from "lucide-react";
+import { FolderTree, ListTodo, Settings, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { HomeLink } from "../api/home-link";
@@ -14,6 +14,7 @@ import { ToastProvider } from "../ui/toast";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useEscape } from "./use-escape";
+import { trashPath } from "./paths";
 import { ProjectTree } from "./project-tree";
 import { type WorkspaceOption, WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -59,6 +60,7 @@ export function AppShell({
     role: structure.role,
   };
   const settingsHref = `/w/${encodeURIComponent(structure.slug)}/ajustes/general`;
+  const trashHref = trashPath(structure.slug);
   const showSettings = structure.role !== "guest";
   const here = (href: string) => (pathname === href ? "page" : undefined);
 
@@ -73,8 +75,16 @@ export function AppShell({
               {t("myTasks")}
             </HomeLink>
             <ProjectTree structure={structure} />
+            <Link
+              href={trashHref}
+              className={`${navLinkClass} mt-auto`}
+              aria-current={here(trashHref)}
+            >
+              <Trash2 aria-hidden="true" className="size-5" />
+              {t("trash")}
+            </Link>
             {showSettings ? (
-              <Link href={settingsHref} className={`${navLinkClass} mt-auto`}>
+              <Link href={settingsHref} className={navLinkClass}>
                 <Settings aria-hidden="true" className="size-5" />
                 {t("settings")}
               </Link>
@@ -105,10 +115,19 @@ export function AppShell({
             >
               <FolderTree aria-hidden="true" className="size-5" />
             </button>
+            <Link
+              href={trashHref}
+              className={`${railButtonClass} mt-auto`}
+              aria-label={t("trash")}
+              title={t("trash")}
+              aria-current={here(trashHref)}
+            >
+              <Trash2 aria-hidden="true" className="size-5" />
+            </Link>
             {showSettings ? (
               <Link
                 href={settingsHref}
-                className={`${railButtonClass} mt-auto`}
+                className={railButtonClass}
                 aria-label={t("settings")}
                 title={t("settings")}
               >
@@ -163,6 +182,10 @@ export function AppShell({
                   {t("myTasks")}
                 </HomeLink>
                 <ProjectTree structure={structure} />
+                <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
+                  <Trash2 aria-hidden="true" className="size-5" />
+                  {t("trash")}
+                </Link>
                 {showSettings ? (
                   <Link href={settingsHref} className={navLinkClass}>
                     <Settings aria-hidden="true" className="size-5" />

@@ -129,6 +129,11 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/ajustes/atajos");
       await check("/ajustes/atajos");
       await page.goBack();
+      await nav.getByRole("link", { name: "Papelera" }).click();
+      await page.waitForURL("**/papelera");
+      await expect(page.getByText("La papelera está vacía")).toBeVisible();
+      await check("papelera vacía");
+      await page.goBack();
       // Tablet: barra de iconos y el árbol en un panel; móvil: barra superior.
       await page.setViewportSize({ width: 800, height: 900 });
       await page.getByRole("button", { name: "Proyectos", exact: true }).click();

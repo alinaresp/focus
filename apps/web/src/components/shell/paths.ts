@@ -7,6 +7,11 @@ export function boardPath(workspaceSlug: string, projectSlug: string, boardSlug:
   return `${projectPath(workspaceSlug, projectSlug)}/b/${encodeURIComponent(boardSlug)}`;
 }
 
+/** La vista de papelera del workspace. */
+export function trashPath(workspaceSlug: string): string {
+  return `/w/${encodeURIComponent(workspaceSlug)}/papelera`;
+}
+
 /** Enlace canónico de una tarea, por su clave (`FOC-42`). */
 export function taskPath(key: string): string {
   return `/t/${encodeURIComponent(key)}`;

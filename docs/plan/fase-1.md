@@ -177,7 +177,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): ✨ transferir tareas y enviarlas a la papelera con deshacer`
 
 #### F1-T18b · Vista de papelera mínima
-- [ ] Hecha
+- [x] Hecha
 - **Depende de:** F1-T07, F1-T18.
 - **Hace:** `/w/<slug>/papelera` en la web según [FLUJO §11](../FLUJO.md#11-papelera) y [PRD §8.3](../PRD.md#83-papelera) (DP-18): lista de las tareas del workspace activo en la papelera que el actor puede leer hoy (permiso actual, sin contar el borrado), con clave, título, proyecto (solo si el actor puede leer el proyecto) y cuándo se envió, más recientes primero, y «Restaurar» donde puede escribir; estado vacío «La papelera está vacía». Consulta `trash.list` en `core` filtrada por `can()` y su procedimiento tRPC; textos en `messages/es.json`. Sin purga ni «Eliminar para siempre» (F3-T14).
 - **Tests primero:** `trash.view-lists-only-readable`, `trash.hidden-everywhere` (la vista es el único listado que la muestra), `a11y.axe-pages` (la página nueva).

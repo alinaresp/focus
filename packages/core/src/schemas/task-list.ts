@@ -9,6 +9,8 @@ export type DueGroup = (typeof DUE_GROUPS)[number];
 
 /** Tareas por grupo y página en Mis tareas. */
 export const GROUP_LIMIT = 200;
+/** Tareas por página de la vista de papelera. */
+export const TRASH_LIMIT = 50;
 
 /** Más que esto no se pinta de una vez: la respuesta lo dice con `truncated`. */
 export const LIST_LIMIT = 1000;

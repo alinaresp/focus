@@ -5,6 +5,7 @@
 // work.test.ts por HTTP y list.test.ts y mine.test.ts en el núcleo. Los demás no leen tareas o, al
 // escribir, devuelven solo ids y contadores.
 // `tasks.destinations` da un conflicto con una de la papelera (destinations.test.ts).
+// `trash.list` es la vista de papelera, el único listado que la muestra (trash/list.test.ts).
 import { expect, test } from "bun:test";
 import { appRouter } from "./router";
 
@@ -20,6 +21,7 @@ const CHECKED = [
   "session",
   "tags",
   "tasks",
+  "trash",
   "workspaces",
 ];
 
