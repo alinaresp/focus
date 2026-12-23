@@ -56,7 +56,9 @@ test("arrastrar mueve entre columnas y dentro de una; si falla, vuelve con «Rei
   await card(page, "Dos").dragTo(column(page, "En progreso"));
   await expect(titlesIn(page, "En progreso")).toHaveText(["Dos"]);
   await expect(titlesIn(page, "Por hacer")).toHaveText(["Uno", "Tres"]);
-  await expect(page.locator("output")).toContainText("movida a En progreso, posición 1 de 1");
+  await expect(page.locator("output").filter({ has: page.locator("ul") })).toContainText(
+    "movida a En progreso, posición 1 de 1",
+  );
 
   // Dentro de la columna: sobre la mitad de arriba de «Uno», queda antes.
   const committed = page.waitForResponse((r) => r.url().includes("tasks.move") && r.ok());

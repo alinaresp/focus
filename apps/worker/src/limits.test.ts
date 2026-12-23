@@ -44,7 +44,13 @@ test("un ping que llega pasado el plazo cierra el socket en vez de revivirlo", (
   const open = () => {
     const closed: number[] = [];
     const ws = {
-      data: { sessionId: "s", channels: new Set(), expiry: null, limits: newLimits(0) },
+      data: {
+        sessionId: "s",
+        channels: new Set(),
+        viewing: new Set(),
+        expiry: null,
+        limits: newLimits(0),
+      },
       close: (code: number) => closed.push(code),
     } as unknown as Socket;
     hub.add(ws);

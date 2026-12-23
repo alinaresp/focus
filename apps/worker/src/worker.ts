@@ -20,6 +20,7 @@ import { deliver, recheck } from "./delivery";
 import { createHub, type Socket, type SocketData } from "./hub";
 import { isIdle, newLimits } from "./limits";
 import { handleMessage, receive } from "./messages";
+import { createPresence } from "./presence";
 
 export interface WorkerOptions {
   db: Db;
@@ -85,7 +86,14 @@ export function startWorker(options: WorkerOptions): Worker {
         ws.close(1011, "retry");
       }
     });
-  const hub = createHub((ws) => expiryCheck(ws.data.sessionId));
+  const presence = createPresence({
+    db,
+    hub: () => hub,
+    gateOpen: () => gateOpen(),
+    epoch: () => generation,
+    onError: report("presencia"),
+  });
+  const hub = createHub((ws) => expiryCheck(ws.data.sessionId), presence.changed);
   const ctx = { db, hub, gateOpen: () => gateOpen(), epoch: () => generation };
 
   const schedule = (ws: Socket) => {
@@ -115,7 +123,11 @@ export function startWorker(options: WorkerOptions): Worker {
         schedule(ws);
         // Respuestas retenidas por esa caducidad (`subscribed`, `unsubscribed`…), en su orden.
         const held = ws.data.held.splice(0);
-        for (const message of held) hub.send(ws, message);
+        for (const message of held) {
+          // Una lista de presencia ya es vieja, y quien la espera pudo perder el canal: se rehace.
+          if (message.t === "presence") presence.changed(message.channel);
+          else hub.send(ws, message);
+        }
         // La sesión se había renovado sin que el worker lo supiera y se descartó algún evento: el
         // cliente recarga esos canales en vez de quedarse sin él.
         if (ws.data.missed) {
@@ -231,6 +243,7 @@ export function startWorker(options: WorkerOptions): Worker {
         data: {
           ...found,
           channels: new Set<string>(),
+          viewing: new Set<string>(),
           expiry: null,
           queue: Promise.resolve(),
           missed: false,
@@ -319,6 +332,7 @@ export function startWorker(options: WorkerOptions): Worker {
     sweep: catchUp,
     async stop() {
       stopped = true;
+      presence.stop();
       clearInterval(sweep);
       clearInterval(idle);
       openGate();

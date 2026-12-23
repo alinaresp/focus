@@ -429,6 +429,13 @@
     "gone": "No se ha podido transferir: la tarea, el tablero o la columna ya no existen.",
     "failed": "No se ha podido transferir. Inténtalo otra vez."
   },
+  "presence": {
+    "label": "Viéndolo ahora",
+    "joined": "Han entrado:",
+    "left": "Han salido:",
+    "joinedMany": "Han entrado {count} personas.",
+    "leftMany": "Han salido {count} personas."
+  },
   "toast": {
     "close": "Cerrar aviso"
   },

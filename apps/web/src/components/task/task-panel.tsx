@@ -5,12 +5,14 @@
 // se cierra con Escape y, al cerrarse, el foco vuelve a la tarjeta. Cerrar sustituye la entrada del
 // historial, y pasar a otra tarea dentro del panel también: «Atrás» desde el tablero no lo reabre.
 import type { TaskDetail } from "@foco/core";
+import { taskChannel } from "@foco/core/realtime-protocol";
 import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useBoardPlace, VIEW_REGION_ID } from "../board/board-place";
 import { cardLinkId } from "../board/task-card";
+import { Presence } from "../realtime/presence";
 import { smallIconButton } from "./line-form";
 import { TaskView } from "./task-view";
 import { UnsavedProvider, useLeave } from "./unsaved";
@@ -87,14 +89,17 @@ function PanelDialog({ task, boardHref }: PanelProps) {
       aria-label={t("panel", { key: task.key })}
       className="bg-card text-foreground border-border backdrop:bg-overlay m-0 ml-auto h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain p-4 md:w-[420px] md:border-l min-[1440px]:w-[560px]"
     >
-      <button
-        type="button"
-        className={smallIconButton}
-        aria-label={t("backToBoard")}
-        onClick={askToLeave}
-      >
-        <ArrowLeft aria-hidden="true" className="size-5" />
-      </button>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          className={smallIconButton}
+          aria-label={t("backToBoard")}
+          onClick={askToLeave}
+        >
+          <ArrowLeft aria-hidden="true" className="size-5" />
+        </button>
+        <Presence channel={taskChannel(task.taskId)} />
+      </div>
       <TaskView initial={task} heading="h2" onTrashed={leave} />
     </dialog>
   );

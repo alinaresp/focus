@@ -196,7 +196,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(worker): 🛂 canales de proyecto, tablero y tarea con recomprobación`
 
 #### F1-T20 · Presencia
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** presencia por canal en el worker y avatares "+N" en tablero y tarea, con un solo anuncio agrupado ([DESIGN-SYSTEM §9](../DESIGN-SYSTEM.md#9-tiempo-real-en-la-interfaz)). Mapa en memoria canal → personas; el `userId` sale del socket, nunca del mensaje.
 - **Tests primero:** `ws.presence-spoof-user-id-ignored`.
 - **Commit:** `feat(worker): ✨ presencia por canal con identidad tomada del socket`

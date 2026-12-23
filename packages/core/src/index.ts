@@ -76,6 +76,7 @@ export { processEvent } from "./usecases/events/process";
 export { authorizeSubscription } from "./usecases/realtime/authorize-subscription";
 export { recheckSubscriptions } from "./usecases/realtime/recheck-subscriptions";
 export type { Subscription } from "./usecases/realtime/recheck-subscriptions";
+export { channelPeople } from "./usecases/realtime/channel-people";
 export { subtaskChannels } from "./usecases/realtime/subtask-channels";
 export { filterRecipients } from "./usecases/realtime/filter-recipients";
 export type { Outcome } from "./usecases/realtime/filter-recipients";

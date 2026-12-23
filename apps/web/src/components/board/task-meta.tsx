@@ -3,14 +3,10 @@
 import type { TaskCard } from "@foco/core";
 import { CalendarDays, ListChecks, ListTree } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { Avatar } from "../settings/avatar";
+import { PeopleStack, type StackPerson } from "../ui/people-stack";
 import { formatDay } from "./format";
 
-export interface CardPerson {
-  userId: string;
-  name: string;
-  image: string | null;
-}
+export type CardPerson = StackPerson;
 
 const DUE_TONE = {
   overdue: "bg-destructive-soft text-on-destructive-soft",
@@ -91,8 +87,6 @@ export function Progress({ card }: { card: TaskCard }) {
   );
 }
 
-const MAX_AVATARS = 3;
-
 export function Assignees({
   ids,
   people,
@@ -104,30 +98,5 @@ export function Assignees({
   const assignees = ids
     .map((id) => people.get(id))
     .filter((person): person is CardPerson => person !== undefined);
-  const shown = assignees.slice(0, MAX_AVATARS);
-  const rest = assignees.length - shown.length;
-  if (shown.length === 0) return null;
-  return (
-    <ul className="flex -space-x-2" aria-label={t("assignees")}>
-      {shown.map((person) => (
-        <li
-          key={person.userId}
-          className="ring-card rounded-full ring-2"
-          title={person.name}
-          data-user-content
-        >
-          <span className="sr-only" data-user-content>
-            {person.name}
-          </span>
-          <Avatar name={person.name} image={person.image} size="small" />
-        </li>
-      ))}
-      {rest > 0 ? (
-        <li className="bg-muted text-foreground ring-card flex size-7 items-center justify-center rounded-full text-xs font-bold ring-2">
-          <span className="sr-only">{t("moreAssignees", { count: rest })}</span>
-          <span aria-hidden="true" data-user-content>{`+${rest}`}</span>
-        </li>
-      ) : null}
-    </ul>
-  );
+  return <PeopleStack people={assignees} label={t("assignees")} />;
 }

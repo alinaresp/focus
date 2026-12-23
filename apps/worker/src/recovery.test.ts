@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { removeMember, renameWorkspace } from "@foco/core";
+import { addBoard, addProject } from "../../../packages/core/test/work";
 import { connect, setUp } from "../test/support";
 
 let s: Awaited<ReturnType<typeof setUp>>;
@@ -186,4 +187,52 @@ test("la respuesta a un sub retenida por esa caducidad sale al renovarse", async
     channel: `ws:${ws}`,
   });
   client.close();
+});
+
+test("una lista de presencia retenida por esa caducidad se rehace: quien perdió el acceso no la recibe", async () => {
+  const owner = await s.account("dora@foco.test");
+  const guest = await s.account("eva@foco.test");
+  const ws = await s.workspace("PRE", owner.id, [[guest.id, "guest"]]);
+  const projectId = await addProject(s.db, { workspaceId: ws });
+  const { boardId } = await addBoard(s.db, { workspaceId: ws, projectId });
+  await s.db.execute(sql`INSERT INTO grants (user_id, workspace_id, resource_type, resource_id,
+                         level, granted_by)
+                         VALUES (${guest.id}, ${ws}, 'project', ${projectId}, 'view', ${owner.id})`);
+  const channel = `board:${boardId}`;
+  const g = await connect(s.url, guest.cookies);
+  const o = await connect(s.url, owner.cookies);
+  await g.sub(channel);
+  await o.sub(channel);
+  await settle();
+  g.messages.length = 0;
+  await s.db.execute(
+    sql`UPDATE session SET expires_at = now() + interval '1 second' WHERE user_id = ${guest.id}`,
+  );
+  await s.worker.sweepCredentials();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let locked!: () => void;
+  const isLocked = new Promise<void>((resolve) => (locked = resolve));
+  const renewal = s.db.transaction(async (tx) => {
+    await tx.execute(sql`LOCK TABLE session IN ACCESS EXCLUSIVE MODE`);
+    await tx.execute(
+      sql`UPDATE session SET expires_at = now() + interval '1 day' WHERE user_id = ${guest.id}`,
+    );
+    locked();
+    await held;
+  });
+  await isLocked;
+  await Bun.sleep(1_300);
+  o.send({ t: "presence", channel, state: "here" });
+  await settle();
+  // Retenida; mientras tanto pierde el acceso, y nadie se lo ha dicho aún al worker.
+  await s.db.execute(sql`DELETE FROM grants WHERE user_id = ${guest.id}`);
+  release();
+  await renewal;
+  await settle();
+  g.send({ t: "ping" });
+  await g.waitFor((m) => m.t === "pong");
+  expect(g.messages.filter((m) => m.t === "presence")).toEqual([]);
+  g.close();
+  o.close();
 });

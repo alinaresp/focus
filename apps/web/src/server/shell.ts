@@ -3,6 +3,7 @@
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { loadFromApi } from "./api";
+import { server } from "./services";
 
 /** Lo más largo que admite la API: una dirección más larga no existe (la 404 normal). */
 const SLUG_MAX = 64;
@@ -14,7 +15,7 @@ export const loadShell = cache((slug: string) => {
       api.workspaces.structure({ slug }),
       api.workspaces.list(),
     ]);
-    return { structure, workspaces };
+    return { structure, workspaces, wsUrl: server().env.WS_PUBLIC_URL };
   });
 });
 

@@ -1,5 +1,6 @@
 // Tablero (FLUJO §7): su ruta, su nombre y la vista que pide la URL, de columnas o de lista. Un
 // tablero fuera de la estructura visible es la 404 normal; un parámetro que no se entiende se ignora.
+import { boardChannel } from "@foco/core/realtime-protocol";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
@@ -9,6 +10,7 @@ import { BoardView } from "../../../../../../../../components/board/board-view";
 import { ViewSwitch } from "../../../../../../../../components/board/view-switch";
 import { ListView } from "../../../../../../../../components/list/list-view";
 import { listQuery, loadBoardParams } from "../../../../../../../../components/list/params";
+import { Presence } from "../../../../../../../../components/realtime/presence";
 import { boardPath, projectPath } from "../../../../../../../../components/shell/paths";
 import { loadFromApi } from "../../../../../../../../server/api";
 import { loadShell } from "../../../../../../../../server/shell";
@@ -64,9 +66,12 @@ export default async function BoardPage(props: Params) {
         <h1 className="text-2xl font-semibold wrap-anywhere" data-user-content>
           {board.name}
         </h1>
-        <Link href="/ajustes/atajos" className={buttonClass("ghost")}>
-          {t("shortcutsLink")}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Presence channel={boardChannel(boardId)} />
+          <Link href="/ajustes/atajos" className={buttonClass("ghost")}>
+            {t("shortcutsLink")}
+          </Link>
+        </div>
       </div>
       <ViewSwitch href={boardPath(structure.slug, project.slug, board.slug)} view={view} />
       {loaded.filters === null ? (

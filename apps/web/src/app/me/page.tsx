@@ -24,7 +24,7 @@ export default async function MyTasksPage() {
   if (home.to === "invitation") redirect(`/invitacion/${encodeURIComponent(home.invitationId)}`);
   const t = await getTranslations("myTasks");
   const { workspaceId, slug } = home.workspace;
-  const [{ structure, workspaces }, mine] = await Promise.all([
+  const [{ structure, workspaces, wsUrl }, mine] = await Promise.all([
     loadShell(slug),
     loadFromApi((api) => api.tasks.mine({ workspaceId })),
   ]);
@@ -37,7 +37,7 @@ export default async function MyTasksPage() {
       })),
     );
   return (
-    <AppShell structure={structure} workspaces={workspaces}>
+    <AppShell structure={structure} workspaces={workspaces} wsUrl={wsUrl}>
       {home.activate ? (
         <ActivateWorkspace workspaceId={workspaceId} expected={home.seenActive} />
       ) : null}

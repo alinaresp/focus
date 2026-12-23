@@ -1,6 +1,6 @@
 // Mensajes del cliente (TRD §8), validados con el protocolo de `core`. Un marco binario, un JSON roto
 // o un mensaje que no es del protocolo cierran el socket. Al llegar (`receive`) se cuentan y se
-// validan; lo que pasa se trata en orden (`handleMessage`). La presencia llega en F1-T20.
+// validan; lo que pasa se trata en orden (`handleMessage`).
 import { authorizeSubscription, type Db, NotFound, recheckSubscriptions } from "@foco/core";
 import {
   type ClientMessage,
@@ -11,6 +11,7 @@ import {
 } from "@foco/core/realtime-protocol";
 import type { Hub, Socket } from "./hub";
 import { isIdle, takeMessage } from "./limits";
+import { hasPresence } from "./presence";
 
 const CLOSE_UNSUPPORTED = 1003;
 const CLOSE_POLICY = 1008;
@@ -60,6 +61,15 @@ export async function handleMessage(
   message: ClientMessage,
 ): Promise<void> {
   switch (message.t) {
+    case "presence": {
+      const { channel } = message;
+      if (!hasPresence(channel)) {
+        ctx.hub.send(ws, { t: "error", code: "invalid", channel });
+      } else if (!ws.data.channels.has(channel)) {
+        ctx.hub.send(ws, { t: "error", code: "not_found", channel });
+      } else ctx.hub.setViewing(ws, channel, message.state === "here");
+      return;
+    }
     case "ping":
       ctx.hub.send(ws, { t: "pong" });
       return;

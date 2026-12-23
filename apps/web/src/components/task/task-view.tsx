@@ -4,6 +4,7 @@
 // y subtareas. Es la misma en el panel sobre el tablero y en la página `/t/<clave>`. Qué se puede
 // tocar sale de `allowed`, que decide `core`; quien solo lee ve los mismos datos sin controles.
 import type { TaskDetail, TaskPerson } from "@foco/core";
+import { taskChannel } from "@foco/core/realtime-protocol";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronRight, Copy, Link2 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -12,6 +13,7 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { CategoryIcon } from "../board/category-icon";
+import { Presence } from "../realtime/presence";
 import { Avatar } from "../settings/avatar";
 import { boardPath, projectPath, taskPath } from "../shell/paths";
 import { Button } from "../ui/button";
@@ -199,23 +201,33 @@ export function TaskView({
     <article className="flex flex-col gap-5">
       <UnsavedNotice />
       <div ref={header} tabIndex={-1} className="flex flex-col gap-1 outline-offset-4">
-        {Heading === "h1" && place !== null ? (
-          <nav aria-label={t("breadcrumb")} className="flex flex-wrap items-center gap-x-2 text-sm">
-            <Link
-              href={projectPath(task.workspace.slug, place.project.slug)}
-              className={inlineLink}
-            >
-              <span data-user-content>{place.project.name}</span>
-            </Link>
-            <ChevronRight aria-hidden="true" className="text-muted-foreground size-4" />
-            <Link
-              href={boardPath(task.workspace.slug, place.project.slug, place.board.slug)}
-              className={inlineLink}
-            >
-              <span data-user-content>{place.board.name}</span>
-            </Link>
-          </nav>
-        ) : null}
+        {inPanel ? null : (
+          <div className="flex items-center justify-between gap-2">
+            {place === null ? (
+              <span />
+            ) : (
+              <nav
+                aria-label={t("breadcrumb")}
+                className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm"
+              >
+                <Link
+                  href={projectPath(task.workspace.slug, place.project.slug)}
+                  className={inlineLink}
+                >
+                  <span data-user-content>{place.project.name}</span>
+                </Link>
+                <ChevronRight aria-hidden="true" className="text-muted-foreground size-4" />
+                <Link
+                  href={boardPath(task.workspace.slug, place.project.slug, place.board.slug)}
+                  className={inlineLink}
+                >
+                  <span data-user-content>{place.board.name}</span>
+                </Link>
+              </nav>
+            )}
+            <Presence channel={taskChannel(taskId)} />
+          </div>
+        )}
         <div className="flex items-start justify-between gap-2">
           <CopyButtons taskKey={task.key} />
           <TaskActions

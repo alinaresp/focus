@@ -29,9 +29,9 @@ export default async function ShortcutsPage() {
       </main>
     );
   }
-  const { structure, workspaces } = await loadShell(home.workspace.slug);
+  const { structure, workspaces, wsUrl } = await loadShell(home.workspace.slug);
   return (
-    <AppShell structure={structure} workspaces={workspaces}>
+    <AppShell structure={structure} workspaces={workspaces} wsUrl={wsUrl}>
       {content}
     </AppShell>
   );

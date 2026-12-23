@@ -1,5 +1,5 @@
 // Protocolo del WebSocket (TRD §8), validado con Zod en ambos lados: el worker con `clientMessage`,
-// la web con `serverMessage`. La presencia llega en F1-T20 y el mensaje `auth` de los tokens, en F2.
+// la web con `serverMessage`. El mensaje `auth` de los tokens llega en F2.
 import { z } from "zod";
 
 /** Tamaño máximo de un mensaje de texto del cliente. */
@@ -47,6 +47,13 @@ export const clientMessage = z.discriminatedUnion("t", [
     sinceAt: z.iso.datetime({ offset: true }).optional(),
   }),
   z.strictObject({ t: z.literal("unsub"), channel: channelName }),
+  // Sin `strict`: un `userId` de más se ignora, porque quién es sale siempre del socket.
+  z.object({
+    t: z.literal("presence"),
+    channel: channelName,
+    /** `here`: lo está viendo. `away`: ya no (la pestaña quedó oculta). */
+    state: z.enum(["here", "away"]),
+  }),
   z.strictObject({ t: z.literal("ping") }),
 ]);
 export type ClientMessage = z.infer<typeof clientMessage>;
@@ -62,6 +69,15 @@ export const realtimeEvent = z.looseObject({
 });
 export type RealtimeEvent = z.infer<typeof realtimeEvent>;
 
+/** Lo público de quien está viendo un tablero o una tarea. */
+export const presentPerson = z.object({
+  userId: z.uuid(),
+  name: z.string(),
+  handle: z.string(),
+  image: z.string().nullable(),
+});
+export type PresentPerson = z.infer<typeof presentPerson>;
+
 export const ERROR_CODES = ["not_found", "rate_limited", "invalid"] as const;
 
 export const serverMessage = z.discriminatedUnion("t", [
@@ -73,6 +89,12 @@ export const serverMessage = z.discriminatedUnion("t", [
     reason: z.literal("access_lost").optional(),
   }),
   z.strictObject({ t: z.literal("event"), channel: channelName, event: realtimeEvent }),
+  /** Quiénes más lo están viendo, sin quien lo recibe. */
+  z.strictObject({
+    t: z.literal("presence"),
+    channel: channelName,
+    users: z.array(presentPerson),
+  }),
   z.strictObject({ t: z.literal("pong") }),
   z.strictObject({ t: z.literal("resync"), channel: channelName }),
   z.strictObject({

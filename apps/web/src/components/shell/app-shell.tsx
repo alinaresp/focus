@@ -10,6 +10,7 @@ import { FolderTree, ListTodo, Settings, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { HomeLink } from "../api/home-link";
+import { RealtimeProvider } from "../realtime/realtime-provider";
 import { ToastProvider } from "../ui/toast";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -29,10 +30,13 @@ const railButtonClass =
 export function AppShell({
   structure,
   workspaces,
+  wsUrl,
   children,
 }: {
   structure: WorkspaceStructure;
   workspaces: readonly WorkspaceOption[];
+  /** WebSocket de tiempo real (`WS_PUBLIC_URL`). */
+  wsUrl: string;
   children: ReactNode;
 }) {
   const t = useTranslations("shell");
@@ -65,141 +69,143 @@ export function AppShell({
   const here = (href: string) => (pathname === href ? "page" : undefined);
 
   return (
-    <ToastProvider>
-      <div className="flex min-h-dvh">
-        <aside className="border-border bg-card hidden w-66 shrink-0 flex-col gap-4 border-r p-3 lg:flex">
-          <nav aria-label={t("navLabel")} className="flex flex-1 flex-col gap-4">
-            <WorkspaceSwitcher current={current} workspaces={workspaces} />
-            <HomeLink className={navLinkClass} aria-current={here("/me")}>
-              <ListTodo aria-hidden="true" className="size-5" />
-              {t("myTasks")}
-            </HomeLink>
-            <ProjectTree structure={structure} />
-            <Link
-              href={trashHref}
-              className={`${navLinkClass} mt-auto`}
-              aria-current={here(trashHref)}
-            >
-              <Trash2 aria-hidden="true" className="size-5" />
-              {t("trash")}
-            </Link>
-            {showSettings ? (
-              <Link href={settingsHref} className={navLinkClass}>
-                <Settings aria-hidden="true" className="size-5" />
-                {t("settings")}
-              </Link>
-            ) : null}
-          </nav>
-        </aside>
-
-        <aside className="border-border bg-card hidden w-16 shrink-0 flex-col items-center gap-2 border-r py-3 md:flex lg:hidden">
-          <nav aria-label={t("navLabel")} className="flex flex-1 flex-col items-center gap-2">
-            <WorkspaceSwitcher current={current} workspaces={workspaces} compact />
-            <HomeLink
-              className={railButtonClass}
-              aria-label={t("myTasks")}
-              title={t("myTasks")}
-              aria-current={here("/me")}
-            >
-              <ListTodo aria-hidden="true" className="size-5" />
-            </HomeLink>
-            <button
-              type="button"
-              className={railButtonClass}
-              aria-label={t("projects")}
-              title={t("projects")}
-              ref={railTrigger}
-              aria-expanded={panel === "rail"}
-              aria-controls={`${panelId}-rail`}
-              onClick={() => setPanel(panel === "rail" ? null : "rail")}
-            >
-              <FolderTree aria-hidden="true" className="size-5" />
-            </button>
-            <Link
-              href={trashHref}
-              className={`${railButtonClass} mt-auto`}
-              aria-label={t("trash")}
-              title={t("trash")}
-              aria-current={here(trashHref)}
-            >
-              <Trash2 aria-hidden="true" className="size-5" />
-            </Link>
-            {showSettings ? (
+    <RealtimeProvider url={wsUrl}>
+      <ToastProvider>
+        <div className="flex min-h-dvh">
+          <aside className="border-border bg-card hidden w-66 shrink-0 flex-col gap-4 border-r p-3 lg:flex">
+            <nav aria-label={t("navLabel")} className="flex flex-1 flex-col gap-4">
+              <WorkspaceSwitcher current={current} workspaces={workspaces} />
+              <HomeLink className={navLinkClass} aria-current={here("/me")}>
+                <ListTodo aria-hidden="true" className="size-5" />
+                {t("myTasks")}
+              </HomeLink>
+              <ProjectTree structure={structure} />
               <Link
-                href={settingsHref}
-                className={railButtonClass}
-                aria-label={t("settings")}
-                title={t("settings")}
+                href={trashHref}
+                className={`${navLinkClass} mt-auto`}
+                aria-current={here(trashHref)}
               >
-                <Settings aria-hidden="true" className="size-5" />
+                <Trash2 aria-hidden="true" className="size-5" />
+                {t("trash")}
               </Link>
-            ) : null}
-          </nav>
-        </aside>
-        {panel === "rail" ? (
-          <div
-            id={`${panelId}-rail`}
-            className="border-border bg-card fixed inset-y-0 left-16 z-20 hidden w-66 flex-col gap-2 overflow-y-auto border-r p-3 md:flex lg:hidden"
-          >
-            <button
-              type="button"
-              className={`${railButtonClass} self-end`}
-              aria-label={t("hideProjects")}
-              onClick={closePanel}
-            >
-              <X aria-hidden="true" className="size-5" />
-            </button>
-            <ProjectTree structure={structure} />
-          </div>
-        ) : null}
+              {showSettings ? (
+                <Link href={settingsHref} className={navLinkClass}>
+                  <Settings aria-hidden="true" className="size-5" />
+                  {t("settings")}
+                </Link>
+              ) : null}
+            </nav>
+          </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="border-border bg-card flex flex-col gap-2 border-b p-2 md:hidden">
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <WorkspaceSwitcher current={current} workspaces={workspaces} />
-              </div>
+          <aside className="border-border bg-card hidden w-16 shrink-0 flex-col items-center gap-2 border-r py-3 md:flex lg:hidden">
+            <nav aria-label={t("navLabel")} className="flex flex-1 flex-col items-center gap-2">
+              <WorkspaceSwitcher current={current} workspaces={workspaces} compact />
+              <HomeLink
+                className={railButtonClass}
+                aria-label={t("myTasks")}
+                title={t("myTasks")}
+                aria-current={here("/me")}
+              >
+                <ListTodo aria-hidden="true" className="size-5" />
+              </HomeLink>
               <button
                 type="button"
                 className={railButtonClass}
-                aria-label={panel === "mobile" ? t("hideProjects") : t("showProjects")}
-                ref={mobileTrigger}
-                aria-expanded={panel === "mobile"}
-                aria-controls={`${panelId}-movil`}
-                onClick={() => setPanel(panel === "mobile" ? null : "mobile")}
+                aria-label={t("projects")}
+                title={t("projects")}
+                ref={railTrigger}
+                aria-expanded={panel === "rail"}
+                aria-controls={`${panelId}-rail`}
+                onClick={() => setPanel(panel === "rail" ? null : "rail")}
               >
                 <FolderTree aria-hidden="true" className="size-5" />
               </button>
-            </div>
-            {panel === "mobile" ? (
-              <nav
-                id={`${panelId}-movil`}
-                aria-label={t("navLabel")}
-                className="flex flex-col gap-2"
+              <Link
+                href={trashHref}
+                className={`${railButtonClass} mt-auto`}
+                aria-label={t("trash")}
+                title={t("trash")}
+                aria-current={here(trashHref)}
               >
-                <HomeLink className={navLinkClass} aria-current={here("/me")}>
-                  <ListTodo aria-hidden="true" className="size-5" />
-                  {t("myTasks")}
-                </HomeLink>
-                <ProjectTree structure={structure} />
-                <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
-                  <Trash2 aria-hidden="true" className="size-5" />
-                  {t("trash")}
+                <Trash2 aria-hidden="true" className="size-5" />
+              </Link>
+              {showSettings ? (
+                <Link
+                  href={settingsHref}
+                  className={railButtonClass}
+                  aria-label={t("settings")}
+                  title={t("settings")}
+                >
+                  <Settings aria-hidden="true" className="size-5" />
                 </Link>
-                {showSettings ? (
-                  <Link href={settingsHref} className={navLinkClass}>
-                    <Settings aria-hidden="true" className="size-5" />
-                    {t("settings")}
+              ) : null}
+            </nav>
+          </aside>
+          {panel === "rail" ? (
+            <div
+              id={`${panelId}-rail`}
+              className="border-border bg-card fixed inset-y-0 left-16 z-20 hidden w-66 flex-col gap-2 overflow-y-auto border-r p-3 md:flex lg:hidden"
+            >
+              <button
+                type="button"
+                className={`${railButtonClass} self-end`}
+                aria-label={t("hideProjects")}
+                onClick={closePanel}
+              >
+                <X aria-hidden="true" className="size-5" />
+              </button>
+              <ProjectTree structure={structure} />
+            </div>
+          ) : null}
+
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="border-border bg-card flex flex-col gap-2 border-b p-2 md:hidden">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <WorkspaceSwitcher current={current} workspaces={workspaces} />
+                </div>
+                <button
+                  type="button"
+                  className={railButtonClass}
+                  aria-label={panel === "mobile" ? t("hideProjects") : t("showProjects")}
+                  ref={mobileTrigger}
+                  aria-expanded={panel === "mobile"}
+                  aria-controls={`${panelId}-movil`}
+                  onClick={() => setPanel(panel === "mobile" ? null : "mobile")}
+                >
+                  <FolderTree aria-hidden="true" className="size-5" />
+                </button>
+              </div>
+              {panel === "mobile" ? (
+                <nav
+                  id={`${panelId}-movil`}
+                  aria-label={t("navLabel")}
+                  className="flex flex-col gap-2"
+                >
+                  <HomeLink className={navLinkClass} aria-current={here("/me")}>
+                    <ListTodo aria-hidden="true" className="size-5" />
+                    {t("myTasks")}
+                  </HomeLink>
+                  <ProjectTree structure={structure} />
+                  <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
+                    <Trash2 aria-hidden="true" className="size-5" />
+                    {t("trash")}
                   </Link>
-                ) : null}
-              </nav>
-            ) : null}
-          </header>
-          <main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-4 p-4 md:p-8">
-            {children}
-          </main>
+                  {showSettings ? (
+                    <Link href={settingsHref} className={navLinkClass}>
+                      <Settings aria-hidden="true" className="size-5" />
+                      {t("settings")}
+                    </Link>
+                  ) : null}
+                </nav>
+              ) : null}
+            </header>
+            <main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-4 p-4 md:p-8">
+              {children}
+            </main>
+          </div>
         </div>
-      </div>
-    </ToastProvider>
+      </ToastProvider>
+    </RealtimeProvider>
   );
 }

@@ -10,6 +10,8 @@ export interface SocketData {
   /** Caducidad de la sesión (ms desde la época), al día tras cada barrido. */
   expiresAtMs: number;
   channels: Set<string>;
+  /** Canales suscritos que está viendo (presencia). */
+  viewing: Set<string>;
   expiry: ReturnType<typeof setTimeout> | null;
   /** Mensajes del cliente, uno tras otro: un `unsub` no se adelanta al `sub` que lo precede. */
   queue: Promise<void>;
@@ -30,6 +32,8 @@ export interface Hub {
   remove(ws: Socket): void;
   has(ws: Socket): boolean;
   subscribe(ws: Socket, channel: string): void;
+  /** Marca si ve el canal, al que está suscrito. */
+  setViewing(ws: Socket, channel: string, viewing: boolean): void;
   /** Da de baja el canal; con `lost`, avisa al cliente de que perdió el acceso. */
   unsubscribe(ws: Socket, channel: string, reason: "requested" | "lost" | "silent"): void;
   subscribers(channel: string): Socket[];
@@ -44,7 +48,11 @@ export interface Hub {
   closeSession(sessionId: string): void;
 }
 
-export function createHub(onExpired: (ws: Socket) => void): Hub {
+export function createHub(
+  onExpired: (ws: Socket) => void,
+  /** Cambió quién ve el canal, o hay un suscriptor nuevo que aún no lo sabe. */
+  onViewers: (channel: string) => void = () => undefined,
+): Hub {
   const sockets = new Set<Socket>();
   const byChannel = new Map<string, Set<Socket>>();
   const bySession = new Map<string, Set<Socket>>();
@@ -71,6 +79,9 @@ export function createHub(onExpired: (ws: Socket) => void): Hub {
       removeFrom(bySession, ws.data.sessionId, ws);
       for (const channel of ws.data.channels) removeFrom(byChannel, channel, ws);
       ws.data.channels.clear();
+      const viewed = [...ws.data.viewing];
+      ws.data.viewing.clear();
+      for (const channel of viewed) onViewers(channel);
       if (ws.data.expiry !== null) clearTimeout(ws.data.expiry);
       ws.data.expiry = null;
     },
@@ -78,10 +89,18 @@ export function createHub(onExpired: (ws: Socket) => void): Hub {
       if (!sockets.has(ws)) return;
       ws.data.channels.add(channel);
       addTo(byChannel, channel, ws);
+      onViewers(channel);
+    },
+    setViewing(ws, channel, viewing) {
+      if (!ws.data.channels.has(channel) || ws.data.viewing.has(channel) === viewing) return;
+      if (viewing) ws.data.viewing.add(channel);
+      else ws.data.viewing.delete(channel);
+      onViewers(channel);
     },
     unsubscribe(ws, channel, reason) {
       const had = ws.data.channels.delete(channel);
       removeFrom(byChannel, channel, ws);
+      if (ws.data.viewing.delete(channel)) onViewers(channel);
       if (reason === "requested") hub.send(ws, { t: "unsubscribed", channel });
       else if (had && reason === "lost") {
         hub.send(ws, { t: "unsubscribed", channel, reason: "access_lost" });

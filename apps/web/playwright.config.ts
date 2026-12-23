@@ -4,7 +4,13 @@
 // producción, para comprobar lo que allí no existe; y el worker de tiempo real, cuyo único origen
 // permitido es el de los tests.
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_SIGNUP_EMAILS, PRODUCTION_URL, WEB_URL, WORKER_PORT } from "./e2e/support/env";
+import {
+  E2E_SIGNUP_EMAILS,
+  PRODUCTION_URL,
+  WEB_URL,
+  WORKER_PORT,
+  WORKER_WS_URL,
+} from "./e2e/support/env";
 
 const databaseUrl = process.env["E2E_DATABASE_URL"];
 if (databaseUrl === undefined || databaseUrl === "") {
@@ -44,6 +50,7 @@ export default defineConfig({
         FOCO_ENV: "test",
         APP_URL: WEB_URL,
         WORKER_URL: `http://localhost:${WORKER_PORT}`,
+        WS_PUBLIC_URL: WORKER_WS_URL,
       },
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 2000 },

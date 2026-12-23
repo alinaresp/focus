@@ -183,7 +183,7 @@ Posición y tamaño se animan solo con `transform`; color, borde y opacidad, con
 
 ## 9. Tiempo real en la interfaz
 
-- Presencia: hasta 3 avatares y "+N"; las entradas y salidas se anuncian en la misma región `role="status"`, no una por avatar.
+- Presencia: hasta 3 avatares y "+N" de quienes más lo están viendo, con su sitio reservado; las entradas y salidas se juntan en un solo anuncio de una región `role="status"` propia de esa lista, no una por avatar.
 - Los movimientos optimistas se pintan al instante. Si el servidor los rechaza, la tarjeta vuelve a su sitio (200 ms, o al instante con movimiento reducido) y aparece un toast con el motivo.
 - Indicador discreto de conexión: si el socket cae, un chip "Reconectando…" en la barra superior; al volver, desaparece sin toast.
 

@@ -40,7 +40,7 @@ const column = (page: Page, name: string) =>
   page.getByRole("region", { name: `Columna ${name}`, exact: true });
 const titlesIn = (page: Page, name: string) =>
   column(page, name).getByRole("heading", { level: 3 });
-const status = (page: Page) => page.locator("output");
+const status = (page: Page) => page.locator("output").filter({ has: page.locator("ul") });
 
 test("el tablero se opera con teclado: atajos, «Mover a» y ajustes", async ({ page }) => {
   const { url, keys } = await setUp(page);

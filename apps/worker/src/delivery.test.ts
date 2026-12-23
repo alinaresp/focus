@@ -30,6 +30,7 @@ function fakeSocket(userId: string, channel: string) {
       userId,
       expiresAtMs: Number.MAX_SAFE_INTEGER,
       channels: new Set([channel]),
+      viewing: new Set(),
       expiry: null,
       queue: Promise.resolve(),
       missed: false,
