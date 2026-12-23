@@ -376,7 +376,38 @@
     "viewBoard": "Tablero",
     "viewList": "Lista",
     "moveNotDone": "No se ha podido mover {key}.",
-    "subtaskOf": "Subtarea de"
+    "subtaskOf": "Subtarea de",
+    "moveElsewhere": "Otro tablero o proyecto…",
+    "transfer": "Transferir…",
+    "trash": "Enviar a la papelera",
+    "transferred": "{key} transferida a {board}",
+    "trashed": "{key} enviada a la papelera",
+    "alreadyTrashed": "{key} ya estaba en la papelera",
+    "undo": "Deshacer",
+    "restored": "{key} restaurada",
+    "restoreFailed": "No se ha podido restaurar {key}.",
+    "trashFailed": "No se ha podido enviar {key} a la papelera."
+  },
+  "transfer": {
+    "title": "Transferir {key}",
+    "project": "Proyecto",
+    "board": "Tablero",
+    "column": "Columna",
+    "chooseProject": "Elige un proyecto",
+    "chooseBoard": "Elige un tablero",
+    "chooseColumn": "Elige una columna",
+    "required": "Lo que habías elegido ya no existe: elige otra opción.",
+    "columnRequired": "Ese tablero no tiene una columna de la misma categoría: elige una.",
+    "keeps": "Conserva su clave, sus subtareas, asignados, tags y checklists.",
+    "empty": "No hay otro tablero al que puedas transferirla.",
+    "loading": "Cargando tableros…",
+    "loadFailed": "No se han podido cargar los tableros.",
+    "retry": "Reintentar",
+    "submit": "Transferir",
+    "sending": "Transfiriendo…",
+    "cancel": "Cancelar",
+    "gone": "No se ha podido transferir: la tarea, el tablero o la columna ya no existen.",
+    "failed": "No se ha podido transferir. Inténtalo otra vez."
   },
   "toast": {
     "close": "Cerrar aviso"
@@ -403,7 +434,11 @@
     "saved": "Atajos guardados en este dispositivo.",
     "unsaved": "Este navegador no deja guardar los ajustes. Revisa si bloquea el almacenamiento del sitio.",
     "editKey": "Tecla para abrir y editar la tarea",
-    "keyRepeated": "Esa tecla ya es la de «Mover a». Elige otra."
+    "keyRepeated": "Esa tecla ya es la de «Mover a». Elige otra.",
+    "trashKey": "Tecla para enviar a la papelera",
+    "trashKeyHint": "Vacía, Supr. O una letra sin acento o un número.",
+    "trashKeyInvalid": "Déjala vacía para usar Supr, o escribe una letra sin acento o un número.",
+    "trashKeyRepeated": "Esa tecla ya se usa en otro atajo. Elige otra."
   },
   "task": {
     "pageTitle": "Tarea {key}: {title}",
@@ -505,8 +540,10 @@
       "too_many": "Una tarea admite hasta 20 asignados.",
       "too_many_checklists": "Una tarea admite hasta 20 checklists.",
       "too_many_items": "Una checklist admite hasta 200 ítems.",
-      "tag_exists": "Ya hay un tag con ese nombre: elígelo en la lista."
-    }
+      "tag_exists": "Ya hay un tag con ese nombre: elígelo en la lista.",
+      "parent_trashed": "Su tarea padre está en la papelera: restaura antes esa."
+    },
+    "restore": "Restaurar"
   },
   "list": {
     "region": "Lista de tareas",

@@ -13,6 +13,7 @@ import {
   removeTag,
   restoreTask,
   setAssignees,
+  taskDestinations,
   taskFilters,
   taskListQuery,
   transferTask,
@@ -74,6 +75,13 @@ export const tasksRouter = router({
     .input(task.extend({ columnId: id, afterTaskId: id.nullable().optional() }))
     .mutation(({ ctx, input }) => moveTask(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
+  /** Los tableros a los que se puede transferir, con sus columnas. */
+  destinations: sessionProcedure
+    .input(task)
+    .query(({ ctx, input }) =>
+      taskDestinations(ctx.services.db, { actor: ctx.actor, ...given(input) }),
+    ),
+
   transfer: sessionProcedure
     .input(task.extend({ boardId: id, columnId: id.nullable().optional() }))
     .mutation(({ ctx, input }) =>
@@ -87,7 +95,7 @@ export const tasksRouter = router({
     ),
 
   restore: sessionProcedure
-    .input(task)
+    .input(task.extend({ trashedAt: z.string().max(64).optional() }))
     .mutation(({ ctx, input }) =>
       restoreTask(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),

@@ -12,12 +12,15 @@ export interface ShortcutPrefs {
   moveKey: string;
   /** Tecla que abre la tarea para editarla; distinta de la anterior. */
   editKey: string;
+  /** Tecla que envía a la papelera; vacía, `Supr`. */
+  trashKey: string;
 }
 
 export const DEFAULT_SHORTCUTS: ShortcutPrefs = {
   singleKey: true,
   moveKey: "m",
   editKey: "e",
+  trashKey: "",
 };
 
 const STORAGE_KEY = "foco.atajos";
@@ -33,16 +36,24 @@ function parse(raw: string | null): ShortcutPrefs {
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== "object" || value === null) return DEFAULT_SHORTCUTS;
-    const { singleKey, moveKey, editKey } = value as Record<string, unknown>;
+    const { singleKey, moveKey, editKey, trashKey } = value as Record<string, unknown>;
     const move =
       typeof moveKey === "string" && validKey(moveKey) ? moveKey : DEFAULT_SHORTCUTS.moveKey;
     const edit =
       typeof editKey === "string" && validKey(editKey) ? editKey : DEFAULT_SHORTCUTS.editKey;
+    // Lo guardado antes de existir `editKey` puede usar ya su tecla para mover: esa manda.
+    const editOrOther = edit !== move ? edit : move === "e" ? "m" : "e";
     return {
       singleKey: typeof singleKey === "boolean" ? singleKey : DEFAULT_SHORTCUTS.singleKey,
       moveKey: move,
-      // Lo guardado antes de existir `editKey` puede usar ya su tecla para mover: esa manda.
-      editKey: edit !== move ? edit : move === "e" ? "m" : "e",
+      editKey: editOrOther,
+      trashKey:
+        typeof trashKey === "string" &&
+        validKey(trashKey) &&
+        trashKey !== move &&
+        trashKey !== editOrOther
+          ? trashKey
+          : "",
     };
   } catch {
     return DEFAULT_SHORTCUTS;
@@ -84,6 +95,18 @@ export function saveShortcutPrefs(prefs: ShortcutPrefs): boolean {
   }
   window.dispatchEvent(new Event(CHANGED));
   return true;
+}
+
+/** Si la tecla envía a la papelera. Mantenida pulsada no cuenta: se llevaría una tarea tras otra. */
+export function isTrashKey(event: KeyboardEvent, prefs: ShortcutPrefs): boolean {
+  if (!prefs.singleKey || event.repeat || event.altKey || event.ctrlKey || event.metaKey) {
+    return false;
+  }
+  if (prefs.trashKey === "") return event.key === "Delete" && !event.shiftKey;
+  return (
+    event.key.toLowerCase() === prefs.trashKey &&
+    (!event.shiftKey || /^[0-9]$/.test(prefs.trashKey))
+  );
 }
 
 /** Un evento de teclado que nace en un campo de texto, un select o un diálogo no es un atajo. */

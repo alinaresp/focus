@@ -17,11 +17,13 @@ import { type BoardLink, useLastBoard } from "../board/last-board";
 import { type MoveChoice, MoveDialog } from "../board/move-dialog";
 import { cardLinkId, TaskCardView } from "../board/task-card";
 import type { CardPerson } from "../board/task-meta";
+import { TransferDialog } from "../board/transfer-dialog";
 import { moveButtonId, useQuickMove } from "../board/use-quick-move";
 import { useToasts } from "../ui/toast";
 import { Button, buttonClass } from "../ui/button";
 
 const REGION_ID = "tareas-asignadas";
+const FALLBACK = [REGION_ID];
 
 export function MyTasksView({
   workspaceId,
@@ -46,7 +48,8 @@ export function MyTasksView({
   });
   useServerData(options.queryKey, initial);
   const mine = data ?? initial;
-  const { moveFor, openMove, closeMove, move, recoverFocus } = useQuickMove(mine, REGION_ID);
+  const quick = useQuickMove(mine, FALLBACK);
+  const { moveFor, openMove, closeMove, move, recoverFocus } = quick;
   const [moving, setMoving] = useState<MyTask | null>(null);
   const shown = DUE_GROUPS.filter((group) => mine.groups[group].length > 0);
   const lastBoard = useLastBoard(slug, boards);
@@ -85,12 +88,20 @@ export function MyTasksView({
           />
         ))
       )}
-      {moving === null || moveFor !== moving.id ? null : (
+      {moving === null || moveFor !== moving.id ? null : quick.transferring ? (
+        <TransferDialog
+          task={moving}
+          save={(send) => quick.save(moving.id, send)}
+          onClose={closeMove}
+          onDone={(name) => quick.transferred(moving, name)}
+        />
+      ) : (
         <MoveFromHome
           key={moving.id}
           task={moving}
           onClose={closeMove}
           onMove={(columns, choice) => void move(moving, columns, choice)}
+          onTransfer={quick.openTransfer}
         />
       )}
     </section>
@@ -222,10 +233,12 @@ function MoveFromHome({
   task,
   onClose,
   onMove,
+  onTransfer,
 }: {
   task: MyTask;
   onClose: () => void;
   onMove: (columns: readonly { id: string; name: string }[], choice: MoveChoice) => void;
+  onTransfer: () => void;
 }) {
   const board = useTranslations("board");
   const trpc = useTRPC();
@@ -248,6 +261,7 @@ function MoveFromHome({
       columns={columns}
       onClose={onClose}
       onMove={(choice) => onMove(columns, choice)}
+      onTransfer={data?.allowed.transfer === true ? onTransfer : null}
     />
   );
 }

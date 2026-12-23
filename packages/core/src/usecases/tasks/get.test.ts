@@ -65,7 +65,13 @@ describe("leer una tarea", () => {
       parent: null,
       workspace: { workspaceId: world.workspaces.foc, slug: "foco" },
       place: { project: { slug: "producto" }, board: { slug: "tablero" } },
-      allowed: { write: true, addSubtask: true, createTags: true },
+      allowed: {
+        write: true,
+        addSubtask: true,
+        createTags: true,
+        transfer: true,
+        restore: false,
+      },
       column: { name: "Por hacer", category: "not_started" },
     });
     expect(handles(task.assignees)).toEqual(["member"]);
@@ -125,7 +131,7 @@ describe("leer una tarea", () => {
   test("un guest con grant de tarea la ve sin contenedores ni opciones; su subtarea también", async () => {
     const task = await get(world.people.guestComment);
     expect(task.place).toBeNull();
-    expect(task.allowed).toEqual({ write: false, addSubtask: false, createTags: false });
+    expect(Object.values(task.allowed)).not.toContain(true);
     expect(task.options).toEqual({ columns: [], people: [], tags: [] });
     expect(JSON.stringify(task)).not.toContain("Producto");
     expect(JSON.stringify(task)).not.toContain(world.work.boards.tablero.boardId);
@@ -154,7 +160,13 @@ describe("leer una tarea", () => {
       const child = await get(world.people.guestComment, boceto);
       expect(child.parent).toBe("hidden");
       expect(JSON.stringify(child)).not.toContain("Portada");
-      expect(child.allowed).toEqual({ write: true, addSubtask: false, createTags: false });
+      expect(child.allowed).toEqual({
+        write: true,
+        addSubtask: false,
+        createTags: false,
+        transfer: false,
+        restore: false,
+      });
       expect(child.options.columns).toHaveLength(4);
       // Solo quien puede leerla: el guest del grant de tarea y los del proyecto.
       expect(handles(child.options.people)).toContain("guest_comment");
@@ -175,7 +187,13 @@ describe("leer una tarea", () => {
 
   test("un guest con edit del proyecto elige solo entre los tags que ya puede ver", async () => {
     const task = await get(world.people.guestEdit);
-    expect(task.allowed).toEqual({ write: true, addSubtask: true, createTags: false });
+    expect(task.allowed).toEqual({
+      write: true,
+      addSubtask: true,
+      createTags: false,
+      transfer: true,
+      restore: false,
+    });
     expect(task.options.tags.map((tag) => tag.name)).toEqual(["visible"]);
   });
 
@@ -195,10 +213,20 @@ describe("leer una tarea", () => {
     });
     await trashTask(db, { actor, taskId: child.id });
     expect((await get(world.people.member, extra.id)).subtasks).toEqual([]);
+    // Sola en la papelera, puede volver; con su padre también allí, no antes que él.
+    expect((await get(world.people.member, child.id)).allowed.restore).toBe(true);
     await trashTask(db, { actor, taskId: extra.id });
+    expect((await get(world.people.member, child.id)).allowed.restore).toBe(false);
+    expect((await get(world.people.guestView, extra.id)).allowed.restore).toBe(false);
     const trashed = await get(world.people.member, extra.id);
     expect(trashed.trashed).toBe(true);
-    expect(trashed.allowed).toEqual({ write: false, addSubtask: false, createTags: false });
+    expect(trashed.allowed).toEqual({
+      write: false,
+      addSubtask: false,
+      createTags: false,
+      transfer: false,
+      restore: true,
+    });
 
     await db
       .update(projects)

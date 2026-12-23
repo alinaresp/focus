@@ -13,9 +13,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
-import { useOnBoard } from "../board/board-place";
+import { useOnBoard, VIEW_REGION_ID } from "../board/board-place";
 import { MoveDialog } from "../board/move-dialog";
-import { isTyping, useShortcutPrefs } from "../board/shortcuts";
+import { isTrashKey, isTyping, useShortcutPrefs } from "../board/shortcuts";
+import { TransferDialog } from "../board/transfer-dialog";
 import { useQuickMove } from "../board/use-quick-move";
 import { taskPath } from "../shell/paths";
 import { Button } from "../ui/button";
@@ -40,6 +41,7 @@ export function ListView(props: ListViewProps) {
 }
 
 const CLEAR_ID = "quitar-filtros";
+const FALLBACK = [CLEAR_ID, VIEW_REGION_ID];
 const sameQuery = (a: TaskListQuery, b: TaskListQuery) => JSON.stringify(a) === JSON.stringify(b);
 
 function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewProps) {
@@ -75,7 +77,8 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
   // «Mover a» (FLUJO §8) y los atajos que tienen sentido fuera de su columna (DESIGN-SYSTEM §7).
   const write = data?.allowed.write === true;
   const tasks = data?.tasks;
-  const { moveFor, openMove, closeMove, move } = useQuickMove(tasks, CLEAR_ID);
+  const quick = useQuickMove(tasks, FALLBACK);
+  const { moveFor, openMove, closeMove, move, trash } = quick;
 
   const region = useRef<HTMLElement>(null);
   const prefs = useShortcutPrefs();
@@ -96,11 +99,14 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
       } else if (isKey(prefs.editKey)) {
         event.preventDefault();
         router.push(taskPath(task.key), { scroll: false });
+      } else if (isTrashKey(event, prefs)) {
+        event.preventDefault();
+        void trash(task);
       }
     };
     element.addEventListener("keydown", onKey);
     return () => element.removeEventListener("keydown", onKey);
-  }, [openMove, prefs, router, tasks, write]);
+  }, [openMove, prefs, router, tasks, trash, write]);
 
   const filtered = Object.keys(query).some((name) => name !== "sort" && name !== "direction");
   const clear = () =>
@@ -115,7 +121,13 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
   const moving = data?.tasks.find((task) => task.id === moveFor);
 
   return (
-    <section ref={region} aria-label={t("region")} className="flex flex-col gap-3">
+    <section
+      ref={region}
+      id={VIEW_REGION_ID}
+      tabIndex={-1}
+      aria-label={t("region")}
+      className="flex flex-col gap-3 outline-offset-4"
+    >
       {data?.board.archived === true ? (
         <p className="text-muted-foreground">{board("archived")}</p>
       ) : null}
@@ -159,12 +171,20 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
           onMove={write ? openMove : null}
         />
       )}
-      {data === undefined || moving === undefined || !write ? null : (
+      {data === undefined || moving === undefined || !write ? null : quick.transferring ? (
+        <TransferDialog
+          task={moving}
+          save={(send) => quick.save(moving.id, send)}
+          onClose={closeMove}
+          onDone={(name) => quick.transferred(moving, name)}
+        />
+      ) : (
         <MoveDialog
           card={moving}
           columns={data.columns}
           onClose={closeMove}
           onMove={(choice) => void move(moving, data.columns, choice)}
+          onTransfer={quick.openTransfer}
         />
       )}
     </section>

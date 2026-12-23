@@ -12,15 +12,24 @@ import { NothingChanged, writeUseCase } from "../define";
 
 export const trashTask = writeUseCase(
   "tasks.trash",
-  async ({ tx, emit }, input: { actor: Actor; taskId: string }): Promise<{ subtasks: number }> => {
+  async (
+    { tx, emit },
+    input: { actor: Actor; taskId: string },
+  ): Promise<{
+    subtasks: number;
+    /** Marca de este envío (época con microsegundos), para deshacer este y no otro; `null` si ya
+     * estaba en la papelera. */
+    trashedAt: string | null;
+  }> => {
     const task = await writableTask(tx, input.actor, input.taskId, { allowTrashed: true });
-    if (task.trashed) throw new NothingChanged({ subtasks: 0 });
+    if (task.trashed) throw new NothingChanged({ subtasks: 0, trashedAt: null });
     await lockSubtasks(tx, task.taskId);
     // node-postgres y PGlite devuelven `rows`; el tipo genérico de Drizzle no lo sabe.
-    const clock = (await tx.execute(sql`SELECT clock_timestamp()::text AS at`)) as unknown as {
-      rows: [{ at: string }];
+    const clock = (await tx.execute(sql`
+      SELECT now::text AS at, extract(epoch FROM now)::text AS mark FROM clock_timestamp() AS now`)) as unknown as {
+      rows: [{ at: string; mark: string }];
     };
-    const at = clock.rows[0].at;
+    const { at, mark } = clock.rows[0];
     const trashed = await tx
       .update(tasks)
       .set({ deletedAt: sql`${at}::timestamptz` })
@@ -41,6 +50,6 @@ export const trashTask = writeUseCase(
       actor: eventActor(input.actor),
       payload: { title: task.title, subtasks },
     });
-    return { subtasks };
+    return { subtasks, trashedAt: mark };
   },
 );

@@ -309,6 +309,7 @@ flowchart LR
 
 - Solo aparecen los tableros del workspace en los que el actor puede escribir; para un guest con grant `edit` de proyecto, solo los de ese proyecto. Un guest con grant de tarea no ve "Transferir".
 - Si el tablero destino no tiene columna de la misma categoría, se pide elegirla.
+- Se propone el proyecto de la tarea, si tiene otro tablero. Una subtarea va siempre con su padre: no se transfiere sola.
 - La tarea abierta en otra sesión se actualiza sola; su tablero antiguo la quita en vivo.
 
 ### 11. Papelera
@@ -322,6 +323,7 @@ flowchart LR
   D -->|F3: 30 días| F[Purga automática]
 ```
 
+- Desde el panel de la tarea, enviarla a la papelera lo cierra y el toast queda sobre el tablero; con algo escrito sin guardar, pregunta antes.
 - Enviar una tarea a la papelera también envía sus subtareas; restaurar las restaura juntas.
 - **Vista de papelera** (`/w/<slug>/papelera`, desde F1): las tareas del workspace activo en la papelera que el actor puede leer hoy, con su clave, título, proyecto (solo si puede leer el proyecto: un guest con grant de tarea no lo ve) y cuándo se envió, más recientes primero. "Restaurar" aparece si puede escribir en ella. Sin tareas: «La papelera está vacía». En F1 no hay purga: las tareas esperan en la papelera hasta F3.
 - "Eliminar para siempre" (F3) solo lo ven owner y admin, en la web, con confirmación que nombra la tarea.

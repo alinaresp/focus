@@ -4,6 +4,7 @@
 // de solo lectura (get.test.ts). Los listados `tasks.list` y `tasks.mine` nunca: los cubren
 // work.test.ts por HTTP y list.test.ts y mine.test.ts en el núcleo. Los demás no leen tareas o, al
 // escribir, devuelven solo ids y contadores.
+// `tasks.destinations` da un conflicto con una de la papelera (destinations.test.ts).
 import { expect, test } from "bun:test";
 import { appRouter } from "./router";
 

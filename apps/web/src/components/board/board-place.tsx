@@ -14,6 +14,9 @@ import {
 } from "react";
 import { rememberBoard } from "./last-board";
 
+/** El tablero o la lista, el que se vea: recibe el foco si desaparece lo que lo tenía. */
+export const VIEW_REGION_ID = "vista-del-tablero";
+
 const Place = createContext<RefObject<string | null> | null>(null);
 
 /** `true` mientras la URL es la de este tablero, no la de una tarea abierta encima. */

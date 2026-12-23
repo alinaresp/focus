@@ -61,6 +61,26 @@ describe("restaurar de la papelera", () => {
     expect((await state([one.id]))[one.id]!.deletedAt).toBeNull();
   });
 
+  test("deshacer solo deshace su envío, no uno posterior", async () => {
+    const { parent } = await family("Va y viene");
+    const input = { actor: session(world.people.member), taskId: parent.id };
+    const first = await trashTask(db, input);
+    // Quien llega tarde no ha enviado nada: no tiene qué deshacer.
+    expect(await trashTask(db, input)).toEqual({ subtasks: 0, trashedAt: null });
+    await restoreTask(db, { ...input, trashedAt: first.trashedAt! });
+    const second = await trashTask(db, input);
+    const seq = await eventState(db);
+    for (const trashedAt of [first.trashedAt!, "", "no es una marca"]) {
+      await expect(restoreTask(db, { ...input, trashedAt })).rejects.toMatchObject({
+        reason: "trashed_again",
+      });
+    }
+    expect(await eventState(db)).toEqual(seq);
+    expect((await state([parent.id]))[parent.id]!.deletedAt).not.toBeNull();
+    await restoreTask(db, { ...input, trashedAt: second.trashedAt! });
+    expect((await state([parent.id]))[parent.id]!.deletedAt).toBeNull();
+  });
+
   test("si su columna ya no existe, vuelve al final de la primera, y sus subtareas con ella", async () => {
     const { parent, one, two } = await family("Sin columna");
     const { columns: c } = world.work.boards.tablero;

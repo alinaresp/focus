@@ -17,11 +17,23 @@ export const restoreTask = writeUseCase(
   "tasks.restore",
   async (
     { tx, emit },
-    input: { actor: Actor; taskId: string },
+    input: {
+      actor: Actor;
+      taskId: string;
+      /** Lo que devolvió `trashTask`: solo deshace ese envío, no uno posterior de otra persona. */
+      trashedAt?: string;
+    },
   ): Promise<{ columnId: string; subtasks: number }> => {
     const task = await writableTask(tx, input.actor, input.taskId, { allowTrashed: true });
     if (!task.trashed) {
       throw new NothingChanged({ columnId: task.columnId!, subtasks: 0 });
+    }
+    if (input.trashedAt !== undefined) {
+      const [now] = await tx
+        .select({ mark: sql<string>`extract(epoch FROM ${tasks.deletedAt})::text` })
+        .from(tasks)
+        .where(eq(tasks.id, task.taskId));
+      if (now?.mark !== input.trashedAt) throw new Conflict("trashed_again");
     }
     if (task.parentTaskId !== null) {
       const parent = await resolveTask(tx, task.parentTaskId);

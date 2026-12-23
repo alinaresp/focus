@@ -8,7 +8,7 @@ import { useMutation } from "@tanstack/react-query";
 import { ChevronRight, Copy, Link2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { CategoryIcon } from "../board/category-icon";
@@ -22,9 +22,17 @@ import { AddLine, EditableLine } from "./line-form";
 import { useProblemText } from "./problems";
 import { ScheduleForm, ScheduleText } from "./schedule-form";
 import { UnsavedNotice } from "./unsaved";
+import { TaskActions } from "./task-actions";
 import { useTask } from "./use-task";
 
 const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
+const NOTHING: TaskDetail["allowed"] = {
+  write: false,
+  addSubtask: false,
+  createTags: false,
+  transfer: false,
+  restore: false,
+};
 type Priority = (typeof PRIORITIES)[number];
 const isPriority = (value: string): value is Priority =>
   (PRIORITIES as readonly string[]).includes(value);
@@ -97,17 +105,25 @@ function Field({
 export function TaskView({
   initial,
   heading: Heading,
+  onTrashed,
 }: {
   initial: TaskDetail;
   /** `h1` en su página; `h2` en el panel, dentro de la página del tablero. */
   heading: "h1" | "h2";
+  /** Tras enviarla a la papelera. */
+  onTrashed?: () => void;
 }) {
   const t = useTranslations("task");
   const tBoard = useTranslations("board");
   const problemText = useProblemText();
   const trpc = useTRPC();
   const id = useId();
-  const { task, gone, problem, clearProblem, save, change } = useTask(initial);
+  const { task: loaded, gone, problem, clearProblem, report, save, change } = useTask(initial);
+  const [trashing, setTrashing] = useState(false);
+  const task = useMemo(
+    () => (trashing ? { ...loaded, allowed: NOTHING } : loaded),
+    [loaded, trashing],
+  );
   const update = useMutation(trpc.tasks.update.mutationOptions());
   const move = useMutation(trpc.tasks.move.mutationOptions());
   const setAssignees = useMutation(trpc.tasks.setAssignees.mutationOptions());
@@ -115,6 +131,19 @@ export function TaskView({
   const removeTag = useMutation(trpc.tasks.removeTag.mutationOptions());
   const createTag = useMutation(trpc.tags.create.mutationOptions());
   const createTask = useMutation(trpc.tasks.create.mutationOptions());
+  const restore = useMutation(trpc.tasks.restore.mutationOptions());
+
+  // Al ir a la papelera y volver cambian los controles: si el foco estaba en uno que ya no está,
+  // pasa al aviso, o a la cabecera de la tarea si ya no hay aviso.
+  const notice = useRef<HTMLDivElement>(null);
+  const header = useRef<HTMLDivElement>(null);
+  const wasTrashed = useRef(task.trashed);
+  useEffect(() => {
+    if (wasTrashed.current === task.trashed) return;
+    wasTrashed.current = task.trashed;
+    const active = document.activeElement;
+    if (active === null || active === document.body) (notice.current ?? header.current)?.focus();
+  }, [task.trashed]);
 
   const inPanel = Heading === "h2";
   const { taskId, options, place } = task;
@@ -169,7 +198,7 @@ export function TaskView({
   return (
     <article className="flex flex-col gap-5">
       <UnsavedNotice />
-      <div className="flex flex-col gap-1">
+      <div ref={header} tabIndex={-1} className="flex flex-col gap-1 outline-offset-4">
         {Heading === "h1" && place !== null ? (
           <nav aria-label={t("breadcrumb")} className="flex flex-wrap items-center gap-x-2 text-sm">
             <Link
@@ -187,7 +216,16 @@ export function TaskView({
             </Link>
           </nav>
         ) : null}
-        <CopyButtons taskKey={task.key} />
+        <div className="flex items-start justify-between gap-2">
+          <CopyButtons taskKey={task.key} />
+          <TaskActions
+            task={task}
+            save={save}
+            onProblem={report}
+            onTrashing={setTrashing}
+            onTrashed={onTrashed}
+          />
+        </div>
         {task.parent === null ? null : task.parent === "hidden" ? (
           <p className="text-muted-foreground text-sm">{t("isSubtask")}</p>
         ) : (
@@ -224,7 +262,25 @@ export function TaskView({
         </EditableLine>
       </div>
 
-      {task.trashed ? <FormMessage kind="info">{t("trashed")}</FormMessage> : null}
+      {task.trashed ? (
+        <div ref={notice} tabIndex={-1} className="flex flex-col items-start gap-2">
+          <FormMessage kind="info">{t("trashed")}</FormMessage>
+          {task.allowed.restore ? (
+            <Button
+              variant="secondary"
+              aria-disabled={restore.isPending}
+              onClick={() => {
+                if (restore.isPending) return;
+                void save(() => restore.mutateAsync({ taskId })).then((reason) => {
+                  if (reason !== null) report(reason);
+                });
+              }}
+            >
+              {t("restore")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {task.archived ? <FormMessage kind="info">{t("archived")}</FormMessage> : null}
       {problem === null ? null : (
         <div className="sticky top-2 z-10 flex flex-col items-start gap-1">

@@ -163,7 +163,7 @@ Calculado con la fórmula de WCAG el 2026-12-20. Cero pares por debajo del umbra
 - **El teclado no arrastra.** Cada tarjeta tiene "Mover a" en su menú (botón `⋯`, `Shift+F10` o la tecla de menú), con las columnas del tablero, la posición (arriba o abajo) y "Otro tablero o proyecto…".
 - **Atajos** (solo con el foco dentro del tablero o de la lista):
   - Con modificador, siempre activos: `Alt+←/→` cambia de columna, `Alt+↑/↓` cambia la posición.
-  - De una sola tecla, **desactivables y reasignables en Ajustes** (WCAG 2.1.4): `M` abre "Mover a", `E` edita, `Supr` envía a la papelera (con "Deshacer").
+  - De una sola tecla, **desactivables y reasignables en Ajustes** (WCAG 2.1.4): `M` abre "Mover a", `E` edita, `Supr` envía a la papelera (con "Deshacer"; mantenida pulsada no repite).
   - En la lista solo valen los de una tecla: sus filas no están en columnas.
 - Cada resultado se anuncia en la región `role="status"`: "FOC-42 movida a Hecho, posición 1 de 4".
 

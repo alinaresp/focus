@@ -171,7 +171,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): ✨ convertir Mis tareas en la pantalla de inicio`
 
 #### F1-T18 · Transferir y papelera en la web
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** diálogo de transferencia ([FLUJO §10](../FLUJO.md#10-transferir)) con destinos filtrados por permiso; enviar a la papelera con toast "Deshacer" y aviso en `/t/<clave>` de una tarea en la papelera.
 - **Tests primero:** `escalation.guest-view-cannot-trash-or-transfer` (E2E: controles ocultos y llamada directa rechazada), `trash.hidden-everywhere`.
 - **Commit:** `feat(web): ✨ transferir tareas y enviarlas a la papelera con deshacer`

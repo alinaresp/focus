@@ -1,7 +1,7 @@
 "use client";
 
 // Formulario de /ajustes/atajos: los atajos de una tecla se activan o desactivan y las teclas
-// de «Mover a» y de editar se reasignan (WCAG 2.1.4). Los de modificador se listan como referencia: no se apagan.
+// de «Mover a», de editar y de la papelera se reasignan (WCAG 2.1.4). Los de modificador se listan como referencia: no se apagan.
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
 import { FormMessage } from "../account/account-shell";
@@ -15,33 +15,47 @@ export function ShortcutSettings() {
   const [singleKey, setSingleKey] = useState(prefs.singleKey);
   const [moveKey, setMoveKey] = useState(prefs.moveKey);
   const [editKey, setEditKey] = useState(prefs.editKey);
+  const [trashKey, setTrashKey] = useState(prefs.trashKey);
   const [state, setState] = useState<
-    "idle" | "saved" | "invalidMove" | "invalidEdit" | "repeated" | "unsaved"
+    | "idle"
+    | "saved"
+    | "invalidMove"
+    | "invalidEdit"
+    | "invalidTrash"
+    | "repeated"
+    | "repeatedTrash"
+    | "unsaved"
   >("idle");
   // Lo guardado puede llegar tras hidratar (o cambiar en otra pestaña).
   useEffect(() => {
     setSingleKey(prefs.singleKey);
     setMoveKey(prefs.moveKey);
     setEditKey(prefs.editKey);
+    setTrashKey(prefs.trashKey);
   }, [prefs]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const move = moveKey.trim().toLowerCase();
     const edit = editKey.trim().toLowerCase();
+    const trash = trashKey.trim().toLowerCase();
     const problem = !validKey(move)
       ? "invalidMove"
       : !validKey(edit)
         ? "invalidEdit"
         : move === edit
           ? "repeated"
-          : null;
+          : trash !== "" && !validKey(trash)
+            ? "invalidTrash"
+            : trash !== "" && (trash === move || trash === edit)
+              ? "repeatedTrash"
+              : null;
     if (singleKey && problem !== null) {
       setState(problem);
       return;
     }
     // Desactivar no exige teclas válidas: se conservan las últimas buenas.
-    const keys = problem === null ? { moveKey: move, editKey: edit } : prefs;
+    const keys = problem === null ? { moveKey: move, editKey: edit, trashKey: trash } : prefs;
     const saved = saveShortcutPrefs({ ...keys, singleKey });
     setState(saved ? "saved" : "unsaved");
   }
@@ -92,6 +106,26 @@ export function ShortcutSettings() {
             ? t("moveKeyInvalid")
             : state === "repeated"
               ? t("keyRepeated")
+              : undefined
+        }
+      />
+      <TextField
+        id="atajo-papelera"
+        label={t("trashKey")}
+        hint={t("trashKeyHint")}
+        autoComplete="off"
+        maxLength={1}
+        disabled={!singleKey}
+        value={trashKey}
+        onChange={(event) => {
+          setTrashKey(event.target.value);
+          setState("idle");
+        }}
+        error={
+          state === "invalidTrash"
+            ? t("trashKeyInvalid")
+            : state === "repeatedTrash"
+              ? t("trashKeyRepeated")
               : undefined
         }
       />

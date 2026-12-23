@@ -35,7 +35,21 @@ function queueOf(taskId: string): Queue {
   return created;
 }
 
-function reasonOf(error: unknown): string {
+/** Envía un cambio de una tarea desde fuera de ella (el tablero, la lista) en el mismo turno que los
+ * de su panel: abrirla con un movimiento pendiente no deja que otro cambio lo adelante. */
+export function sendInTurn<T>(taskId: string, send: () => Promise<T>): Promise<T> {
+  const queue = queueOf(taskId);
+  queue.pending += 1;
+  const job = queue.last.then(send).finally(() => {
+    queue.pending -= 1;
+    if (queue.pending === 0) queues.delete(taskId);
+  });
+  queue.last = job.catch(() => undefined);
+  return job;
+}
+
+/** La razón de `core` para un cambio rechazado, `gone` o `failed`. */
+export function reasonOf(error: unknown): string {
   const { code, reason } = apiError(error);
   return reason ?? (code === "NOT_FOUND" ? "gone" : "failed");
 }
@@ -118,6 +132,7 @@ export function useTask(initial: TaskDetail) {
     gone: error !== null && apiError(error).code === "NOT_FOUND",
     problem,
     clearProblem,
+    report: setProblem,
     save,
     change,
   };

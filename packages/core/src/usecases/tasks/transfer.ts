@@ -8,9 +8,8 @@
 // a la de su padre; conserva su orden entre hermanas.
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { generateKeyBetween } from "fractional-indexing";
+import { isGuest } from "../../work/guest";
 import { type Actor, authorize } from "../../auth/can";
-import type { Tx } from "../../db/client";
-import { member } from "../../db/schema/auth";
 import { columns, tasks } from "../../db/schema/work";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
@@ -18,16 +17,6 @@ import { columnIn, columnsOf } from "../../work/columns";
 import { lockBoard, resolveBoard, resolveProject } from "../../work/resolve";
 import { lockColumnPositions, lockSubtasks, writableTask } from "../../work/tasks";
 import { writeUseCase } from "../define";
-
-/** Si el actor entra al workspace como guest (por su rol, no por los scopes de su token). */
-async function isGuest(tx: Tx, actor: Actor, workspaceId: string): Promise<boolean> {
-  if (actor.via === "system") return false;
-  const [row] = await tx
-    .select({ role: member.role })
-    .from(member)
-    .where(and(eq(member.organizationId, workspaceId), eq(member.userId, actor.userId)));
-  return row?.role === "guest";
-}
 
 export const transferTask = writeUseCase(
   "tasks.transfer",

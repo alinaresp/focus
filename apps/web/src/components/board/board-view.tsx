@@ -20,16 +20,21 @@ import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
 import { taskPath } from "../shell/paths";
+import { reasonOf, sendInTurn } from "../task/use-task";
 import { useEscape } from "../shell/use-escape";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
 import { useToasts } from "../ui/toast";
+import { VIEW_REGION_ID } from "./board-place";
 import { CategoryIcon } from "./category-icon";
 import { CardSlot, ColumnTarget, dropPlace, isCardDrag } from "./drag";
 import { type MoveChoice, MoveDialog } from "./move-dialog";
-import { isTyping, useShortcutPrefs } from "./shortcuts";
+import type { SendQueue } from "./send-queue";
+import { isTrashKey, isTyping, useShortcutPrefs } from "./shortcuts";
 import { TaskCardView } from "./task-card";
 import type { CardPerson } from "./task-meta";
+import { TransferDialog } from "./transfer-dialog";
+import { useTrash } from "./use-trash";
 
 type Column = TaskList["columns"][number];
 /** Destino de un movimiento, calculado con el tablero del momento; `null`, nada que mover. */
@@ -119,11 +124,13 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       queryClient.setQueryData<TaskList>(key, { ...before, tasks });
       if (focusId !== undefined) focusAfter.current = focusId;
       try {
-        await moveTask.mutateAsync({
-          taskId,
-          columnId,
-          ...(afterTaskId === undefined ? {} : { afterTaskId }),
-        });
+        await sendInTurn(taskId, () =>
+          moveTask.mutateAsync({
+            taskId,
+            columnId,
+            ...(afterTaskId === undefined ? {} : { afterTaskId }),
+          }),
+        );
         const column = before.columns.find((c) => c.id === columnId);
         const siblings = tasks.filter((task) => task.columnId === columnId);
         // Con el tablero recortado, la posición y el total no se conocen.
@@ -175,6 +182,19 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   useEffect(() => {
     retry.current = (...args) => void moveCard(...args);
   }, [moveCard]);
+  /** Por la misma cola que los movimientos: uno pendiente llega antes de que la tarea se vaya. */
+  const inQueue: SendQueue = useCallback((taskId, send) => {
+    const job = queue.current.then(async () => {
+      try {
+        await sendInTurn(taskId, send);
+        return null;
+      } catch (error) {
+        return reasonOf(error);
+      }
+    });
+    queue.current = job.then(() => undefined);
+    return job;
+  }, []);
 
   useEffect(() => {
     const element = scroller.current;
@@ -262,6 +282,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   const cardButton = useCallback((taskId: string) => `${prefix}-tarjeta-${taskId}`, [prefix]);
   const [cardMenu, setCardMenu] = useState<string | null>(null);
   const [moveFor, setMoveFor] = useState<string | null>(null);
+  const [transferFor, setTransferFor] = useState<string | null>(null);
   useEscape(
     cardMenu !== null,
     useCallback(() => {
@@ -277,6 +298,65 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       return null;
     });
   }, [cardButton]);
+
+  const closeTransfer = useCallback(() => {
+    setTransferFor((current) => {
+      if (current !== null) {
+        requestAnimationFrame(() => document.getElementById(cardButton(current))?.focus());
+      }
+      return null;
+    });
+  }, [cardButton]);
+
+  /** El control que hereda el foco si la tarjeta deja el tablero: la siguiente de su columna, la
+   * anterior o, si se queda vacía, «+ Tarea». */
+  const heir = useCallback(
+    (current: TaskList, taskId: string): string => {
+      const columnId = current.tasks.find((task) => task.id === taskId)?.columnId;
+      const own = current.tasks.filter((task) => task.columnId === columnId);
+      const index = own.findIndex((task) => task.id === taskId);
+      const next = own[index + 1] ?? own[index - 1];
+      return next === undefined ? `${prefix}-nueva-${columnId}` : cardButton(next.id);
+    },
+    [cardButton, prefix],
+  );
+
+  const { send: sendToTrash, trashed, failed: trashFailed } = useTrash();
+  const trashCard = useCallback(
+    async (taskId: string) => {
+      const card = queryClient
+        .getQueryData<TaskList>(listOptions.queryKey)
+        ?.tasks.find((task) => task.id === taskId);
+      if (card === undefined) return;
+      let trashedAt: string | null = null;
+      const reason = await inQueue(taskId, async () => {
+        ({ trashedAt } = await sendToTrash({ taskId }));
+      });
+      if (reason === null) {
+        const now = queryClient.getQueryData<TaskList>(listOptions.queryKey);
+        if (now !== undefined) focusAfter.current = heir(now, taskId);
+        trashed(card, trashedAt, cardButton(taskId));
+      } else {
+        trashFailed(card, () => void trashAgain.current(taskId));
+      }
+      await queryClient.invalidateQueries(trpc.tasks.pathFilter());
+    },
+    [
+      cardButton,
+      heir,
+      inQueue,
+      listOptions.queryKey,
+      queryClient,
+      sendToTrash,
+      trashFailed,
+      trashed,
+      trpc,
+    ],
+  );
+  const trashAgain = useRef(trashCard);
+  useEffect(() => {
+    trashAgain.current = trashCard;
+  }, [trashCard]);
 
   /** Mueve por «Mover a»: la tarjeta conserva el foco en su botón `⋯`. */
   const moveByChoice = useCallback(
@@ -375,11 +455,15 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         event.preventDefault();
         setCardMenu(null);
         router.push(taskPath(card.key), { scroll: false });
+      } else if (isTrashKey(event, prefs)) {
+        event.preventDefault();
+        setCardMenu(null);
+        void trashCard(taskId);
       }
     };
     element.addEventListener("keydown", onKey);
     return () => element.removeEventListener("keydown", onKey);
-  }, [board.columns, board.tasks, cardButton, moveByChoice, moveCard, prefs, router, write]);
+  }, [board.columns, board.tasks, cardButton, moveCard, prefs, router, trashCard, write]);
 
   const mutations = {
     createTask: useMutation(trpc.tasks.create.mutationOptions()),
@@ -622,6 +706,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
           controles (un guest con view): WCAG 2.1.1 y la regla scrollable-region-focusable de axe. */}
       <section
         ref={scroller}
+        id={VIEW_REGION_ID}
         aria-label={t("columns")}
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable
         tabIndex={0}
@@ -771,18 +856,30 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                                   id={`${cardButton(card.id)}-menu`}
                                   className="bg-card flex flex-col rounded-control border border-border p-1"
                                 >
-                                  <li>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setCardMenu(null);
-                                        setMoveFor(card.id);
-                                      }}
-                                      className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
-                                    >
-                                      {t("moveTo")}
-                                    </button>
-                                  </li>
+                                  {[
+                                    { label: t("moveTo"), act: () => setMoveFor(card.id) },
+                                    { label: t("transfer"), act: () => setTransferFor(card.id) },
+                                    {
+                                      label: t("trash"),
+                                      act: () => {
+                                        document.getElementById(cardButton(card.id))?.focus();
+                                        void trashCard(card.id);
+                                      },
+                                    },
+                                  ].map((item) => (
+                                    <li key={item.label}>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setCardMenu(null);
+                                          item.act();
+                                        }}
+                                        className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
+                                      >
+                                        {item.label}
+                                      </button>
+                                    </li>
+                                  ))}
                                 </ul>
                               ) : null}
                             </div>
@@ -821,6 +918,25 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
             columns={board.columns}
             onClose={closeMove}
             onMove={(choice) => moveByChoice(card.id, choice)}
+            onTransfer={() => {
+              setMoveFor(null);
+              setTransferFor(card.id);
+            }}
+          />
+        );
+      })()}
+      {(() => {
+        const card = board.tasks.find((task) => task.id === transferFor);
+        return card === undefined || !write ? null : (
+          <TransferDialog
+            key={card.id}
+            task={card}
+            save={(send) => inQueue(card.id, send)}
+            onClose={closeTransfer}
+            onDone={(name) => {
+              focusAfter.current = heir(board, card.id);
+              toast({ message: t("transferred", { key: card.key, board: name }) });
+            }}
           />
         );
       })()}

@@ -14,6 +14,7 @@ const KNOWN = [
   "too_many_checklists",
   "too_many_items",
   "tag_exists",
+  "parent_trashed",
 ] as const;
 
 /** `invalid`: el texto del formulario para un dato que no vale (`*_invalid`). */

@@ -132,4 +132,39 @@ test("el tablero se opera con teclado: atajos, «Mover a» y ajustes", async ({ 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("x");
   await expect(page.getByRole("dialog", { name: `Mover ${keys["Tres"]}` })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // La de la papelera es Supr mientras no se elija otra, y no repite ninguna.
+  await page.goto("/ajustes/atajos");
+  await page.getByLabel("Tecla para enviar a la papelera").fill("x");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Esa tecla ya se usa en otro atajo. Elige otra.")).toBeVisible();
+  await page.getByLabel("Tecla para enviar a la papelera").fill("q");
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Atajos guardados en este dispositivo.")).toBeVisible();
+  await page.goto(url);
+  await button("Tres").focus();
+  // Supr ya no actúa: abrir «Mover a» después prueba que su turno pasó sin enviar nada.
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("x");
+  await expect(page.getByRole("dialog", { name: `Mover ${keys["Tres"]}` })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Tres" })).toBeVisible();
+  await expect(button("Tres")).toBeFocused();
+  // Mantenida pulsada se lleva solo una, aunque el foco pase a la siguiente.
+  let sent = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("tasks.trash")) sent += 1;
+  });
+  await page.keyboard.down("q");
+  await expect(status(page)).toContainText(`${keys["Tres"]} enviada a la papelera`);
+  await expect(page.getByRole("link", { name: "Tres" })).toHaveCount(0);
+  await expect(button("Uno")).toBeFocused();
+  await page.keyboard.down("q");
+  await page.keyboard.down("q");
+  await page.keyboard.up("q");
+  // Un envío de más se vería: se cuenta lo que ha salido, no lo que aún se pinta.
+  await page.keyboard.press("x");
+  await expect(page.getByRole("dialog", { name: `Mover ${keys["Uno"]}` })).toBeVisible();
+  expect(sent).toBe(1);
 });

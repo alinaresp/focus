@@ -1,12 +1,11 @@
 "use client";
 
-// «Mover a» (FLUJO §8, DESIGN-SYSTEM §6–§7): columnas del tablero y posición (arriba o abajo). Es
-// un <dialog> nativo en modo modal: atrapa el foco y se cierra con Esc; al cerrarse, el foco vuelve
-// a la tarjeta. En móvil es una hoja inferior; en escritorio, un diálogo centrado. «Otro tablero o
-// proyecto…» llega con la transferencia (F1-T18).
+// «Mover a» (FLUJO §8, DESIGN-SYSTEM §6–§7): columnas del tablero y posición (arriba o abajo); al
+// cerrarse, el foco vuelve a la tarjeta. «Otro tablero o proyecto…» pasa a transferirla.
 import { useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { Button } from "../ui/button";
+import { sheetClass, useModal } from "../ui/use-modal";
 
 export interface MoveChoice {
   columnId: string;
@@ -17,40 +16,26 @@ export function MoveDialog({
   card,
   columns,
   onMove,
+  onTransfer,
   onClose,
 }: {
   card: { key: string; columnId: string | null; parentId: string | null };
   columns: readonly { id: string; name: string }[];
   onMove: (choice: MoveChoice) => void;
+  /** Pasa a transferir; `null` si quien mira no puede. Una subtarea va siempre con su padre. */
+  onTransfer: (() => void) | null;
   onClose: () => void;
 }) {
   const t = useTranslations("board");
   const subtask = card.parentId !== null;
   const id = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  // El foco empieza en la columna elegida, no en el primer control.
+  const dialog = useModal(onClose, "input[name='columna']:checked");
   const [columnId, setColumnId] = useState(card.columnId ?? columns[0]?.id ?? "");
   const [position, setPosition] = useState<MoveChoice["position"]>(
     // Una subtarea se ordena dentro de su padre: solo cambia de columna.
     subtask ? "bottom" : "top",
   );
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (element === null) return;
-    element.showModal();
-    // El foco empieza en la columna elegida, no en el primer control.
-    element.querySelector<HTMLInputElement>("input[name='columna']:checked")?.focus();
-    // Un `close` encolado que llega con el diálogo abierto es de un cierre anterior: Strict Mode
-    // monta, desmonta y vuelve a montar.
-    const closed = () => {
-      if (!element.open) onClose();
-    };
-    element.addEventListener("close", closed);
-    return () => {
-      element.removeEventListener("close", closed);
-      if (element.open) element.close();
-    };
-  }, [onClose]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -59,11 +44,7 @@ export function MoveDialog({
   }
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={`${id}-titulo`}
-      className="bg-card text-foreground border-border backdrop:bg-overlay mx-0 mt-auto mb-0 w-full max-w-none rounded-t-2xl border p-6 md:m-auto md:max-w-[520px] md:rounded-surface"
-    >
+    <dialog ref={dialog} aria-labelledby={`${id}-titulo`} className={sheetClass}>
       <form method="dialog" onSubmit={submit} className="flex flex-col gap-4">
         <h2 id={`${id}-titulo`} className="text-lg font-semibold">
           {t("moveTitle", { key: card.key })}
@@ -109,6 +90,11 @@ export function MoveDialog({
               </label>
             ))}
           </fieldset>
+        )}
+        {subtask || onTransfer === null ? null : (
+          <Button variant="ghost" className="self-start" onClick={onTransfer}>
+            {t("moveElsewhere")}
+          </Button>
         )}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">{t("moveSubmit")}</Button>

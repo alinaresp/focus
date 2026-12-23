@@ -61,7 +61,15 @@ export interface TaskDetail {
   } | null;
   /** La tarea padre; `hidden` si lo es pero quien mira no puede leerla. */
   parent: { key: string; title: string } | "hidden" | null;
-  allowed: { write: boolean; addSubtask: boolean; createTags: boolean };
+  allowed: {
+    write: boolean;
+    addSubtask: boolean;
+    createTags: boolean;
+    /** A otro tablero: no una subtarea, ni quien solo tiene un grant de la tarea (FLUJO §10). */
+    transfer: boolean;
+    /** Está en la papelera y puede volver; una subtarea, no antes que su padre. */
+    restore: boolean;
+  };
   column: TaskColumn | null;
   assignees: TaskPerson[];
   tags: TaskTag[];
@@ -112,15 +120,18 @@ export const getTask = readUseCase(
     if (row === undefined) throw new NotFound("task");
 
     const live = !task.trashed && !project.archived;
-    const write = live && (await can(tx, actor, "task.write", task));
+    const mayWrite = !project.archived && (await can(tx, actor, "task.write", task));
+    const write = live && mayWrite;
     const addSubtask =
       live && task.parentTaskId === null && (await can(tx, actor, "project.write", project));
     const seesPlace = await can(tx, actor, "project.read", project);
 
     let parent: TaskDetail["parent"] = null;
+    let parentTrashed = false;
     if (task.parentTaskId !== null) {
       const found = await resolveTask(tx, task.parentTaskId);
       parent = "hidden";
+      parentTrashed = found.trashed;
       if (await can(tx, actor, "task.read", found)) {
         const [named] = await tx
           .select({ key: sql<string>`${organization.key} || '-' || ${tasks.number}` })
@@ -211,6 +222,9 @@ export const getTask = readUseCase(
       allowed: {
         write,
         addSubtask,
+        // Lo mismo que crear una subtarea: escribir en el proyecto y no ser una de ellas.
+        transfer: write && addSubtask,
+        restore: task.trashed && mayWrite && !parentTrashed,
         createTags:
           write &&
           (await can(tx, actor, "structure.create", {

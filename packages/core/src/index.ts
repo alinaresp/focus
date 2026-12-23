@@ -101,6 +101,8 @@ export { createTask } from "./usecases/tasks/create";
 export { updateTask } from "./usecases/tasks/update";
 export { moveTask } from "./usecases/tasks/move";
 export { transferTask } from "./usecases/tasks/transfer";
+export { taskDestinations } from "./usecases/tasks/destinations";
+export type { TaskDestination, TaskDestinations } from "./usecases/tasks/destinations";
 export { trashTask } from "./usecases/tasks/trash";
 export { restoreTask } from "./usecases/tasks/restore";
 export { setAssignees } from "./usecases/tasks/set-assignees";

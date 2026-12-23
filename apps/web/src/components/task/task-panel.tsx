@@ -9,7 +9,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { useBoardPlace } from "../board/board-place";
+import { useBoardPlace, VIEW_REGION_ID } from "../board/board-place";
 import { cardLinkId } from "../board/task-card";
 import { smallIconButton } from "./line-form";
 import { TaskView } from "./task-view";
@@ -55,7 +55,9 @@ function PanelDialog({ task, boardHref }: PanelProps) {
         if (active !== null && active !== document.body) return;
         const card =
           document.getElementById(cardLinkId(task.key)) ??
-          (parentKey === null ? null : document.getElementById(cardLinkId(parentKey)));
+          (parentKey === null ? null : document.getElementById(cardLinkId(parentKey))) ??
+          // Se fue a la papelera, o a otro tablero: el tablero o la lista.
+          document.getElementById(VIEW_REGION_ID);
         card?.focus();
       });
     };
@@ -93,7 +95,7 @@ function PanelDialog({ task, boardHref }: PanelProps) {
       >
         <ArrowLeft aria-hidden="true" className="size-5" />
       </button>
-      <TaskView initial={task} heading="h2" />
+      <TaskView initial={task} heading="h2" onTrashed={leave} />
     </dialog>
   );
 }
