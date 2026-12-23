@@ -65,10 +65,16 @@ export function CheckPicker({
         className="text-link hover:bg-muted -ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-control px-2 text-sm font-semibold"
       >
         {trigger}
-        <ChevronDown aria-hidden="true" className={`size-4 ${open ? "rotate-180" : ""}`} />
+        <ChevronDown
+          aria-hidden="true"
+          className={`size-4 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
+        />
       </button>
       {open ? (
-        <div id={id} className="border-border flex flex-col gap-2 rounded-surface border p-3">
+        <div
+          id={id}
+          className="appear border-border flex flex-col gap-2 rounded-surface border p-3"
+        >
           {options.length > FILTER_FROM ? (
             <TextField
               id={`${id}-filtro`}

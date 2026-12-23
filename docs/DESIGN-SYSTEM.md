@@ -174,10 +174,11 @@ Calculado con la fórmula de WCAG el 2026-12-20. Cero pares por debajo del umbra
 | Cambios de color, borde u opacidad al pasar el puntero o enfocar | 150 ms | ease | Nunca tamaño ni posición. |
 | Tarjeta recolocada por otra persona | 200 ms | ease-out | Se desliza desde donde estaba, para poder seguirla con la vista. También al deshacerse un movimiento rechazado. |
 | Abrir hoja o diálogo | 200 ms entrada, 150 ms salida | ease-out / ease-in | La salida es más rápida que la entrada. |
-| Toast | 200 ms | ease-out | Entrada y salida. |
+| Toast | 200 ms | ease-out / ease-in | Entrada y salida. |
+| Menú o contenido que se despliega | 150 ms, solo entrada | ease-out | Fundido. Al cerrarlo se quita en el acto: lo de debajo ocupa su sitio y no hay nada que tapar. |
 | Anillo del contador de foco | continuo | lineal | Se repinta una vez por segundo con el tiempo que dicta el servidor. |
 
-**Regla única con `prefers-reduced-motion: reduce`:** no se mueve ni cambia de tamaño nada. Los cambios de estado usan solo opacidad en 100 ms o menos, las tarjetas aparecen directamente en su nuevo sitio y el anillo de foco se sustituye por el tiempo en números. Sin esa preferencia, ningún cambio de estado es instantáneo: siempre una transición de entre 150 y 300 ms.
+**Regla única con `prefers-reduced-motion: reduce`:** no se mueve ni cambia de tamaño nada. Los cambios de estado usan solo opacidad en 100 ms o menos, las tarjetas aparecen directamente en su nuevo sitio y el anillo de foco se sustituye por el tiempo en números. Sin esa preferencia, ningún cambio de estado es instantáneo, salvo cerrar un menú: siempre una transición de entre 150 y 300 ms.
 
 Posición y tamaño se animan solo con `transform`; color, borde y opacidad, con las transiciones de 150 ms de la tabla. Nada se reproduce ni avanza solo, con una excepción: el contador de una sesión de foco que la persona inició.
 

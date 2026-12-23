@@ -16,7 +16,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
 export function buttonClass(variant: ButtonVariant = "primary", extra = ""): string {
   return [
     "inline-flex min-h-12 min-w-11 items-center justify-center gap-2 rounded-control px-4",
-    "font-bold transition-colors duration-150 md:min-h-11",
+    "font-bold md:min-h-11",
     "disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:opacity-60",
     VARIANTS[variant],
     extra,

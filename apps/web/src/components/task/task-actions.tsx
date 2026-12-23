@@ -104,7 +104,7 @@ export function TaskActions({
       {open ? (
         <ul
           id={`${id}-menu`}
-          className="bg-card border-border flex flex-col rounded-control border p-1"
+          className="appear bg-card border-border flex flex-col rounded-control border p-1"
         >
           {task.allowed.transfer ? (
             <li>

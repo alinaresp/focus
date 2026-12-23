@@ -227,7 +227,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): 📱 mostrar una columna por pantalla en móvil`
 
 #### F1-T24 · Tema oscuro y movimiento reducido
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** tema oscuro completo y la regla única de `prefers-reduced-motion` ([DESIGN-SYSTEM §8](../DESIGN-SYSTEM.md#8-movimiento)). Con movimiento reducido solo quedan cambios de opacidad breves.
 - **Tests primero:** `a11y.contrast-tokens` (pares oscuros en pantalla), `a11y.axe-pages` (oscuro).
 - **Commit:** `feat(web): 💫 tema oscuro y respeto a prefers-reduced-motion`

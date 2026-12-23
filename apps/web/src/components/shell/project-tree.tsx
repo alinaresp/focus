@@ -411,7 +411,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
           >
             <ChevronRight
               aria-hidden="true"
-              className={`size-4 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+              className={`size-4 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
             />
           </button>
           <span className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 text-sm">
@@ -424,7 +424,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
         </div>
         {actions?.list}
         {formAt(folder.folderId)}
-        <ul id={idOf(folder.folderId, "hijos")} hidden={!open}>
+        <ul id={idOf(folder.folderId, "hijos")} hidden={!open} className="appear">
           {folder.boards.map((board) => boardRow(project, board, 2))}
         </ul>
       </li>
@@ -492,7 +492,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
             >
               <ChevronRight
                 aria-hidden="true"
-                className={`size-4 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+                className={`size-4 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
               />
             </button>
           ) : (
@@ -512,7 +512,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
         {actions?.list}
         {formAt(project.projectId)}
         {hasChildren ? (
-          <ul id={idOf(project.projectId, "hijos")} hidden={!open}>
+          <ul id={idOf(project.projectId, "hijos")} hidden={!open} className="appear">
             {project.folders.map((folder) => folderRow(project, folder))}
             {project.boards.map((board) => boardRow(project, board, 1))}
           </ul>
@@ -563,11 +563,11 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
           >
             <ChevronRight
               aria-hidden="true"
-              className={`ml-3.5 size-4 transition-transform duration-150 motion-reduce:transition-none ${archivedOpen ? "rotate-90" : ""}`}
+              className={`ml-3.5 size-4 transition-transform duration-150 ${archivedOpen ? "rotate-90" : ""}`}
             />
             {t("archived")}
           </button>
-          <ul id={idOf(archivedKey, "hijos")} hidden={!archivedOpen}>
+          <ul id={idOf(archivedKey, "hijos")} hidden={!archivedOpen} className="appear">
             {archived.map(projectRow)}
           </ul>
         </div>

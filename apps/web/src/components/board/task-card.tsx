@@ -34,7 +34,7 @@ export function TaskCardView({
   const t = useTranslations("board");
   return (
     <article
-      className={`bg-card hover:border-primary relative flex flex-col gap-2 rounded-surface p-3 transition-colors duration-150 ${
+      className={`bg-card hover:border-primary relative flex flex-col gap-2 rounded-surface p-3 ${
         dragging ? "border-primary border-2 opacity-90" : "border-border border"
       } ${draggable ? "pointer-coarse:select-none [-webkit-touch-callout:none]" : ""}`}
     >

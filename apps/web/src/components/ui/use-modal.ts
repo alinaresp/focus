@@ -1,6 +1,7 @@
 // <dialog> nativo en modo modal: atrapa el foco y se cierra con Esc. En móvil es una hoja inferior;
 // en escritorio, un diálogo centrado (DESIGN-SYSTEM §6). Quien lo abre recupera el foco en `onClose`.
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { prepareExit } from "./exit";
 
 export const sheetClass =
   "bg-card text-foreground border-border backdrop:bg-overlay mx-0 mt-auto mb-0 w-full max-w-none " +
@@ -10,12 +11,44 @@ export const sheetClass =
   "before:mx-auto before:-mt-3 before:mb-4 before:block before:h-1 before:w-10 before:rounded-full " +
   "before:bg-input md:before:hidden";
 
+/** Quien lo abrió lo quita de la página sin cerrarlo antes: también sale. */
+export function useExitOnUnmount(dialog: RefObject<HTMLDialogElement | null>): void {
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (element === null) return;
+    return () => {
+      if (!element.open) return;
+      const show = prepareExit(element);
+      // Strict Mode desmonta y vuelve a montar con el diálogo en su sitio: eso no es salir.
+      queueMicrotask(() => {
+        if (element.isConnected) return;
+        // Si da paso a otro diálogo («Mover a» a «Transferir»), la copia lo taparía.
+        if (document.querySelector("dialog[open]:not([data-panel])") === null) show();
+      });
+    };
+  }, [dialog]);
+}
+
+/** Con Escape lo cierra el navegador: la salida se prepara cuando avisa y se ve si de verdad cierra. */
+export function exitOnCancel(element: HTMLDialogElement): () => void {
+  const cancelled = () => {
+    const show = prepareExit(element);
+    element.addEventListener("close", show, { once: true });
+    setTimeout(() => {
+      if (element.open) element.removeEventListener("close", show);
+    });
+  };
+  element.addEventListener("cancel", cancelled);
+  return () => element.removeEventListener("cancel", cancelled);
+}
+
 export function useModal(
   onClose: () => void,
   /** Control que recibe el foco al abrir; si no, el primero. */
   focus?: string,
 ): RefObject<HTMLDialogElement | null> {
   const dialog = useRef<HTMLDialogElement>(null);
+  useExitOnUnmount(dialog);
   useEffect(() => {
     const element = dialog.current;
     if (element === null) return;
@@ -27,7 +60,9 @@ export function useModal(
       if (!element.open) onClose();
     };
     element.addEventListener("close", closed);
+    const stopWatching = exitOnCancel(element);
     return () => {
+      stopWatching();
       element.removeEventListener("close", closed);
       if (element.open) element.close();
     };

@@ -2,11 +2,11 @@
 // mobile.touch-targets-min-size: cada control de cada pantalla, a 375 px, mide 44 px o más.
 // a11y.axe-pages: esas mismas pantallas a 375, 412 y 768 px, en claro y en oscuro, sin violaciones y sin
 // que la página se desplace en horizontal.
-import type { Page } from "@playwright/test";
-import { linkFromMailbox, signUp } from "./support/account";
-import { mutate, query } from "./support/api";
+import { mutate } from "./support/api";
 import { violations } from "./support/axe";
 import { expect, test } from "./support/test";
+import { setUpBoard } from "./support/board";
+import { settled } from "./support/motion";
 import { overflow, smallTargets } from "./support/touch";
 
 test.use({
@@ -15,68 +15,9 @@ test.use({
   hasTouch: true,
 });
 
-/** Un workspace con un tablero, una tarea completa y otra en la papelera. */
-async function setUp(page: Page, email: string, key: string) {
-  await signUp(page, email);
-  await page.goto(await linkFromMailbox(page, email, "/verificar?token="));
-  await page.getByRole("button", { name: "Confirmar mi email" }).click();
-  await page.waitForURL("**/w/nuevo");
-  await mutate(page, "workspaces.create", { name: "Taller de bolsillo", key });
-  const [workspace] = await query<{ workspaceId: string; slug: string }[]>(page, "workspaces.list");
-  const { workspaceId, slug } = workspace!;
-  const project = await mutate<{ projectId: string; slug: string }>(page, "projects.create", {
-    workspaceId,
-    name: "Reforma",
-  });
-  const board = await mutate<{ boardId: string; slug: string }>(page, "boards.create", {
-    projectId: project.projectId,
-    name: "Obra",
-  });
-  const { boardId } = board;
-  const add = (title: string, extra: object = {}) =>
-    mutate<{ taskId: string; key: string }>(page, "tasks.create", { boardId, title, ...extra });
-  const { people } = await query<{ people: { userId: string }[] }>(page, "people.list", {
-    workspaceId,
-  });
-  const task = await add("Un título largo que ocupa más de una línea en un teléfono estrecho");
-  await mutate(page, "tasks.setAssignees", {
-    taskId: task.taskId,
-    userIds: [people[0]!.userId],
-  });
-  const { tagId } = await mutate<{ tagId: string }>(page, "tags.create", {
-    workspaceId,
-    name: "urgente",
-  });
-  await mutate(page, "tasks.addTag", { taskId: task.taskId, tagId });
-  await mutate(page, "tasks.update", {
-    taskId: task.taskId,
-    changes: {
-      priority: "high",
-      descriptionMd: "Con [un enlace](https://example.com) y `código`.",
-    },
-  });
-  await add("Hija", { parentId: task.taskId });
-  const { checklistId } = await mutate<{ checklistId: string }>(page, "checklists.create", {
-    taskId: task.taskId,
-    name: "Materiales",
-  });
-  await mutate(page, "checklists.addItem", { taskId: task.taskId, checklistId, text: "Cemento" });
-  const gone = await add("Descartada");
-  await mutate(page, "tasks.trash", { taskId: gone.taskId });
-  return {
-    slug,
-    board,
-    boardId,
-    project,
-    task,
-    add,
-    url: `/w/${slug}/p/${project.slug}/b/${board.slug}`,
-  };
-}
-
 test("mobile.touch-targets-min-size y a11y.axe-pages a 375, 412 y 768 px", async ({ page }) => {
   test.setTimeout(240_000);
-  const { slug, project, task, url } = await setUp(page, "nerea@foco.test", "NER");
+  const { slug, project, task, url } = await setUpBoard(page, "nerea@foco.test", "NER");
   const problems: string[] = [];
   const check = async (where: string, width: number) => {
     await expect(page).toHaveTitle(/./);
@@ -159,7 +100,7 @@ test("mobile.touch-targets-min-size y a11y.axe-pages a 375, 412 y 768 px", async
 test("una columna por pantalla, con la siguiente asomando, y navegación inferior", async ({
   page,
 }) => {
-  const { url, add, project } = await setUp(page, "quim@foco.test", "QUI");
+  const { url, add, project } = await setUpBoard(page, "quim@foco.test", "QUI");
   for (let n = 1; n <= 8; n++) await add(`Tarea ${n}`);
   await page.goto(url);
   const column = (name: string) =>
@@ -264,6 +205,8 @@ test("una columna por pantalla, con la siguiente asomando, y navegación inferio
     expect(link.y + link.height).toBeCloseTo(667 - 34, 0);
     await card("Tarea 1").getByRole("link").tap();
     const back = page.getByRole("dialog").getByRole("button", { name: "Volver al tablero" });
+    await expect(back).toBeVisible();
+    await settled(page);
     expect((await back.boundingBox())!.y).toBeGreaterThanOrEqual(40);
     await insets(0, 0);
     await cdp.detach();
@@ -300,6 +243,7 @@ test("una columna por pantalla, con la siguiente asomando, y navegación inferio
     await page.getByRole("button", { name: /^Acciones de QUI-1$/ }).tap();
     await page.getByRole("button", { name: "Mover a…" }).tap();
     const sheet = page.getByRole("dialog");
+    await settled(page);
     const box = (await sheet.boundingBox())!;
     expect([box.x, box.width]).toEqual([0, 375]);
     expect(box.y + box.height).toBeCloseTo(667, 0);
@@ -309,6 +253,7 @@ test("una columna por pantalla, con la siguiente asomando, y navegación inferio
     await page.getByRole("button", { name: "Enviar a la papelera" }).tap();
     const toast = page.locator("output li");
     await expect(toast).toBeVisible();
+    await settled(page);
     const { y, height } = (await toast.boundingBox())!;
     expect(y + height).toBeLessThanOrEqual((await nav.boundingBox())!.y);
   });

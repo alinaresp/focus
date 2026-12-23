@@ -777,7 +777,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                   <section
                     ref={ref}
                     aria-label={t("columnRegion", { column: column.name })}
-                    className={`bg-background flex shrink-0 flex-col gap-2 self-stretch rounded-surface outline-2 max-md:w-[calc(100%-28px)] max-md:snap-start max-md:scroll-pt-13 max-md:overflow-y-auto max-md:-outline-offset-2 md:w-72 md:outline-offset-4 ${
+                    className={`bg-background flex shrink-0 flex-col gap-2 self-stretch rounded-surface outline-2 transition-colors duration-150 max-md:w-[calc(100%-28px)] max-md:snap-start max-md:scroll-pt-13 max-md:overflow-y-auto max-md:-outline-offset-2 md:w-72 md:outline-offset-4 ${
                       over ? "outline-primary outline-dashed" : "outline-transparent"
                     }`}
                   >
@@ -840,7 +840,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                     {menuOpen ? (
                       <ul
                         id={`${prefix}-acciones-${column.id}`}
-                        className="bg-card flex flex-col rounded-control border border-border p-1"
+                        className="appear bg-card flex flex-col rounded-control border border-border p-1"
                       >
                         {[
                           {
@@ -918,7 +918,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                                 {cardMenu === card.id && write ? (
                                   <ul
                                     id={`${cardButton(card.id)}-menu`}
-                                    className="bg-card flex flex-col rounded-control border border-border p-1"
+                                    className="appear bg-card flex flex-col rounded-control border border-border p-1"
                                   >
                                     {[
                                       { label: t("moveTo"), act: () => setMoveFor(card.id) },

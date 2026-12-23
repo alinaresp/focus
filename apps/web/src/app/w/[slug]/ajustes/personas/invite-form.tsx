@@ -88,7 +88,7 @@ export function InviteForm({
                   value={option}
                   checked={role === option}
                   onChange={() => setRole(option)}
-                  className="accent-primary size-5"
+                  className="size-5"
                 />
                 {tr(option)}
               </label>

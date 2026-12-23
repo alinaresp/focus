@@ -91,7 +91,7 @@ export function TransferForm({
                 setTarget(admin.userId);
                 setOutcome(null);
               }}
-              className="accent-primary size-5"
+              className="size-5"
             />
             <span data-user-content className="min-w-0 wrap-anywhere">
               {`${admin.name} · @${admin.handle}`}

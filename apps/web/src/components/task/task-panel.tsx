@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useBoardPlace, VIEW_REGION_ID } from "../board/board-place";
+import { prepareExit } from "../ui/exit";
 import { cardLinkId } from "../board/task-card";
 import { ConnectionChip } from "../realtime/connection-chip";
 import { Presence } from "../realtime/presence";
@@ -31,6 +32,9 @@ export function TaskPanel(props: PanelProps) {
   );
 }
 
+/** El panel que se está quitando en este mismo cambio de pantalla. */
+let replaced: HTMLDialogElement | null = null;
+
 function PanelDialog({ task, boardHref }: PanelProps) {
   const t = useTranslations("task");
   const router = useRouter();
@@ -50,8 +54,18 @@ function PanelDialog({ task, boardHref }: PanelProps) {
   useLayoutEffect(() => {
     const element = dialog.current;
     if (element === null) return;
+    // De una tarea a otra el panel ya estaba: ni sale ni entra.
+    if (replaced !== null && replaced !== element) element.dataset["still"] = "";
     element.showModal();
     return () => {
+      const show = prepareExit(element);
+      replaced = element;
+      queueMicrotask(() => {
+        replaced = null;
+        if (!element.isConnected && document.querySelector("dialog[data-panel][open]") === null) {
+          show();
+        }
+      });
       element.close();
       requestAnimationFrame(() => {
         const active = document.activeElement;
@@ -87,6 +101,7 @@ function PanelDialog({ task, boardHref }: PanelProps) {
   return (
     <dialog
       ref={dialog}
+      data-panel=""
       aria-label={t("panel", { key: task.key })}
       className="bg-card text-foreground border-border backdrop:bg-overlay m-0 ml-auto h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain p-4 max-md:pl-[max(1rem,env(safe-area-inset-left))] pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] md:w-[420px] md:border-l min-[1440px]:w-[560px]"
     >

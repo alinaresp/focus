@@ -161,7 +161,7 @@ export function AppShell({
           {panel === "rail" ? (
             <div
               id={`${panelId}-rail`}
-              className="border-border bg-card fixed top-[env(safe-area-inset-top)] bottom-0 left-[calc(4rem+env(safe-area-inset-left))] z-20 hidden w-66 flex-col gap-2 overflow-y-auto border-r p-3 md:flex lg:hidden"
+              className="appear border-border bg-card fixed top-[env(safe-area-inset-top)] bottom-0 left-[calc(4rem+env(safe-area-inset-left))] z-20 hidden w-66 flex-col gap-2 overflow-y-auto border-r p-3 md:flex lg:hidden"
             >
               <button
                 type="button"
@@ -198,7 +198,7 @@ export function AppShell({
                 <nav
                   id={`${panelId}-movil`}
                   aria-label={t("navLabel")}
-                  className="flex max-h-[60dvh] flex-col gap-2 overflow-y-auto"
+                  className="appear flex max-h-[60dvh] flex-col gap-2 overflow-y-auto"
                 >
                   {/* El resto lo tiene en la navegación inferior. */}
                   {structure.role === "guest" ? (

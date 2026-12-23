@@ -5,6 +5,7 @@
 import { useTranslations } from "next-intl";
 import { type FormEvent, useId, useState } from "react";
 import { Button } from "../ui/button";
+import { closeModal } from "../ui/exit";
 import { sheetClass, useModal } from "../ui/use-modal";
 
 export interface MoveChoice {
@@ -40,7 +41,7 @@ export function MoveDialog({
   function submit(event: FormEvent) {
     event.preventDefault();
     onMove({ columnId, position });
-    dialog.current?.close();
+    closeModal(dialog.current);
   }
 
   return (
@@ -98,7 +99,7 @@ export function MoveDialog({
         )}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">{t("moveSubmit")}</Button>
-          <Button variant="ghost" onClick={() => dialog.current?.close()}>
+          <Button variant="ghost" onClick={() => closeModal(dialog.current)}>
             {t("cancel")}
           </Button>
         </div>

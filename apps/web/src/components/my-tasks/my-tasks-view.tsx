@@ -176,7 +176,10 @@ function Group({
           onClick={() => setOpen(!open)}
           className="hover:bg-muted -ml-2 inline-flex min-h-11 items-center gap-2 rounded-control px-2"
         >
-          <ChevronDown aria-hidden="true" className={`size-5 ${open ? "" : "-rotate-90"}`} />
+          <ChevronDown
+            aria-hidden="true"
+            className={`size-5 transition-transform duration-150 ${open ? "" : "-rotate-90"}`}
+          />
           {names(group)}
           <span className="text-muted-foreground text-sm font-normal">
             <span aria-hidden="true" data-user-content>
@@ -188,7 +191,11 @@ function Group({
           </span>
         </button>
       </h2>
-      <div id={id} hidden={!open} className="flex flex-col items-start gap-3 [&[hidden]]:hidden">
+      <div
+        id={id}
+        hidden={!open}
+        className="appear flex flex-col items-start gap-3 [&[hidden]]:hidden"
+      >
         <ul className="grid w-full grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
           {tasks.map((task) => (
             <li key={task.id} className="min-w-0">

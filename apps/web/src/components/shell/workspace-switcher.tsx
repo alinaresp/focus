@@ -87,7 +87,7 @@ export function WorkspaceSwitcher({
       <div
         id={listId}
         hidden={!open}
-        className={`${compact ? "absolute top-0 left-14 w-64" : "mt-1"} bg-card z-30 rounded-control border border-border p-1`}
+        className={`${compact ? "absolute top-0 left-14 w-64" : "mt-1"} appear bg-card z-30 rounded-control border border-border p-1`}
       >
         <p className="text-muted-foreground px-2 py-1 text-sm font-semibold">{t("workspaces")}</p>
         <ul>

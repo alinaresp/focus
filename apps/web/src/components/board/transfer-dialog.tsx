@@ -11,6 +11,7 @@ import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import type { Save } from "../task/use-task";
 import { Button } from "../ui/button";
+import { closeModal } from "../ui/exit";
 import { sheetClass, useModal } from "../ui/use-modal";
 
 interface Pick {
@@ -261,7 +262,7 @@ export function TransferDialog({
             variant="ghost"
             aria-disabled={sending}
             onClick={() => {
-              if (!sending) dialog.current?.close();
+              if (!sending) closeModal(dialog.current);
             }}
           >
             {t("cancel")}

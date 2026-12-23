@@ -21,6 +21,25 @@
       overscroll-behavior-y: contain;
     }
   }
+  /* Cambios de color, borde u opacidad al pasar el puntero o enfocar (DESIGN-SYSTEM §8). */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  article,
+  tr {
+    transition:
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      opacity 150ms ease;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-primary);
+  }
   /* Inputs a 16 px: iOS no hace zoom al enfocarlos (DESIGN-SYSTEM §3). */
   input,
   select,
@@ -87,23 +106,106 @@
   }
 }
 
-/* Entrada de un toast (DESIGN-SYSTEM §8): 200 ms; con movimiento reducido, solo opacidad. */
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
-}
+/* Movimiento (DESIGN-SYSTEM §8). Todo está aquí, salvo la recolocación de tarjetas (relocation.tsx) y
+   algún `transition-*` suelto; la regla de movimiento reducido, al final, manda sobre todos. */
 @keyframes fade-in {
   from {
     opacity: 0;
   }
 }
-.toast-in {
-  animation: toast-in 200ms ease-out;
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
 }
+/* `--away`: de dónde viene y adónde va. */
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: var(--away);
+  }
+}
+@keyframes slide-out {
+  to {
+    opacity: 0;
+    transform: var(--away);
+  }
+}
+/* Una hoja sube desde el pie; desde tablet es un diálogo centrado. El panel entra por la derecha. */
+dialog,
+[data-exit] > * {
+  --away: translateY(100%);
+}
+@media (width >= 48rem) {
+  dialog,
+  [data-exit] > * {
+    --away: translateY(0.5rem);
+  }
+}
+[data-panel][data-panel] {
+  --away: translateX(100%);
+}
+dialog[open]:not([data-still]) {
+  animation: slide-in 200ms ease-out;
+}
+dialog[open]:not([data-still])::backdrop {
+  animation: fade-in 200ms ease-out;
+}
+/* La copia que se ve salir (exit.ts): el fondo y, encima, el diálogo donde estaba. */
+[data-exit] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: none;
+  pointer-events: none;
+}
+[data-exit] > :first-child {
+  position: absolute;
+  inset: 0;
+  animation: fade-out 150ms ease-in forwards;
+}
+[data-exit] > :last-child {
+  position: absolute;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  animation: slide-out 150ms ease-in forwards;
+}
+.toast-in {
+  --away: translateY(0.5rem);
+  animation: slide-in 200ms ease-out;
+}
+.toast-out {
+  --away: translateY(0.5rem);
+  animation: slide-out 200ms ease-in forwards;
+}
+/* Menús y contenido que se despliega. */
+.appear {
+  animation: fade-in 150ms ease-out;
+}
+/* Regla única: nada se mueve ni cambia de tamaño; solo opacidad, en 100 ms o menos. */
 @media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    --away: none !important;
+    animation-duration: 100ms !important;
+    transition-property: opacity !important;
+    transition-duration: 100ms !important;
+    scroll-behavior: auto !important;
+  }
+  dialog[open]:not([data-still]),
   .toast-in {
-    animation: fade-in 100ms linear;
+    animation-name: fade-in !important;
+  }
+  [data-exit] > :last-child,
+  .toast-out {
+    animation-name: fade-out !important;
   }
 }

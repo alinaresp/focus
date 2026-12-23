@@ -38,7 +38,7 @@ export function ColumnDots({
         <span
           key={index}
           data-current={index === current ? "" : undefined}
-          className="border-input data-current:border-primary data-current:bg-primary size-2 rounded-full border"
+          className="border-input data-current:border-primary data-current:bg-primary size-2 rounded-full border transition-colors duration-150"
         />
       ))}
     </div>
