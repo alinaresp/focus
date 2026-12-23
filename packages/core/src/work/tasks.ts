@@ -82,7 +82,7 @@ async function taskIdOf(tx: Tx, ref: string, actor?: Actor): Promise<string | nu
 export async function resolveTask(
   tx: Tx,
   ref: string,
-  lock?: "key share" | "no key update" | "update",
+  lock?: "key share" | "share" | "no key update" | "update",
   actor?: Actor,
 ): Promise<ResolvedTask> {
   const id = await taskIdOf(tx, ref, actor);

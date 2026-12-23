@@ -51,7 +51,7 @@ async function visibleTask(tx: Tx, actor: Actor, taskId: string): Promise<FocusT
 
 export async function focusState(tx: Tx, actor: Actor): Promise<FocusState> {
   const userId = await focusAccount(tx, actor);
-  const session = await activeSession(tx, userId);
+  const session = await activeSession(tx, { userId });
   const now = session === null ? await serverNow(tx) : await nowAfter(tx, session);
   const settings = await focusSettings(tx, userId);
   const last =

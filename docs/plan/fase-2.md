@@ -33,7 +33,7 @@ prd: docs/PRD.md
 - [ ] F1 cerrada: casilla F1 de [PRD §22](../PRD.md#22-checklist-de-salida) marcada y todos los tests de F0 y F1 en verde.
 - [ ] `develop` al día con `main` y rama `fase-2/hito-1` creada desde `develop`.
 - [ ] Contenedor `dev` levantado ([README](../../README.md#desarrollo-local)) y Codex CLI con sesión en el equipo del autor.
-- [ ] H9 sigue abierta en [TRD §16](../TRD.md#16-hipótesis-por-verificar): el diseño de F2-T03 no se apoya en ella hasta verificarla.
+- [x] H9 sigue abierta en [TRD §16](../TRD.md#16-hipótesis-por-verificar): el diseño de F2-T03 no se apoya en ella hasta verificarla.
 
 ---
 
@@ -84,8 +84,8 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): 👔 ciclo de vida de sesiones de foco y descansos`
 
 #### F2-T03 · Autocompletado y ciclo automático
-- [ ] Hecha
-- **Hace:** job `pomodoro.complete` en pg-boss reprogramado al pausar y reanudar (verifica H9 y anota el resultado en el TRD), inicio automático de descanso y de foco según ajustes. Un job por tramo: pausar lo cancela y reanudar crea otro.
+- [x] Hecha
+- **Hace:** job `pomodoro.complete` en pg-boss reprogramado al pausar y reanudar (verifica H9 y anota el resultado en el TRD), inicio automático de descanso y de foco según ajustes. Un job por tramo: reanudar crea otro y el anterior, de otra generación, ya no hace nada.
 - **Tests primero:** `pomodoro.autocomplete.survives-pause-resume`.
 - **Commit:** `feat(worker): 🧵 autocompletar sesiones de foco con jobs reprogramables`
 
@@ -217,7 +217,7 @@ prd: docs/PRD.md
 
 | # | Hallazgo | Cómo se verifica | Tarea |
 |---|---|---|---|
-| H9 | pg-boss descarta (no reemplaza) jobs con el mismo `singletonKey` ([TRD §16](../TRD.md#16-hipótesis-por-verificar)). El diseño de [TRD §11](../TRD.md#11-foco) ya no usa `singletonKey`: un job por tramo con `timer_generation`. | Test contra Postgres real que encola dos jobs con el mismo `singletonKey` y comprueba cuál sobrevive; `pomodoro.autocomplete.survives-pause-resume` cubre el diseño elegido. El resultado se anota en TRD §16. | F2-T03 |
+| H9 | pg-boss descarta (no reemplaza) jobs con el mismo `singletonKey` ([TRD §16](../TRD.md#16-hipótesis-por-verificar)). El diseño de [TRD §11](../TRD.md#11-foco) ya no usa `singletonKey`: un job por tramo con `timer_generation`. | Test contra Postgres real que encola dos jobs con el mismo `singletonKey` y comprueba cuál sobrevive; `pomodoro.autocomplete.survives-pause-resume` cubre el diseño elegido. El resultado se anota en TRD §16. **Resuelto:** confirmada; la clave lleva la generación, así que nunca hace falta reemplazar un job. | F2-T03 |
 | 1 | Revisión de F0-T06: los eventos `pomodoro.*` deben llevar siempre `actor_id` (la cuenta dueña de la sesión, también con `actor_client = 'system'`), o el worker no sabe a qué canal `user:` entregarlos. | `CHECK` en `events` y caso en los tests del esquema de foco. **Resuelto** (`events_focus_actor_present`). | F2-T01 |
 | 2 | Revisión de F0-T06: un `pomodoro.*` con `task_id` debe llevar `workspace_id`; si no, sobrevive al borrado del workspace de la tarea. | `CHECK` en `events` (la excepción de `workspace_id` nulo, solo sin tarea) y caso en los tests. **Resuelto** (`events_account_scope`, que tampoco admite proyecto ni tablero). | F2-T01 |
 

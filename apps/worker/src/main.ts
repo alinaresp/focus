@@ -7,8 +7,8 @@ import {
   createLogger,
   errorDiagnostics,
   loadEnvOrExit,
-  processEvent,
 } from "@foco/core";
+import { handleJobs } from "./jobs";
 import { startWorker } from "./worker";
 
 const env = loadEnvOrExit("worker");
@@ -31,15 +31,9 @@ const auth = createAuth({
   log,
 });
 
-// Cola de jobs (pg-boss): `event.process` lo encola el consumidor del outbox. En F0 no tiene efectos
-// (TRD §7, punto 4): relee el evento y termina.
 const jobs = createJobs(env.DATABASE_URL, { log });
 await jobs.start();
-await jobs.onEventProcess(async ({ eventId }) => {
-  if ((await processEvent(connection.db, { eventId })) === "skipped") {
-    log.warn({ eventId }, "event.process de un evento que ya no existe o no valida");
-  }
-});
+await handleJobs(jobs, { db: connection.db, log });
 
 const worker = startWorker({
   db: connection.db,
@@ -49,7 +43,7 @@ const worker = startWorker({
   port: env.WORKER_PORT,
   log,
   listenUrl: env.DATABASE_URL,
-  enqueue: jobs.enqueueEventProcess,
+  enqueue: jobs.enqueueEvent,
 });
 log.info({ port: worker.port, path: env.WS_PATH }, "worker escuchando");
 

@@ -2,18 +2,17 @@
 // el índice único de la base decide entre dos inicios a la vez (adv.pomodoro.concurrent-start).
 // Ligarla a una tarea exige poder leerla; una sin acceso no existe.
 import type { Actor } from "../../auth/can";
-import { pomodoroSessions } from "../../db/schema/focus";
 import { Conflict, Invalid } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { stepAfter } from "../../focus/cycle";
 import { finishedAt } from "../../focus/elapsed";
 import {
   closeSession,
-  emitSession,
   focusAccount,
   lastInCycle,
   lockActiveSession,
   nowAfter,
+  openSession,
   serverNow,
 } from "../../focus/session";
 import { focusSettings } from "../../focus/settings";
@@ -60,22 +59,16 @@ export const startFocus = writeUseCase(
       kind,
       await focusSettings(tx, userId),
     );
-    const [row] = await tx
-      .insert(pomodoroSessions)
-      .values({
-        userId,
-        workspaceId: task?.workspaceId ?? null,
-        taskId: task?.taskId ?? null,
-        kind,
-        plannedMinutes: input.minutes ?? step.minutes,
-        startedAt: now.toString(),
-        actorClient: eventActor(actor).client,
-        cycleIndex: step.cycleIndex,
-      })
-      .onConflictDoNothing()
-      .returning();
-    if (row === undefined) throw new Conflict("focus_active");
-    await emitSession(ctx, "pomodoro.started", { ...row, pauses: [] }, now, eventActor(actor));
+    const opened = await openSession(ctx, {
+      userId,
+      kind,
+      cycleIndex: step.cycleIndex,
+      minutes: input.minutes ?? step.minutes,
+      task,
+      at: now,
+      actor: eventActor(actor),
+    });
+    if (opened === null) throw new Conflict("focus_active");
     return focusState(tx, actor);
   },
 );

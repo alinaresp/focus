@@ -1,11 +1,18 @@
 // Cola de jobs contra pg-boss y Postgres reales (D29): `event.process` se encola dentro de una
 // transacción (si se deshace, no hay job) y, con trabajo pendiente, se procesa sin esperar el
 // sondeo de 1 s entre un job y el siguiente.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
+import { PgBoss } from "pg-boss";
 import { createPgTestDb } from "../../test/pg";
 import { createLogger } from "../log";
-import { createJobs, EVENT_PROCESS, type EventProcessData, type Jobs } from "./queue";
+import {
+  createJobs,
+  EVENT_PROCESS,
+  type EventProcessData,
+  type Jobs,
+  type QueuedEvent,
+} from "./queue";
 
 let db: Awaited<ReturnType<typeof createPgTestDb>>;
 let jobs: Jobs;
@@ -26,11 +33,18 @@ const queued = async () =>
     )) as unknown as { rows: { n: number }[] }
   ).rows[0]!.n;
 
+const archived = (seq: number): QueuedEvent => ({
+  id: crypto.randomUUID(),
+  seq,
+  type: "project.archived",
+  payload: {},
+});
+
 test("un encolado dentro de una transacción deshecha no deja job", async () => {
   const before = await queued();
   await expect(
     db.transaction(async (tx) => {
-      await jobs.enqueueEventProcess(tx, { id: crypto.randomUUID(), seq: 1 });
+      await jobs.enqueueEvent(tx, archived(1));
       throw new Error("rollback");
     }),
   ).rejects.toThrow("rollback");
@@ -41,7 +55,7 @@ test("un lote pendiente se procesa sin esperar el sondeo entre jobs", async () =
   const total = 30;
   await db.transaction(async (tx) => {
     for (let seq = 1; seq <= total; seq++) {
-      await jobs.enqueueEventProcess(tx, { id: crypto.randomUUID(), seq });
+      await jobs.enqueueEvent(tx, archived(seq));
     }
   });
   const seen: EventProcessData[] = [];
@@ -51,4 +65,42 @@ test("un lote pendiente se procesa sin esperar el sondeo entre jobs", async () =
   expect(seen).toHaveLength(total);
   // A un job por segundo serían ~30 s.
   expect(performance.now() - started).toBeLessThan(10_000);
+});
+
+// H9 (TRD §16): con la misma `singletonKey`, pg-boss nunca reemplaza un job por otro. Por eso cada
+// tramo de una sesión de foco tiene su propio job con la generación de su temporizador (TRD §11).
+describe("H9: singletonKey no reemplaza", () => {
+  const key = { singletonKey: "sesion-1" };
+  const soon = "2100-01-01T00:00:00Z";
+  const later = "2100-01-01T00:20:00Z";
+  let boss: PgBoss;
+  beforeAll(async () => {
+    boss = new PgBoss({ connectionString: db.url, max: 2 });
+    await boss.start();
+  });
+  afterAll(() => boss.stop({ graceful: false }));
+
+  const kept = async (queue: string) =>
+    (
+      (await db.execute(
+        sql`SELECT data->>'n' AS n, start_after::text AS at FROM pgboss.job WHERE name = ${queue} ORDER BY n`,
+      )) as unknown as { rows: { n: string; at: string }[] }
+    ).rows.map((row) => [row.n, Temporal.Instant.from(row.at).toString()]);
+
+  test("en una cola corta, el segundo se descarta y queda la hora del primero", async () => {
+    await boss.createQueue("h9.corta", { policy: "short" });
+    expect(await boss.send("h9.corta", { n: 1 }, { ...key, startAfter: soon })).not.toBeNull();
+    expect(await boss.send("h9.corta", { n: 2 }, { ...key, startAfter: later })).toBeNull();
+    expect(await kept("h9.corta")).toEqual([["1", soon]]);
+  });
+
+  test("en una cola normal, la clave sola no une nada: quedan los dos", async () => {
+    await boss.createQueue("h9.normal");
+    await boss.send("h9.normal", { n: 1 }, { ...key, startAfter: soon });
+    await boss.send("h9.normal", { n: 2 }, { ...key, startAfter: later });
+    expect(await kept("h9.normal")).toEqual([
+      ["1", soon],
+      ["2", later],
+    ]);
+  });
 });

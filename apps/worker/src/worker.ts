@@ -1,9 +1,11 @@
 // Servidor de tiempo real (TRD §7–§8): WebSocket en `WS_PATH` con la cookie de sesión de Better
 // Auth y `Origin` = `APP_URL`; la conexión LISTEN que despierta al consumidor del outbox y avisa de
-// sesiones revocadas; el barrido cada 30 s (outbox y credenciales) por si se pierde un aviso; y
+// sesiones revocadas; el barrido cada 30 s (outbox, credenciales y sesiones de foco que llegaron a
+// cero sin que ningún job las cerrara) por si se pierde un aviso; y
 // `GET /health` (base alcanzable) para Coolify (TRD §13, D18).
 import {
   type Auth,
+  completeFocus,
   type createLogger,
   type Db,
   drainOutbox,
@@ -12,6 +14,7 @@ import {
   type Listener,
   listen,
   liveSessions,
+  overdueFocus,
   pingDb,
   socketSession,
 } from "@foco/core";
@@ -35,9 +38,9 @@ export interface WorkerOptions {
   listenUrl: string | null;
   /** Barrido de outbox y credenciales; 30 s (TRD §7–§8). */
   sweepMs?: number;
-  /** Encola `event.process` en la transacción del outbox (`Jobs.enqueueEventProcess`). La cola la
+  /** Encola los jobs del evento en la transacción del outbox (`Jobs.enqueueEvent`). La cola la
    * arranca y la para quien crea el worker, después de `stop()`. */
-  enqueue: Jobs["enqueueEventProcess"];
+  enqueue: Jobs["enqueueEvent"];
 }
 
 export interface Worker {
@@ -190,6 +193,22 @@ export function startWorker(options: WorkerOptions): Worker {
     return running;
   };
 
+  /** Cierra las sesiones de foco que llegaron a cero y no tienen job (TRD §11). Si a la vez corre su
+   * job, solo una de las dos la cierra. */
+  let closing = false;
+  const closeOverdue = async () => {
+    if (closing) return;
+    closing = true;
+    try {
+      for (const timer of await overdueFocus(db, undefined)) {
+        if (stopped) return;
+        await completeFocus(db, timer).catch(report("cerrar una sesión de foco vencida"));
+      }
+    } finally {
+      closing = false;
+    }
+  };
+
   /** Al arrancar, al recuperar LISTEN y en cada barrido: lo confirmado sin aviso no llegó por
    * NOTIFY. Si las comprobaciones fallan, se cierran todos los sockets y cada cliente vuelve a pasar
    * por el handshake; así la compuerta puede abrirse sin dejar a nadie sin revalidar. */
@@ -207,7 +226,8 @@ export function startWorker(options: WorkerOptions): Worker {
     }
     // Otra caída durante las comprobaciones: la abrirá la siguiente puesta al día.
     if (started === generation) openGate();
-    await drain();
+    // A la vez: una cuenta ocupada no retrasa la entrega de los demás eventos.
+    await Promise.all([drain(), closeOverdue().catch(report("sesiones de foco vencidas"))]);
   };
 
   const server = Bun.serve<SocketData>({

@@ -1,11 +1,14 @@
 // adv.pomodoro.concurrent-start y otras carreras sobre una misma sesión, con conexiones de verdad.
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
+import { addProject } from "../../../test/work";
 import { clearFocus, passMinutes, sessionsOf } from "../../../test/focus";
 import { session, token } from "../../../test/invitations";
 import { createPgTestDb, waitForBackend } from "../../../test/pg";
 import { pgWorkspace } from "../../../test/pg-workspace";
 import { addBoard, addTask } from "../../../test/work";
+import { NotFound } from "../../errors";
+import { completeFocus } from "./complete";
 import { pauseFocus } from "./pause";
 import { resumeFocus } from "./resume";
 import { startFocus } from "./start";
@@ -107,6 +110,87 @@ test("un inicio que tarda no se salta el foco que otro cliente completa entretan
   } finally {
     await db.execute(sql`DROP FUNCTION slow_cli() CASCADE`);
   }
+});
+
+test("un job que ya se está ejecutando al pausar no cierra la sesión reanudada", async () => {
+  const actor = session(me);
+  const { session: started } = await startFocus(db, { actor, kind: "focus" });
+  const old = { sessionId: started!.id, generation: 0 };
+  await passMinutes(db, me, 20);
+  // La pausa tiene su turno y aún no ha confirmado cuando llega el job.
+  await db.execute(sql`CREATE FUNCTION slow_pause() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$`);
+  await db.execute(sql`CREATE TRIGGER slow_pause BEFORE INSERT ON pomodoro_pauses
+    FOR EACH ROW EXECUTE FUNCTION slow_pause()`);
+  try {
+    const pausing = pauseFocus(db, { actor });
+    await waitForBackend(db, "PgSleep");
+    const job = completeFocus(db, old);
+    await waitForBackend(db, "advisory");
+    await pausing;
+    expect(await job).toEqual({ completed: false, retryAt: null });
+  } finally {
+    await db.execute(sql`DROP FUNCTION slow_pause() CASCADE`);
+  }
+  await resumeFocus(db, { actor });
+  await passMinutes(db, me, 10);
+  expect(await completeFocus(db, old)).toEqual({ completed: false, retryAt: null });
+  expect((await completeFocus(db, { ...old, generation: 2 })).completed).toBe(true);
+});
+
+test("si la tarea pasa a un proyecto que ya no puede leer mientras empieza, no existe", async () => {
+  const board = await addBoard(db, { workspaceId, projectId });
+  const task = await addTask(db, {
+    workspaceId,
+    boardId: board.boardId,
+    columnId: board.columns.active,
+  });
+  const hidden = await addBoard(db, {
+    workspaceId,
+    projectId: await addProject(db, { workspaceId }),
+  });
+  const { rows } = await db.execute<{ id: string }>(
+    sql`INSERT INTO "user" (name, email, handle, email_verified)
+        VALUES ('invi', 'invi@foco.test', 'invi', true) RETURNING id`,
+  );
+  const guest = rows[0]!.id;
+  await db.execute(sql`INSERT INTO member (organization_id, user_id, role)
+                       VALUES (${workspaceId}, ${guest}, 'guest')`);
+  await db.execute(sql`INSERT INTO grants (user_id, workspace_id, resource_type, resource_id, level,
+                       granted_by) VALUES (${guest}, ${workspaceId}, 'project', ${projectId}, 'view', ${me})`);
+  let starting: Promise<unknown> = Promise.resolve();
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT 1 FROM tasks WHERE id = ${task.id} FOR UPDATE`);
+    starting = startFocus(db, { actor: session(guest), kind: "focus", taskId: task.id });
+    starting.catch(() => undefined);
+    await waitForBackend(db, "transactionid");
+    await tx.execute(sql`UPDATE tasks SET board_id = ${hidden.boardId},
+                         column_id = ${hidden.columns.active} WHERE id = ${task.id}`);
+  });
+  const failure = await starting.catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(NotFound);
+  expect(await sessionsOf(db, guest)).toEqual([]);
+});
+
+test("si la tarea se va a la papelera mientras empieza, no se liga a ella", async () => {
+  const board = await addBoard(db, { workspaceId, projectId });
+  const task = await addTask(db, {
+    workspaceId,
+    boardId: board.boardId,
+    columnId: board.columns.active,
+  });
+  let starting: Promise<unknown> = Promise.resolve();
+  await db.transaction(async (tx) => {
+    // El mismo bloqueo que toma `tasks.trash`.
+    await tx.execute(sql`SELECT 1 FROM tasks WHERE id = ${task.id} FOR NO KEY UPDATE`);
+    starting = startFocus(db, { actor: session(me), kind: "focus", taskId: task.id });
+    starting.catch(() => undefined);
+    await waitForBackend(db, "transactionid");
+    await tx.execute(sql`UPDATE tasks SET deleted_at = now() WHERE id = ${task.id}`);
+  });
+  const failure = await starting.catch((error: unknown) => error);
+  expect(failure).toMatchObject({ name: "Conflict", reason: "task_trashed" });
+  expect(await sessionsOf(db, me)).toEqual([]);
 });
 
 test("pausar mientras se borra el workspace de la tarea no se bloquea: la sesión sigue sin ella", async () => {

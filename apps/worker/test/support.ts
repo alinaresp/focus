@@ -6,6 +6,7 @@ import type { ServerMessage } from "@foco/core/realtime-protocol";
 import { APP_URL, createTestAuth } from "../../../packages/core/test/auth";
 import { addGrantableResources } from "../../../packages/core/test/work";
 import { createPgTestDb } from "../../../packages/core/test/pg";
+import { handleJobs } from "../src/jobs";
 import { startWorker, type Worker } from "../src/worker";
 
 export { APP_URL };
@@ -20,6 +21,7 @@ export async function setUp(options: { listen: boolean }) {
   const log = createLogger({ service: "worker", level: "silent" });
   const jobs = createJobs(db.url, { log });
   await jobs.start();
+  await handleJobs(jobs, { db, log });
   const worker = startWorker({
     db,
     auth: t.auth,
@@ -31,7 +33,7 @@ export async function setUp(options: { listen: boolean }) {
     listenUrl: options.listen ? db.url : null,
     // El barrido periódico no interviene: los tests lo llaman (reloj simulado) o prueban el aviso.
     sweepMs: 3_600_000,
-    enqueue: jobs.enqueueEventProcess,
+    enqueue: jobs.enqueueEvent,
   });
   const url = `ws://127.0.0.1:${worker.port}/ws`;
 

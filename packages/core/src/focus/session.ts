@@ -34,16 +34,24 @@ export async function serverNow(tx: Tx): Promise<Temporal.Instant> {
   return Temporal.Instant.from(result.rows[0].now);
 }
 
-const isActive = (userId: string) =>
-  and(eq(pomodoroSessions.userId, userId), inArray(pomodoroSessions.status, [...ACTIVE_STATUSES]));
+/** De quién es la sesión que se busca: la activa de una cuenta o una concreta, si sigue activa. */
+export type SessionOwner = { userId: string } | { sessionId: string };
+
+const isActive = (owner: SessionOwner) =>
+  and(
+    "userId" in owner
+      ? eq(pomodoroSessions.userId, owner.userId)
+      : eq(pomodoroSessions.id, owner.sessionId),
+    inArray(pomodoroSessions.status, [...ACTIVE_STATUSES]),
+  );
 
 /** La sesión activa de la cuenta, con sus pausas. */
 export async function activeSession(
   tx: Tx,
-  userId: string,
+  owner: SessionOwner,
   options: { lock?: boolean } = {},
 ): Promise<StoredSession | null> {
-  const query = tx.select().from(pomodoroSessions).where(isActive(userId));
+  const query = tx.select().from(pomodoroSessions).where(isActive(owner));
   const [row] = await (options.lock === true ? query.for("no key update") : query);
   if (row === undefined) return null;
   const pauses = await tx
@@ -66,7 +74,7 @@ export async function activeSession(
  */
 export async function lockActiveSession(tx: Tx, userId: string): Promise<StoredSession | null> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`foco.focus:${userId}`}))`);
-  const seen = await activeSession(tx, userId);
+  const seen = await activeSession(tx, { userId });
   if (seen !== null && seen.workspaceId !== null) {
     await tx
       .select({ id: organization.id })
@@ -74,7 +82,7 @@ export async function lockActiveSession(tx: Tx, userId: string): Promise<StoredS
       .where(eq(organization.id, seen.workspaceId))
       .for("key share");
   }
-  return activeSession(tx, userId, { lock: true });
+  return activeSession(tx, { userId }, { lock: true });
 }
 
 /** Ahora, sin ir nunca hacia atrás respecto a las marcas de la sesión (un ajuste del reloj). */
@@ -194,4 +202,38 @@ export async function closeSession(
     .set({ status, endedAt })
     .where(eq(pomodoroSessions.id, session.id));
   await emitSession(ctx, `pomodoro.${status}`, { ...session, status, endedAt }, at, actor);
+}
+
+/** Abre una sesión en `at` y emite; `null` si la cuenta ya tiene una activa. */
+export async function openSession(
+  ctx: WriteContext,
+  input: {
+    userId: string;
+    kind: SessionKind;
+    cycleIndex: number;
+    minutes: number;
+    task: { taskId: string; workspaceId: string } | null;
+    at: Temporal.Instant;
+    actor: EventActor;
+  },
+): Promise<StoredSession | null> {
+  const { userId, kind, cycleIndex, minutes, task, at, actor } = input;
+  const [row] = await ctx.tx
+    .insert(pomodoroSessions)
+    .values({
+      userId,
+      workspaceId: task?.workspaceId ?? null,
+      taskId: task?.taskId ?? null,
+      kind,
+      plannedMinutes: minutes,
+      startedAt: at.toString(),
+      actorClient: actor.client,
+      cycleIndex,
+    })
+    .onConflictDoNothing()
+    .returning();
+  if (row === undefined) return null;
+  const session = { ...row, pauses: [] };
+  await emitSession(ctx, "pomodoro.started", session, at, actor);
+  return session;
 }

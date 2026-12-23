@@ -36,7 +36,7 @@ export interface DrainOptions {
   batch?: number;
   /** Un evento que no valida con el catálogo: se avisa y su fila se borra para no atascar la cola. */
   onInvalid: (eventId: string, problem: string) => void;
-  /** Encola el evento con la transacción de la pasada (`Jobs.enqueueEventProcess`). Obligatorio:
+  /** Encola el evento con la transacción de la pasada (`Jobs.enqueueEvent`). Obligatorio:
    * ningún consumidor puede borrar filas sin encolar. */
   enqueue: (tx: Tx, event: StoredEvent) => Promise<void>;
 }

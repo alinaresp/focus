@@ -53,7 +53,7 @@ async function emitDeleted(count: number): Promise<string[]> {
 const noInvalid = () => {
   throw new Error("ningún evento debería ser inválido");
 };
-const enqueue: Jobs["enqueueEventProcess"] = (tx, event) => jobs.enqueueEventProcess(tx, event);
+const enqueue: Jobs["enqueueEvent"] = (tx, event) => jobs.enqueueEvent(tx, event);
 /** Jobs `event.process` de cada evento, en cualquier estado. */
 async function enqueued(ids: readonly string[]): Promise<number[]> {
   const counts: number[] = [];
@@ -301,7 +301,7 @@ describe("si pg-boss no crea el job", () => {
       await expect(
         drainOutbox(other, async () => undefined, {
           onInvalid: noInvalid,
-          enqueue: (tx, event) => shortJobs.enqueueEventProcess(tx, event),
+          enqueue: (tx, event) => shortJobs.enqueueEvent(tx, event),
         }),
       ).rejects.toThrow("no se encoló");
       expect(await other.select().from(eventOutbox)).toHaveLength(2);

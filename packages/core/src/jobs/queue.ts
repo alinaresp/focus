@@ -7,9 +7,13 @@ import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "../db/client";
 import { errorDiagnostics } from "../error-diagnostics";
+import type { StoredEvent } from "../events/outbox";
+import { runningTimer } from "../focus/timer";
 import type { createLogger } from "../log";
 
 export const EVENT_PROCESS = "event.process";
+/** Cierra una sesión de foco al llegar a cero (TRD §11). */
+export const FOCUS_COMPLETE = "pomodoro.complete";
 
 /** Carga de `event.process`: el evento se relee de `events` al procesarlo. */
 export const eventProcessData = z.object({
@@ -18,21 +22,38 @@ export const eventProcessData = z.object({
 });
 export type EventProcessData = z.infer<typeof eventProcessData>;
 
+/** Carga de `pomodoro.complete`: una sesión en una generación de su temporizador. */
+export const focusCompleteData = z.object({
+  sessionId: z.uuid(),
+  generation: z.number().int().nonnegative(),
+});
+export type FocusCompleteData = z.infer<typeof focusCompleteData>;
+
+/** Un solo job por tramo, aunque varios eventos atrasados vean la misma generación. */
+const timerKey = (timer: FocusCompleteData) => `${timer.sessionId}:${timer.generation}`;
+
 export interface JobsOptions {
   log: ReturnType<typeof createLogger>;
   /** Conexiones propias de pg-boss (sondeo y mantenimiento); las del encolado son del outbox. */
   max?: number;
-  /** Sondeo de `event.process` (TRD §7: 1 s, para que los avisos lleguen rápido). */
+  /** Sondeo de cada cola (TRD §7: 1 s, para que avisos y fin de sesión lleguen rápido). */
   pollingIntervalSeconds?: number;
 }
+
+export type QueuedEvent = Pick<StoredEvent, "id" | "seq" | "type" | "payload">;
 
 export interface Jobs {
   start(): Promise<void>;
   stop(): Promise<void>;
-  /** Encola `event.process` dentro de `tx`: si la transacción se deshace, el job también. */
-  enqueueEventProcess(tx: Tx, event: { id: string; seq: number }): Promise<void>;
+  /** Encola los jobs de un evento dentro de `tx` (si se deshace, ellos también): `event.process`
+   * siempre y, si una sesión de foco echa a andar, `pomodoro.complete` para cuando llegue a cero. */
+  enqueueEvent(tx: Tx, event: QueuedEvent): Promise<void>;
   /** Procesa `event.process`; un job cuya carga no valida falla sin llamar a `handler`. */
   onEventProcess(handler: (data: EventProcessData) => Promise<void>): Promise<void>;
+  /** Procesa `pomodoro.complete`; si `handler` devuelve `retryAt`, lo reprograma para entonces. */
+  onFocusComplete(
+    handler: (data: FocusCompleteData) => Promise<{ retryAt: string | null }>,
+  ): Promise<void>;
 }
 
 export function createJobs(url: string, options: JobsOptions): Jobs {
@@ -56,11 +77,19 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
     async start() {
       await boss.start();
       await boss.createQueue(EVENT_PROCESS);
+      // Un fallo de la base no deja una sesión sin cerrar: reintenta durante unos minutos.
+      // `short`: con la misma clave, un solo job en espera (TRD H9).
+      await boss.createQueue(FOCUS_COMPLETE, {
+        policy: "short",
+        retryLimit: 10,
+        retryBackoff: true,
+        retryDelayMax: 60,
+      });
     },
     async stop() {
       await boss.stop({ graceful: true, timeout: 5_000 });
     },
-    async enqueueEventProcess(tx, event) {
+    async enqueueEvent(tx, event) {
       const data: EventProcessData = { eventId: event.id, seq: event.seq };
       // node-postgres y PGlite devuelven `rows`; el tipo genérico de Drizzle no lo sabe.
       const inTx = {
@@ -68,8 +97,20 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
           (await tx.execute(query as SQL)) as unknown as { rows: unknown[] },
       };
       // `null`: una política de la cola descartó el job. Sin job no se puede borrar la fila.
-      const id = await boss.send(EVENT_PROCESS, data, { db: fromDrizzle(inTx, sql) });
+      const db = fromDrizzle(inTx, sql);
+      const id = await boss.send(EVENT_PROCESS, data, { db });
       if (id === null) throw new Error(`event.process no se encoló (evento ${event.id})`);
+      if (event.type !== "pomodoro.started" && event.type !== "pomodoro.resumed") return;
+      // La sesión como está ahora: si ya se pausó o se cerró, no hay nada que programar.
+      const { sessionId } = event.payload as { sessionId: string };
+      const timer = await runningTimer(tx, sessionId);
+      if (timer === null) return;
+      const complete: FocusCompleteData = { sessionId, generation: timer.generation };
+      await boss.send(FOCUS_COMPLETE, complete, {
+        db,
+        startAfter: timer.at,
+        singletonKey: timerKey(complete),
+      });
     },
     async onEventProcess(handler) {
       await boss.work(
@@ -79,6 +120,23 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
         { pollingIntervalSeconds: options.pollingIntervalSeconds ?? 1, burstWhenBatchFull: true },
         async (jobs) => {
           for (const job of jobs) await handler(eventProcessData.parse(job.data));
+        },
+      );
+    },
+    async onFocusComplete(handler) {
+      await boss.work(
+        FOCUS_COMPLETE,
+        { pollingIntervalSeconds: options.pollingIntervalSeconds ?? 1, burstWhenBatchFull: true },
+        async (jobs) => {
+          for (const job of jobs) {
+            const data = focusCompleteData.parse(job.data);
+            const { retryAt } = await handler(data);
+            if (retryAt === null) continue;
+            await boss.send(FOCUS_COMPLETE, data, {
+              startAfter: retryAt,
+              singletonKey: timerKey(data),
+            });
+          }
         },
       );
     },

@@ -8,7 +8,7 @@ import { activeSession } from "../src/focus/session";
 /** Como si hubieran pasado `minutes` minutos desde la última marca de la sesión activa. */
 export async function passMinutes(db: Db, userId: string, minutes: number): Promise<void> {
   await db.transaction(async (tx) => {
-    const session = await activeSession(tx, userId);
+    const session = await activeSession(tx, { userId });
     if (session === null) throw new Error("no hay sesión activa");
     const back = Temporal.Duration.from({ seconds: Math.round(minutes * 60) });
     const earlier = (mark: string) => Temporal.Instant.from(mark).subtract(back).toString();
