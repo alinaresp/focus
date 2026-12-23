@@ -261,6 +261,10 @@
   "shell": {
     "navLabel": "Navegación principal",
     "myTasks": "Mis tareas",
+    "sections": "Secciones",
+    "board": "Tablero",
+    "list": "Lista",
+    "me": "Yo",
     "settings": "Ajustes del workspace",
     "trash": "Papelera",
     "workspaces": "Tus workspaces",

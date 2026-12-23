@@ -35,6 +35,7 @@ import { CardSlot, ColumnTarget, dropPlace, isCardDrag } from "./drag";
 import { type MoveChoice, MoveDialog } from "./move-dialog";
 import type { SendQueue } from "./send-queue";
 import { isTrashKey, isTyping, useShortcutPrefs } from "./shortcuts";
+import { ColumnDots } from "./column-dots";
 import { Relocation } from "./relocation";
 import { TaskCardView } from "./task-card";
 import type { CardPerson } from "./task-meta";
@@ -257,6 +258,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   // Las tarjetas no se mueven bajo el puntero mientras se arrastra una. En su propio efecto: el de
   // arriba se rehace si el tablero se pinta a mitad del arrastre, y soltaría lo retenido.
   useEffect(() => {
+    const element = scroller.current;
     const tasks = trpc.tasks.pathFilter();
     let release: (() => void) | null = null;
     let interrupted = false;
@@ -270,13 +272,18 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       canMonitor: ({ source }) => isCardDrag(source.data, instance),
       onDragStart: () => {
         release ??= holdRefresh();
+        // El ajuste a columna del móvil frenaría el desplazamiento automático del arrastre.
+        element?.setAttribute("data-dragging", "");
         // Una lectura que ya viajaba llegaría a mitad del arrastre: se repite al soltar.
         if (queryClient.isFetching(tasks) === 0) return;
         interrupted = true;
         void queryClient.cancelQueries(tasks);
       },
       // Tras soltar: si se movió algo, su envío ya retiene por su cuenta.
-      onDrop: () => void setTimeout(settle),
+      onDrop: () => {
+        element?.removeAttribute("data-dragging");
+        setTimeout(settle);
+      },
     });
     return () => {
       stop();
@@ -742,7 +749,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div data-board-view="" className="flex min-h-0 flex-1 flex-col gap-3 max-md:min-h-40">
       {board.board.archived ? <p className="text-muted-foreground">{t("archived")}</p> : null}
       {board.truncated ? <FormMessage kind="info">{t("truncated")}</FormMessage> : null}
       {/* Un fallo sin editor abierto (reordenar columnas) se explica aquí. */}
@@ -757,7 +764,8 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         aria-label={t("columns")}
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región desplazable
         tabIndex={0}
-        className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto overscroll-x-contain pb-4"
+        // `relative`: los textos `sr-only` de dentro son absolutos y, sin él, ensanchan la página.
+        className="relative flex min-h-0 flex-1 items-start gap-4 overflow-x-auto overscroll-x-contain max-md:-mx-4 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-4 max-md:px-4 max-md:data-dragging:snap-none md:pb-4"
       >
         <Relocation container={scroller} version={board.tasks} own={ownMove}>
           {board.columns.map((column, index) => {
@@ -769,12 +777,14 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                   <section
                     ref={ref}
                     aria-label={t("columnRegion", { column: column.name })}
-                    className={`bg-background flex w-72 shrink-0 flex-col gap-2 self-stretch rounded-surface outline-2 outline-offset-4 ${
+                    className={`bg-background flex shrink-0 flex-col gap-2 self-stretch rounded-surface outline-2 max-md:w-[calc(100%-28px)] max-md:snap-start max-md:scroll-pt-13 max-md:overflow-y-auto max-md:-outline-offset-2 md:w-72 md:outline-offset-4 ${
                       over ? "outline-primary outline-dashed" : "outline-transparent"
                     }`}
                   >
                     <header
-                      className={`flex items-center gap-1 rounded-control ${over ? "bg-muted" : ""}`}
+                      className={`flex items-center gap-1 rounded-control max-md:sticky max-md:top-0 max-md:z-20 ${
+                        over ? "bg-muted" : "bg-background"
+                      }`}
                     >
                       <h2 className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
                         <CategoryIcon category={column.category} />
@@ -816,7 +826,12 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                           aria-label={t("columnActions", { column: column.name })}
                           aria-expanded={menuOpen}
                           aria-controls={`${prefix}-acciones-${column.id}`}
-                          onClick={() => setMenu(menuOpen ? null : column.id)}
+                          onClick={(event) => {
+                            setMenu(menuOpen ? null : column.id);
+                            // En móvil la cabecera sigue a la vista con la columna bajada, y el menú
+                            // se abre arriba del todo.
+                            event.currentTarget.closest("section")?.scrollTo({ top: 0 });
+                          }}
                         >
                           <MoreHorizontal aria-hidden="true" className="size-5" />
                         </button>
@@ -881,6 +896,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                                   card={card}
                                   people={people}
                                   dragging={dragging}
+                                  draggable={write}
                                   actions={
                                     write ? (
                                       <button
@@ -943,7 +959,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
           })}
         </Relocation>
         {manageColumns ? (
-          <div className="flex w-72 shrink-0 flex-col gap-2">
+          <div className="flex shrink-0 flex-col gap-2 max-md:w-[calc(100%-28px)] max-md:snap-start md:w-72">
             {editing?.kind === "new-column" ? (
               editor(null)
             ) : (
@@ -959,6 +975,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
           </div>
         ) : null}
       </section>
+      <ColumnDots scroller={scroller} count={board.columns.length} />
       {(() => {
         const card = board.tasks.find((task) => task.id === moveFor);
         return card === undefined || !write ? null : (

@@ -1,0 +1,66 @@
+"use client";
+
+// Navegación inferior en móvil (DESIGN-SYSTEM §5): Tablero, Lista y Yo; Foco llega en F2 y Buscar en
+// F3. Tablero y Lista llevan al tablero abierto o, fuera de uno, al último que se abrió. Va al final de
+// la página y se queda pegada abajo: nada queda detrás de ella. La de un guest es otra (F3-T02).
+import type { WorkspaceStructure } from "@foco/core";
+import { CircleUserRound, Columns3, List } from "lucide-react";
+import { useTranslations } from "next-intl";
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { HomeLink } from "../api/home-link";
+import { useLastBoard } from "../board/last-board";
+import { boardLinks } from "./boards";
+
+const itemClass =
+  "flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground " +
+  "aria-[current=page]:font-semibold aria-[current=page]:text-link";
+
+export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
+  const t = useTranslations("shell");
+  const pathname = usePathname();
+  const list = useSearchParams().get("vista") === "lista";
+  const last = useLastBoard(structure.slug, boardLinks(structure));
+  // El abierto puede ser de un proyecto archivado: también tiene su lista.
+  const open = boardLinks(structure, { archived: true }).find((board) => board.path === pathname);
+  const board = open ?? last;
+  return (
+    <nav
+      aria-label={t("sections")}
+      className="border-border bg-card sticky bottom-0 z-20 shrink-0 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      <ul className="flex">
+        {board === null ? null : (
+          <>
+            <li className="flex-1">
+              <Link
+                href={board.path}
+                className={itemClass}
+                aria-current={open !== undefined && !list ? "page" : undefined}
+              >
+                <Columns3 aria-hidden="true" className="size-5" />
+                {t("board")}
+              </Link>
+            </li>
+            <li className="flex-1">
+              <Link
+                href={`${board.path}?vista=lista`}
+                className={itemClass}
+                aria-current={open !== undefined && list ? "page" : undefined}
+              >
+                <List aria-hidden="true" className="size-5" />
+                {t("list")}
+              </Link>
+            </li>
+          </>
+        )}
+        <li className="flex-1">
+          <HomeLink className={itemClass} aria-current={pathname === "/me" ? "page" : undefined}>
+            <CircleUserRound aria-hidden="true" className="size-5" />
+            {t("me")}
+          </HomeLink>
+        </li>
+      </ul>
+    </nav>
+  );
+}

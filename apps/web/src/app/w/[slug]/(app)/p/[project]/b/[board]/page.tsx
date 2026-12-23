@@ -57,7 +57,7 @@ export default async function BoardPage(props: Params) {
       <nav aria-label={t("breadcrumb")}>
         <Link
           href={projectPath(structure.slug, project.slug)}
-          className="text-link inline-flex min-h-11 items-center text-sm underline wrap-anywhere"
+          className="text-link inline-flex min-h-11 min-w-11 items-center text-sm underline wrap-anywhere"
         >
           <span data-user-content>{project.name}</span>
         </Link>
@@ -68,12 +68,20 @@ export default async function BoardPage(props: Params) {
         </h1>
         <div className="flex flex-wrap items-center gap-2">
           <Presence channel={boardChannel(boardId)} />
-          <Link href="/ajustes/atajos" className={buttonClass("ghost")}>
+          {/* En móvil está en Mis tareas, a la que un guest no llega. */}
+          <Link
+            href="/ajustes/atajos"
+            className={buttonClass("ghost", structure.role === "guest" ? "" : "max-md:hidden")}
+          >
             {t("shortcutsLink")}
           </Link>
         </div>
       </div>
-      <ViewSwitch href={boardPath(structure.slug, project.slug, board.slug)} view={view} />
+      <ViewSwitch
+        href={boardPath(structure.slug, project.slug, board.slug)}
+        view={view}
+        inBottomNav={structure.role !== "guest"}
+      />
       {loaded.filters === null ? (
         <BoardView boardId={boardId} initial={loaded.list} />
       ) : (

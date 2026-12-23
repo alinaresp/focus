@@ -40,7 +40,7 @@ const isPriority = (value: string): value is Priority =>
   (PRIORITIES as readonly string[]).includes(value);
 
 const selectClass = "border-input bg-card min-h-12 w-full rounded-control border px-3";
-const inlineLink = "text-link inline-flex min-h-11 items-center underline wrap-anywhere";
+const inlineLink = "text-link inline-flex min-h-11 min-w-11 items-center underline wrap-anywhere";
 
 /** Copia la clave o el enlace, y lo dice. */
 function CopyButtons({ taskKey }: { taskKey: string }) {

@@ -8,10 +8,19 @@ const linkClass =
   "aria-[current=page]:bg-brand-soft aria-[current=page]:text-on-brand-soft " +
   "aria-[current=page]:font-semibold";
 
-export function ViewSwitch({ href, view }: { href: string; view: "board" | "list" }) {
+export function ViewSwitch({
+  href,
+  view,
+  inBottomNav,
+}: {
+  href: string;
+  view: "board" | "list";
+  /** En móvil ya lo ofrece la navegación inferior. */
+  inBottomNav: boolean;
+}) {
   const t = useTranslations("board");
   return (
-    <nav aria-label={t("views")} className="flex gap-1">
+    <nav aria-label={t("views")} className={`flex gap-1 ${inBottomNav ? "max-md:hidden" : ""}`}>
       <Link href={href} className={linkClass} aria-current={view === "board" ? "page" : undefined}>
         <Columns3 aria-hidden="true" className="size-5" />
         {t("viewBoard")}

@@ -10,6 +10,7 @@ import {
   dropTargetForElements,
 } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
+import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 export type Edge = "top" | "bottom";
@@ -122,7 +123,7 @@ export function ColumnTarget({
   useEffect(() => {
     const element = ref.current;
     if (element === null || !enabled) return;
-    return dropTargetForElements({
+    const target = dropTargetForElements({
       element,
       canDrop: ({ source }) => isCardDrag(source.data, board),
       getData: () => ({ kind: COLUMN_TARGET, columnId }),
@@ -130,6 +131,26 @@ export function ColumnTarget({
       onDragLeave: () => setOver(false),
       onDrop: () => setOver(false),
     });
+    // En móvil cada columna se desplaza por dentro; en los demás anchos, la página. El ancho puede
+    // cambiar con el tablero abierto.
+    const mobile = window.matchMedia("(width < 48rem)");
+    let stop: (() => void) | null = null;
+    const sync = () => {
+      stop?.();
+      stop = mobile.matches
+        ? autoScrollForElements({
+            element,
+            canScroll: ({ source }) => isCardDrag(source.data, board),
+          })
+        : null;
+    };
+    sync();
+    mobile.addEventListener("change", sync);
+    return () => {
+      mobile.removeEventListener("change", sync);
+      stop?.();
+      target();
+    };
   }, [board, columnId, enabled]);
   return children({ ref, over });
 }

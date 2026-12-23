@@ -11,6 +11,16 @@
   html.dark {
     color-scheme: dark;
   }
+  /* Lo que recibe el foco no queda debajo de la navegación inferior del móvil (WCAG 2.4.11). */
+  @media (width < 48rem) {
+    html {
+      scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
+    /* Al llegar arriba en una columna, el gesto no recarga la página (DESIGN-SYSTEM §5). */
+    html:has([data-board-view]) {
+      overscroll-behavior-y: contain;
+    }
+  }
   /* Inputs a 16 px: iOS no hace zoom al enfocarlos (DESIGN-SYSTEM §3). */
   input,
   select,

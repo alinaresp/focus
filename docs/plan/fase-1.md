@@ -220,9 +220,10 @@ prd: docs/PRD.md
 **Objetivo:** que F1 funcione en móvil y con tema oscuro, con C4 y C5 verificados y la fase cerrada.
 
 #### F1-T23 · Diseño móvil
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** a menos de 768 px, una columna por pantalla con `scroll-snap`, navegación inferior (Tablero, Lista, Yo), hojas inferiores y arrastre táctil; sin scroll horizontal de página ([DESIGN-SYSTEM §5](../DESIGN-SYSTEM.md#5-puntos-de-corte-y-estructura-de-la-app)). La siguiente columna asoma y hay puntos de paginación; la navegación inferior respeta la safe-area.
 - **Tests primero:** `mobile.touch-targets-min-size`, `a11y.axe-pages` (375, 412 y 768 px).
+- **Nota:** la emulación de Chromium no inicia un arrastre con la pulsación larga, ni en una página mínima. El E2E arrastra con el puntero sobre la disposición de móvil; el gesto con el dedo se comprueba en F1-T26 (§4, hallazgo 6).
 - **Commit:** `feat(web): 📱 mostrar una columna por pantalla en móvil`
 
 #### F1-T24 · Tema oscuro y movimiento reducido
@@ -256,6 +257,7 @@ Ninguna hipótesis del [TRD §16](../TRD.md#16-hipótesis-por-verificar) se veri
 | 3 | F1-T21: el [FLUJO §7](../FLUJO.md) dice que sin conexión las mutaciones se desactivan con explicación. Hoy sale «Reconectando…» y cada cambio que falla lo explica con «Reintentar», pero los controles siguen activos: desactivarlos cortaría a quien está escribiendo y dejaría la app en solo lectura si solo falla el tiempo real. | Decisión del autor: se cambia el FLUJO o se desactivan los controles, con su E2E. | F1-T26 |
 | 4 | F1-T21: el FLUJO («Estados comunes») pide una hoja «Vuelve a entrar» que conserve la ruta y el borrador al caducar la sesión. Hoy el chip lo avisa sin tocar el borrador y su enlace conserva la ruta, pero al seguirlo el borrador se pierde. | Hoja que entra sin salir de la página, con un E2E que conserva el borrador; o el FLUJO se ajusta. | F1-T26 |
 | 5 | F1-T21: el límite por IP de Better Auth cuenta los intentos seguidos y solo vuelve a cero tras 60 s sin ninguno. Los «10 por minuto» de entradas y altas ([TRD](../TRD.md), D19) pueden bloquear a una oficina con una sola IP sin que nadie pase de ese ritmo. | Test con 11 entradas correctas desde una IP a ritmo menor que el límite: o pasan (otro limitador), o el TRD dice cómo cuenta. | F1-T26 |
+| 6 | F1-T23: el arrastre con el dedo (pulsación larga) no se puede automatizar en la emulación de Chromium; el E2E cubre el arrastre con puntero a 375 px. | En la prueba con un teléfono real: la pulsación larga levanta la tarjeta sin abrir el menú del enlace ni seleccionar texto, el borde trae la columna siguiente y se suelta en ella. | F1-T26 |
 
 ## §5. Checklist de salida
 

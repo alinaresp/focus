@@ -18,6 +18,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useEscape } from "./use-escape";
 import { trashPath } from "./paths";
+import { BottomNav } from "./bottom-nav";
 import { ProjectTree } from "./project-tree";
 import { type WorkspaceOption, WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -84,9 +85,10 @@ export function AppShell({
   return (
     <RealtimeProvider url={wsUrl}>
       <LiveShell structure={structure} workspaces={workspaces} />
-      <ConnectionChip className="fixed top-1 right-4 z-30 hidden md:block" />
+      <ConnectionChip className="fixed top-[calc(0.25rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] z-30 hidden md:block" />
       <ToastProvider>
-        <div className="flex min-h-dvh">
+        {/* En móvil el tablero ocupa justo la pantalla: se desplazan sus columnas, no la página. */}
+        <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top))] max-md:has-[[data-board-view]]:h-[calc(100dvh-env(safe-area-inset-top))]">
           <aside className="border-border bg-card hidden w-66 shrink-0 flex-col gap-4 border-r p-3 lg:flex">
             <nav aria-label={t("navLabel")} className="flex flex-1 flex-col gap-4">
               <WorkspaceSwitcher current={current} workspaces={workspaces} />
@@ -159,7 +161,7 @@ export function AppShell({
           {panel === "rail" ? (
             <div
               id={`${panelId}-rail`}
-              className="border-border bg-card fixed inset-y-0 left-16 z-20 hidden w-66 flex-col gap-2 overflow-y-auto border-r p-3 md:flex lg:hidden"
+              className="border-border bg-card fixed top-[env(safe-area-inset-top)] bottom-0 left-[calc(4rem+env(safe-area-inset-left))] z-20 hidden w-66 flex-col gap-2 overflow-y-auto border-r p-3 md:flex lg:hidden"
             >
               <button
                 type="button"
@@ -174,7 +176,7 @@ export function AppShell({
           ) : null}
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="border-border bg-card flex flex-col gap-2 border-b p-2 md:hidden">
+            <header className="border-border bg-card flex shrink-0 flex-col gap-2 border-b p-2 md:hidden">
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <WorkspaceSwitcher current={current} workspaces={workspaces} />
@@ -196,12 +198,15 @@ export function AppShell({
                 <nav
                   id={`${panelId}-movil`}
                   aria-label={t("navLabel")}
-                  className="flex flex-col gap-2"
+                  className="flex max-h-[60dvh] flex-col gap-2 overflow-y-auto"
                 >
-                  <HomeLink className={navLinkClass} aria-current={here("/me")}>
-                    <ListTodo aria-hidden="true" className="size-5" />
-                    {t("myTasks")}
-                  </HomeLink>
+                  {/* El resto lo tiene en la navegación inferior. */}
+                  {structure.role === "guest" ? (
+                    <HomeLink className={navLinkClass} aria-current={here("/me")}>
+                      <ListTodo aria-hidden="true" className="size-5" />
+                      {t("myTasks")}
+                    </HomeLink>
+                  ) : null}
                   <ProjectTree structure={structure} />
                   <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
                     <Trash2 aria-hidden="true" className="size-5" />
@@ -216,9 +221,10 @@ export function AppShell({
                 </nav>
               ) : null}
             </header>
-            <main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-4 p-4 md:p-8">
+            <main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-4 p-4 max-md:has-[[data-board-view]]:min-h-0 max-md:has-[[data-board-view]]:gap-2 max-md:has-[[data-board-view]]:overflow-y-auto max-md:has-[[data-board-view]]:py-2 md:p-8">
               {children}
             </main>
+            {structure.role === "guest" ? null : <BottomNav structure={structure} />}
           </div>
         </div>
       </ToastProvider>

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { ThemeProvider } from "next-themes";
@@ -29,11 +29,15 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+// Hasta los bordes de la pantalla. `body` deja libres los de arriba y los lados; lo que toca el de
+// abajo, y lo fijo o modal (que no hereda ese margen), suma el suyo.
+export const viewport: Viewport = { viewportFit: "cover" };
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // next-themes pone la clase del tema en <html> antes de hidratar.
     <html lang="es" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
-      <body className="bg-background text-foreground font-sans text-base antialiased">
+      <body className="bg-background text-foreground pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] font-sans text-base antialiased">
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

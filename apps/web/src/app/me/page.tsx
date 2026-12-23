@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { boardPath } from "../../components/shell/paths";
+import { boardLinks } from "../../components/shell/boards";
 import { MyTasksView } from "../../components/my-tasks/my-tasks-view";
 import { buttonClass } from "../../components/ui/button";
 import { ActivateWorkspace } from "../../components/api/activate-workspace";
@@ -28,14 +28,6 @@ export default async function MyTasksPage() {
     loadShell(slug),
     loadFromApi((api) => api.tasks.mine({ workspaceId })),
   ]);
-  const boards = structure.projects
-    .filter((project) => !project.archived)
-    .flatMap((project) =>
-      [...project.boards, ...project.folders.flatMap((folder) => folder.boards)].map((board) => ({
-        path: boardPath(slug, project.slug, board.slug),
-        name: board.name,
-      })),
-    );
   return (
     <AppShell structure={structure} workspaces={workspaces} wsUrl={wsUrl}>
       {home.activate ? (
@@ -54,7 +46,7 @@ export default async function MyTasksPage() {
         key={workspaceId}
         workspaceId={workspaceId}
         slug={slug}
-        boards={boards}
+        boards={boardLinks(structure)}
         initial={mine}
       />
     </AppShell>

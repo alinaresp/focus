@@ -4,7 +4,11 @@ import { type RefObject, useEffect, useRef } from "react";
 
 export const sheetClass =
   "bg-card text-foreground border-border backdrop:bg-overlay mx-0 mt-auto mb-0 w-full max-w-none " +
-  "rounded-t-2xl border p-6 md:m-auto md:max-w-[520px] md:rounded-surface";
+  "rounded-t-sheet border p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] " +
+  "md:m-auto md:max-w-[520px] md:rounded-surface " +
+  // El asa de la hoja, solo en móvil.
+  "before:mx-auto before:-mt-3 before:mb-4 before:block before:h-1 before:w-10 before:rounded-full " +
+  "before:bg-input md:before:hidden";
 
 export function useModal(
   onClose: () => void,

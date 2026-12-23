@@ -88,7 +88,7 @@ function PanelDialog({ task, boardHref }: PanelProps) {
     <dialog
       ref={dialog}
       aria-label={t("panel", { key: task.key })}
-      className="bg-card text-foreground border-border backdrop:bg-overlay m-0 ml-auto h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain p-4 md:w-[420px] md:border-l min-[1440px]:w-[560px]"
+      className="bg-card text-foreground border-border backdrop:bg-overlay m-0 ml-auto h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain p-4 max-md:pl-[max(1rem,env(safe-area-inset-left))] pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] md:w-[420px] md:border-l min-[1440px]:w-[560px]"
     >
       <div className="flex items-center justify-between gap-2">
         <button

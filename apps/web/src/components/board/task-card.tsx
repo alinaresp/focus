@@ -16,6 +16,7 @@ export function TaskCardView({
   card,
   people,
   dragging = false,
+  draggable = false,
   actions = null,
   parentTitle = null,
 }: {
@@ -23,6 +24,8 @@ export function TaskCardView({
   people: ReadonlyMap<string, CardPerson>;
   /** La tarjeta que se arrastra: borde de 2 px en `primary` y opacidad 0,9 (DESIGN-SYSTEM §4). */
   dragging?: boolean;
+  /** Con el dedo, la pulsación larga la arrastra: ni selecciona el texto ni abre el menú del enlace. */
+  draggable?: boolean;
   /** El botón `⋯` de la tarjeta, si quien mira puede actuar sobre ella. */
   actions?: ReactNode;
   /** Fuera de su tablero, el padre de una subtarea va debajo del título. */
@@ -33,7 +36,7 @@ export function TaskCardView({
     <article
       className={`bg-card hover:border-primary relative flex flex-col gap-2 rounded-surface p-3 transition-colors duration-150 ${
         dragging ? "border-primary border-2 opacity-90" : "border-border border"
-      }`}
+      } ${draggable ? "pointer-coarse:select-none [-webkit-touch-callout:none]" : ""}`}
     >
       <div className="-my-2 -mr-2 flex min-h-11 items-center justify-between gap-2">
         <p className="text-muted-foreground font-mono text-xs tabular-nums" data-user-content>

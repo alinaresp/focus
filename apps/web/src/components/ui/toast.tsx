@@ -132,7 +132,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <output className="fixed inset-x-4 bottom-4 z-50 flex flex-col items-stretch gap-2 md:right-4 md:left-auto md:w-96">
+      <output className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-stretch gap-2 md:right-[calc(1rem+env(safe-area-inset-right))] md:bottom-4 md:left-auto md:w-96">
         <span className="sr-only">{spoken}</span>
         <ul className="flex flex-col gap-2">
           {items.map((item) => (

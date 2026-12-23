@@ -129,7 +129,7 @@ export function ListTable({
               scroll={false}
               dir="auto"
               // Bajo la cabecera fija no quedaría a la vista al recibir el foco (WCAG 2.4.11).
-              className="line-clamp-2 min-h-6 scroll-mt-20 font-semibold wrap-anywhere [unicode-bidi:isolate] hover:underline"
+              className="line-clamp-2 min-h-6 scroll-mt-20 pointer-coarse:min-h-11 font-semibold wrap-anywhere [unicode-bidi:isolate] hover:underline"
               data-user-content
             >
               {card.title}
