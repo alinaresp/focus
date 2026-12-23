@@ -2,7 +2,7 @@
 // migración sobre PGlite.
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
-import { createTestDb, sqlState, SQLSTATE, type TestDb } from "../../test/db";
+import { pgFailure, createTestDb, sqlState, SQLSTATE, type TestDb } from "../../test/db";
 import { createWorld, type World } from "../../test/fixtures/world";
 import type { Tx } from "../db/client";
 import { eventOutbox, events } from "../db/schema/events";
@@ -228,6 +228,37 @@ describe("tabla events", () => {
           sql`INSERT INTO events (type, actor_id, actor_client, payload) VALUES ('pomodoro.started', ${world.people.owner}, 'cli', '{}')`,
         ),
       ),
+    ).toBeUndefined();
+  });
+
+  test("un evento de foco lleva siempre su cuenta y, con tarea, su workspace", async () => {
+    const { foc } = world.workspaces;
+    const { owner } = world.people;
+    const { tablero } = world.work.boards;
+    const insert = (input: {
+      workspace?: string;
+      board?: string;
+      task?: string;
+      actor?: string;
+      client?: string;
+    }) =>
+      pgFailure(() =>
+        db.execute(
+          sql`INSERT INTO events (workspace_id, board_id, task_id, type, actor_id, actor_client, payload)
+              VALUES (${input.workspace ?? null}, ${input.board ?? null}, ${input.task ?? null},
+                      'pomodoro.completed', ${input.actor ?? null}, ${input.client ?? "system"}, '{}')`,
+        ),
+      );
+    const task = world.work.tasks.portada.id;
+    const noActor = { code: SQLSTATE.checkViolation, constraint: "events_focus_actor_present" };
+    expect(await insert({})).toEqual(noActor);
+    expect(await insert({ workspace: foc, task })).toEqual(noActor);
+    const unscoped = { code: SQLSTATE.checkViolation, constraint: "events_account_scope" };
+    expect(await insert({ actor: owner, task })).toEqual(unscoped);
+    expect(await insert({ actor: owner, board: tablero.boardId })).toEqual(unscoped);
+    expect(await insert({ actor: owner })).toBeUndefined();
+    expect(
+      await insert({ actor: owner, workspace: foc, board: tablero.boardId, task }),
     ).toBeUndefined();
   });
 

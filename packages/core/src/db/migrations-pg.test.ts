@@ -69,6 +69,19 @@ test("fila 22: con otro esquema delante en search_path, las tablas van a public"
   expect(text()).toContain("migraciones aplicadas");
 });
 
+test("migra con btree_gist ya instalada en otro esquema", async () => {
+  const { url } = await emptyDb();
+  await withDb(url, async (pool) => {
+    await pool.query("CREATE SCHEMA extensiones");
+    await pool.query("CREATE EXTENSION btree_gist SCHEMA extensiones");
+  });
+  expect(await runMigrations(url, { log: capture().log })).toBe(true);
+  const found = await withDb(url, (pool) =>
+    pool.query("SELECT 1 FROM pg_constraint WHERE conname = 'pomodoro_pauses_no_overlap'"),
+  );
+  expect(found.rowCount).toBe(1);
+});
+
 /**
  * Proxy TCP hacia el Postgres de compose que contesta con un error a cada `BEGIN` (consulta simple)
  * sin cerrar la conexión, y deja pasar todo lo demás. Cuenta los `BEGIN` rechazados y las

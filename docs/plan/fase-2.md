@@ -72,7 +72,7 @@ prd: docs/PRD.md
 **Objetivo:** sesiones de foco y descansos completos en el núcleo, el worker y la web, con el tiempo del servidor como única fuente.
 
 #### F2-T01 · Esquema de foco
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `pomodoro_settings`, `pomodoro_sessions` (con `CHECK` de descanso sin tarea e índice de una sesión activa) y `pomodoro_pauses` ([TRD §5](../TRD.md#5-modelo-de-datos)). Las pausas de una sesión no pueden solaparse.
 - **Tests primero:** `pomodoro.break-never-linked-to-task`, `adv.pomodoro.tampered-pause-rows`.
 - **Commit:** `feat(db): 🗃️ esquema de ajustes, sesiones y pausas de foco`
@@ -218,8 +218,8 @@ prd: docs/PRD.md
 | # | Hallazgo | Cómo se verifica | Tarea |
 |---|---|---|---|
 | H9 | pg-boss descarta (no reemplaza) jobs con el mismo `singletonKey` ([TRD §16](../TRD.md#16-hipótesis-por-verificar)). El diseño de [TRD §11](../TRD.md#11-foco) ya no usa `singletonKey`: un job por tramo con `timer_generation`. | Test contra Postgres real que encola dos jobs con el mismo `singletonKey` y comprueba cuál sobrevive; `pomodoro.autocomplete.survives-pause-resume` cubre el diseño elegido. El resultado se anota en TRD §16. | F2-T03 |
-| 1 | Revisión de F0-T06: los eventos `pomodoro.*` deben llevar siempre `actor_id` (la cuenta dueña de la sesión, también con `actor_client = 'system'`), o el worker no sabe a qué canal `user:` entregarlos. | `CHECK` en `events` y caso en los tests del esquema de foco. | F2-T01 |
-| 2 | Revisión de F0-T06: un `pomodoro.*` con `task_id` debe llevar `workspace_id`; si no, sobrevive al borrado del workspace de la tarea. | `CHECK` en `events` (la excepción de `workspace_id` nulo, solo sin tarea) y caso en los tests. | F2-T01 |
+| 1 | Revisión de F0-T06: los eventos `pomodoro.*` deben llevar siempre `actor_id` (la cuenta dueña de la sesión, también con `actor_client = 'system'`), o el worker no sabe a qué canal `user:` entregarlos. | `CHECK` en `events` y caso en los tests del esquema de foco. **Resuelto** (`events_focus_actor_present`). | F2-T01 |
+| 2 | Revisión de F0-T06: un `pomodoro.*` con `task_id` debe llevar `workspace_id`; si no, sobrevive al borrado del workspace de la tarea. | `CHECK` en `events` (la excepción de `workspace_id` nulo, solo sin tarea) y caso en los tests. **Resuelto** (`events_account_scope`, que tampoco admite proyecto ni tablero). | F2-T01 |
 
 ---
 
@@ -262,6 +262,6 @@ Se marca verificada en la tarea de cierre (F2-T19).
 
 | ID | Fecha | Documento y sección | Qué dice | Qué se hace | Por qué | Documento a corregir |
 |---|---|---|---|---|---|---|
-| — | — | — | Sin desvíos todavía. | — | — | — |
+| DV-F2-01 | 2026-12-23 | Este plan, §0 y §1 | F2 empieza con F1 cerrada, su casilla marcada y `develop` fusionada a `main`. | F2 empieza desde `develop` con F1-T26 hecha y las pruebas del autor pendientes. | Decisión del autor: ver [DV-F1-01 y DV-F1-02](./fase-1.md#9-desvíos). | Ninguno: se cumple al hacerlas. |
 
 Los desvíos de esta fase se numeran `DV-F2-01`, `DV-F2-02`…

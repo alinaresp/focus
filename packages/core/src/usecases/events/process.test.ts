@@ -28,7 +28,7 @@ test("un evento confirmado y válido se procesa", async () => {
 test("un evento inexistente o que no valida se salta", async () => {
   expect(await processEvent(db, { eventId: crypto.randomUUID() })).toBe("skipped");
   const result = (await db.execute(
-    sql`INSERT INTO events (type, actor_client, payload) VALUES ('pomodoro.desconocido', 'system', '{}')
+    sql`INSERT INTO events (type, actor_id, actor_client, payload) VALUES ('pomodoro.desconocido', uuidv7(), 'system', '{}')
         RETURNING id`,
   )) as unknown as { rows: { id: string }[] };
   expect(await processEvent(db, { eventId: result.rows[0]!.id })).toBe("skipped");

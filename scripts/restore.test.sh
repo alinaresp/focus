@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ops.restore-roundtrip (TESTING-ADVERSARIAL §5; README, «Copias de seguridad»). Corre en el equipo o
 # en CI, con Docker (como check-images.sh): una instalación de prueba con el Postgres de producción,
-# la imagen real del worker (migraciones, semilla y copia de adjuntos) y dos contenedores que hacen
+# la imagen real del worker (migraciones y copia de adjuntos) y dos contenedores que hacen
 # de web y worker.
 #   - La copia de adjuntos (la de la tarea programada de Coolify) deja un .tar.gz y borra las de
 #     más de 7 días.
@@ -105,9 +105,8 @@ docker build --quiet -f docker/worker.Dockerfile -t "$image" . >/dev/null
 echo "== instalación de prueba"
 docker network create "$net" >/dev/null
 docker volume create "$att" >/dev/null
-# Marca de desarrollo y alias `postgres`: la semilla solo escribe en una base así (TRD D40).
 docker run -d --name "$pg" --network "$net" --network-alias postgres -e POSTGRES_USER=foco \
-  -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=foco "$pg_image" -c cluster_name=foco-dev >/dev/null
+  -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=foco "$pg_image" >/dev/null
 for _ in $(seq 60); do
   docker exec "$pg" psql -h 127.0.0.1 -U foco -d foco -c 'select 1' >/dev/null 2>&1 && break
   sleep 1
@@ -124,8 +123,18 @@ docker run --rm -v "$dir:/out" --user "$(id -u)" "$image" bun -e '
   fs.writeFileSync(path, JSON.stringify(journal));'
 in_worker -v "$cut:/app/packages/core/drizzle:ro" "$image" \
   bun --no-env-file packages/core/src/db/migrate.ts >/dev/null
-in_worker -e FOCO_ENV=development -e APP_URL=http://localhost:3000 "$image" \
-  bun --no-env-file packages/core/src/db/seed-main.ts >/dev/null
+# Con SQL y no con la semilla: esa escribe en el esquema de hoy, no en el de la copia.
+psql_ <<'SQL'
+BEGIN;
+INSERT INTO "user" (name, email, handle) VALUES ('Demo', 'demo@foco.localhost', 'demo');
+INSERT INTO organization (name, slug, key) VALUES ('Foco', 'foco', 'FOC');
+INSERT INTO member (organization_id, user_id, role)
+  SELECT o.id, u.id, 'owner' FROM organization o, "user" u;
+INSERT INTO events (workspace_id, type, actor_id, actor_client, payload)
+  SELECT o.id, 'workspace.created', u.id, 'web', '{"key":"FOC","name":"Foco"}'
+  FROM organization o, "user" u;
+COMMIT;
+SQL
 # Adjuntos del worker (uid 1000), con subcarpetas, espacios y binarios.
 docker run --rm -v "$att:/data/attachments" "$image" sh -c '
   cd /data/attachments && mkdir -p ws-1/task-1 ws-2
@@ -173,8 +182,8 @@ docker run --rm -v "$backups:/backups" "$pg_image" pg_restore --data-only --file
 in_worker "$image" bun --no-env-file packages/core/src/db/migrate.ts >/dev/null
 psql_ -c 'DELETE FROM session' -c 'DELETE FROM verification'
 expected="$(snapshot)"
-grep -q 'demo@foco.localhost' <<<"$expected" || fail "la instantánea no contiene la semilla"
-grep -q 'events_no_truncate' <<<"$expected" || fail "la instantánea no tiene la última migración"
+grep -q 'demo@foco.localhost' <<<"$expected" || fail "la instantánea no contiene los datos de la copia"
+grep -q 'pomodoro_pauses_no_overlap' <<<"$expected" || fail "la instantánea no tiene la última migración"
 
 echo "== copia ilegible o cortada: nada cambia"
 before="$(started)"

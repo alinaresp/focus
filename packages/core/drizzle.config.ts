@@ -10,6 +10,7 @@ export default defineConfig({
     "./src/db/schema/events.ts",
     "./src/db/schema/dev-mailbox.ts",
     "./src/db/schema/work.ts",
+    "./src/db/schema/focus.ts",
   ],
   out: "./drizzle",
   casing: "snake_case",

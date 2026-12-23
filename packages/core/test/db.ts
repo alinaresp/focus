@@ -1,6 +1,7 @@
 // Base de tests: PGlite (PostgreSQL 19 en WebAssembly) con todas las migraciones aplicadas.
 // Una por archivo de test: arrancar una cuesta ~3 s (TESTING-ADVERSARIAL §2).
 import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { fileURLToPath } from "node:url";
@@ -11,7 +12,7 @@ const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
 export type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 
 export async function createTestDb() {
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { btree_gist } });
   const db = drizzle({ client, schema, casing: "snake_case" });
   await migrate(db, { migrationsFolder });
   return Object.assign(db, { client, close: () => client.close() });
@@ -50,4 +51,5 @@ export const SQLSTATE = {
   checkViolation: "23514",
   foreignKeyViolation: "23503",
   restrictViolation: "23001",
+  exclusionViolation: "23P01",
 } as const;

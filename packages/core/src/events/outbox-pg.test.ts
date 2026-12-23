@@ -165,7 +165,7 @@ describe("drainOutbox", () => {
 
   test("un evento que no valida se avisa, no se entrega y no atasca la cola", async () => {
     await db.execute(
-      sql`INSERT INTO events (type, actor_client, payload) VALUES ('pomodoro.desconocido', 'system', '{}')`,
+      sql`INSERT INTO events (type, actor_id, actor_client, payload) VALUES ('pomodoro.desconocido', uuidv7(), 'system', '{}')`,
     );
     const [valid] = await emitDeleted(1);
     const invalid: string[] = [];
@@ -265,7 +265,7 @@ describe("events.missed-notify-recovered: un job event.process por evento", () =
 
   test("un evento que no valida no se encola", async () => {
     const result = (await db.execute(
-      sql`INSERT INTO events (type, actor_client, payload) VALUES ('pomodoro.desconocido', 'system', '{}')
+      sql`INSERT INTO events (type, actor_id, actor_client, payload) VALUES ('pomodoro.desconocido', uuidv7(), 'system', '{}')
           RETURNING id`,
     )) as unknown as { rows: { id: string }[] };
     const bad = result.rows[0]!.id;
