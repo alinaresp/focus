@@ -312,7 +312,8 @@ test("dos personas en un tablero: cambios en vivo, corte de red y pérdida de ac
     ).toBeVisible();
     await expect(titlesIn(page, "Cerrada")).toHaveText(["Dos"]);
     expect(await violations(page)).toEqual([]);
-    await page.getByRole("link", { name: "Volver a entrar" }).click();
-    await page.waitForURL(`**/entrar?volver=${encodeURIComponent(here)}`);
+    // Entrar sin salir de la página lo prueba sign-in-again.
+    await page.getByRole("button", { name: "Volver a entrar" }).click();
+    await expect(page.getByRole("dialog", { name: "Vuelve a entrar" })).toBeVisible();
   });
 });

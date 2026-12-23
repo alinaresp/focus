@@ -62,6 +62,11 @@
     "tooMany": "Demasiados intentos. Espera unos minutos y vuelve a probar.",
     "forgot": "¿Olvidaste tu contraseña?"
   },
+  "signInAgain": {
+    "title": "Vuelve a entrar",
+    "body": "Tu sesión se ha cerrado. Entra para seguir donde estabas: lo que estés escribiendo no se pierde.",
+    "notNow": "Ahora no"
+  },
   "recover": {
     "title": "Recuperar contraseña",
     "intro": "Escribe el email de tu cuenta y te enviaremos un enlace para elegir una contraseña nueva.",

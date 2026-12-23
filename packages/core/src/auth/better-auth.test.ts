@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import pino from "pino";
 // Better Auth configurado (TRD §9): rutas del plugin cerradas, registro limitado sin enumeración,
 // política de contraseñas, verificación obligatoria y límites por IP y por email.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { organization as organizationPlugin } from "better-auth/plugins";
 import { eq, sql } from "drizzle-orm";
 import { pgFailure } from "../../test/db";
@@ -498,6 +498,24 @@ describe("auth.rate-limit-sign-in", () => {
     const max = RATE_LIMITS.credentialsPerIp.max;
     expect(statuses.slice(0, max).every((status) => status === 401)).toBe(true);
     expect(statuses.slice(max).every((status) => status === 429)).toBe(true);
+  });
+
+  test("por IP: a un ritmo menor que el límite no se bloquea nunca", async () => {
+    // Una oficina tras una sola IP: un intento cada 7 s, unos 8 por minuto, durante varios minutos.
+    const ip = freshIp();
+    const start = Date.now();
+    const statuses: number[] = [];
+    try {
+      for (let i = 0; i < 25; i++) {
+        setSystemTime(start + i * 7_000);
+        statuses.push(
+          (await t.signIn(`oficina${i}@fuera.test`, "contraseña-equivocada", ip)).status,
+        );
+      }
+    } finally {
+      setSystemTime();
+    }
+    expect(statuses.every((status) => status === 401)).toBe(true);
   });
 
   test("por email: 50 intentos contra el mismo email desde IPs distintas → 429 tras el límite", async () => {

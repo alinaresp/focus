@@ -186,7 +186,7 @@ Posición y tamaño se animan solo con `transform`; color, borde y opacidad, con
 
 - Presencia: hasta 3 avatares y "+N" de quienes más lo están viendo, con su sitio reservado; las entradas y salidas se juntan en un solo anuncio de una región `role="status"` propia de esa lista, no una por avatar.
 - Los movimientos optimistas se pintan al instante. Si el servidor los rechaza, la tarjeta vuelve a su sitio (200 ms, o al instante con movimiento reducido) y aparece un toast con el motivo.
-- Indicador discreto de conexión: si el socket cae, un chip "Reconectando…" en la barra superior (en escritorio, en la esquina superior derecha; con una tarea abierta, también en su panel); al volver, desaparece sin toast. Si lo que se cerró es la sesión, el chip lo dice y ofrece "Volver a entrar".
+- Indicador discreto de conexión: si el socket cae, un chip "Reconectando…" en la barra superior (en escritorio, en la esquina superior derecha; con una tarea abierta, también en su panel); al volver, desaparece sin toast. Si lo que se cerró es la sesión, el chip lo dice y ofrece "Volver a entrar", que abre una hoja sin salir de la página.
 
 ## 10. Iconos
 

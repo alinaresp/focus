@@ -9,6 +9,7 @@ import type { WorkspaceStructure } from "@foco/core";
 import { FolderTree, ListTodo, Settings, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { SignInAgain } from "../account/sign-in-again";
 import { HomeLink } from "../api/home-link";
 import { ConnectionChip } from "../realtime/connection-chip";
 import { RealtimeProvider } from "../realtime/realtime-provider";
@@ -85,6 +86,7 @@ export function AppShell({
   return (
     <RealtimeProvider url={wsUrl}>
       <LiveShell structure={structure} workspaces={workspaces} />
+      <SignInAgain userId={structure.userId} workspaceId={structure.workspaceId} />
       <ConnectionChip className="fixed top-[calc(0.25rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] z-30 hidden md:block" />
       <ToastProvider>
         {/* En móvil el tablero ocupa justo la pantalla: se desplazan sus columnas, no la página. */}

@@ -109,3 +109,10 @@ describe("auth.protected-route-redirects", () => {
     }
   });
 });
+
+test("adv.malformed-url-not-found: una ruta mal codificada no llega a Next, con sesión o sin ella", () => {
+  for (const cookie of [undefined, "better-auth.session_token=x.y"]) {
+    const response = proxy(request("/t/%E0%A4%A", cookie));
+    expect(response.headers.get("x-middleware-rewrite")).toBe(`${ORIGIN}/404`);
+  }
+});

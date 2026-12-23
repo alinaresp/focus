@@ -7,6 +7,7 @@ import type { ComponentPropsWithoutRef } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import { isCostly, remarkLimits } from "./markdown-limits";
 import { useSectionLevel } from "./section-heading";
 
 export interface MarkdownLabels {
@@ -74,10 +75,19 @@ export function Markdown({ source, labels }: { source: string; labels: MarkdownL
       </div>
     ),
   };
+  if (isCostly(source)) {
+    return (
+      <div className="markdown" dir="auto" data-user-content>
+        <pre>
+          <code>{source}</code>
+        </pre>
+      </div>
+    );
+  }
   return (
     <div className={`markdown markdown-h${top}`} dir="auto" data-user-content>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, [remarkLimits, { source }]]}
         remarkRehypeOptions={{ footnoteLabel: labels.footnotes, footnoteBackLabel: labels.back }}
         rehypePlugins={[rehypeSanitize]}
         components={components}

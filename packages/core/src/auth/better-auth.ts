@@ -34,6 +34,7 @@ import {
   SIGNUP_PROOF_HEADER,
   SIGNUP_PROOF_PATTERN,
 } from "../schemas/account";
+import { createIpLimits } from "./ip-limits";
 import { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";
 import {
   accountAdditionalFields,
@@ -633,7 +634,7 @@ export function createAuth(deps: AuthDeps) {
     },
     rateLimit: {
       enabled: true,
-      storage: "memory",
+      customStorage: createIpLimits(),
       window: RATE_LIMITS.defaultPerIp.window,
       max: RATE_LIMITS.defaultPerIp.max,
       customRules: {

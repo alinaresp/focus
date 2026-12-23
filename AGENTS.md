@@ -4,7 +4,7 @@ Guía para cualquier agente de código que trabaje en este repositorio. Es corta
 
 ## Qué es esto
 
-Foco: gestor de tareas con Kanban en tiempo real, Pomodoro ligado a tareas, CLI `foco` y servidor MCP. **Estado actual: especificación sin código** ([README](README.md)). Antes de escribir código lee, en este orden: [CONTEXT.md](CONTEXT.md) → [PRD](docs/PRD.md) → [TRD](docs/TRD.md) → [ESTANDARES](docs/ESTANDARES.md).
+Foco: gestor de tareas con Kanban en tiempo real, Pomodoro ligado a tareas, CLI `foco` y servidor MCP. **Estado actual:** en el [README](README.md). Antes de escribir código lee, en este orden: [CONTEXT.md](CONTEXT.md) → [PRD](docs/PRD.md) → [TRD](docs/TRD.md) → [ESTANDARES](docs/ESTANDARES.md).
 
 ## Entorno: todo en Docker
 

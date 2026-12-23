@@ -17,8 +17,20 @@ export function isPublicPage(pathname: string): boolean {
   return PUBLIC_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`));
 }
 
+/** Una ruta mal codificada (`/t/%E0%A4%A`) no puede existir, y Next respondería 500 al leerla. */
+function isMalformed(pathname: string): boolean {
+  try {
+    decodeURIComponent(pathname);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
+  // Ninguna página tiene esta dirección: sale la 404 de siempre.
+  if (isMalformed(pathname)) return NextResponse.rewrite(new URL("/404", request.nextUrl.origin));
   if (isPublicPage(pathname) || getSessionCookie(request) !== null) {
     const headers = new Headers(request.headers);
     headers.set(PATH_HEADER, `${pathname}${search}`);

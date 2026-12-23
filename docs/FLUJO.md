@@ -236,7 +236,7 @@ móvil (una columna por pantalla)        escritorio
 - Cada columna muestra icono de categoría, nombre y número de tareas; la siguiente asoma por la derecha.
 - Un cambio de otra persona aparece en vivo con la animación de recolocación; si la tarjeta que se mueve es la que tienes abierta, el panel se actualiza sin cerrarse.
 - **Lista** (`?vista=lista`): una fila por tarea con clave, título, columna, prioridad, vencimiento, tags y asignados; por debajo de 1280 px, los metadatos van bajo el título. Se filtra por asignado, tag, prioridad, categoría de columna y vencimiento, con o sin subtareas, y se ordena por la cabecera o por «Ordenar por». Todo está en la URL (`asignado`, `tag`, `prioridad`, `categoria`, `vence`, `subtareas`, `orden`, `sentido`): quien la recibe ve lo mismo, dentro de lo que puede leer. Lo que no se entiende se ignora. Cada fila ofrece «Mover a», y al cerrar una tarea abierta desde la lista se vuelve a la misma vista.
-- Sin conexión: chip "Reconectando…"; las mutaciones se desactivan con explicación hasta reconectar.
+- Sin conexión: chip "Reconectando…"; los controles siguen activos, y un cambio que no se guarda se deshace, lo explica y ofrece "Reintentar", o deja lo escrito en su formulario.
 - Las subtareas no son tarjetas: la tarjeta del padre muestra "☷ 2/5" (subtareas hechas / total).
 - Owner, admin y member crean proyectos, carpetas y tableros desde la barra lateral ("+"). Archivar un proyecto y borrar un tablero o carpeta vacíos es de owner y admin; un tablero con tareas pide transferirlas antes.
 - Columnas: owner y admin las crean, renombran, reordenan y cambian de categoría desde el menú de la cabecera. Borrar una columna con tareas pide la columna destino.
@@ -606,4 +606,4 @@ flowchart LR
 | Sin acceso o inexistente | 404 "No encontramos esto" con "Ir a Mis tareas". |
 | Error del servidor | Toast con el motivo y "Reintentar"; el cambio optimista se revierte. |
 | Sin conexión | Chip "Reconectando…"; al volver, puesta al día sin toast. |
-| Sesión caducada | Hoja "Vuelve a entrar" que conserva la ruta y el borrador abierto. |
+| Sesión caducada | Chip "Tu sesión se ha cerrado" con "Volver a entrar", que abre la hoja "Vuelve a entrar"; también se abre sola si un cambio no se guarda por eso. Se entra sin salir de la página y el borrador abierto sigue donde estaba; con otra cuenta, la página se recarga. En los ajustes del workspace, que no llevan el marco de la app, se entra al recargar. |

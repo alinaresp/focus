@@ -61,6 +61,8 @@ export interface Realtime {
   watch(channel: ChannelName, listener: Listener): () => void;
   connection(): Connection;
   onConnection(changed: () => void): () => void;
+  /** Reintenta ya; con la sesión cerrada, si se ha vuelto a entrar. */
+  reconnect(): void;
 }
 
 export interface RealtimeDeps {
@@ -314,7 +316,7 @@ export function createRealtime({
     });
   }
 
-  /** Reintenta ya. Con la sesión cerrada, solo si se ha vuelto a entrar (en otra pestaña). */
+  /** Reintenta ya. Con la sesión cerrada, solo si se ha vuelto a entrar. */
   const wake = () => {
     if (connection !== "signedOut") {
       connect();
@@ -384,6 +386,7 @@ export function createRealtime({
       };
     },
     connection: () => connection,
+    reconnect: wake,
     onConnection(changed) {
       connectionListeners.add(changed);
       return () => connectionListeners.delete(changed);

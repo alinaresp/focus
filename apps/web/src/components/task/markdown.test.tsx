@@ -98,6 +98,58 @@ describe("xss.markdown-fixtures", () => {
   });
 });
 
+describe("adv.markdown-bombs", () => {
+  // Caben en una descripción (20 000 caracteres) y, sin límite, tardan segundos, desbordan la pila o
+  // agotan la memoria del servidor.
+  const nested = (open: string, close: string, times: number) =>
+    open.repeat(times) + "x" + close.repeat(times);
+  test.each([
+    ["citas anidadas", "> ".repeat(9_500) + "x"],
+    ["citas sin espacio", ">".repeat(19_000) + "x"],
+    ["listas en una línea", "- ".repeat(9_500) + "x"],
+    ["listas numeradas en una línea", "1. ".repeat(6_000) + "x"],
+    ["citas y listas mezcladas", "> - ".repeat(4_900) + "x"],
+    ["listas por sangría", Array.from({ length: 190 }, (_, i) => `${" ".repeat(i)}- a`).join("\n")],
+    ["tabla ancha y larga", `${"|a".repeat(300)}\n${"|-".repeat(300)}\n${"|b\n".repeat(1_500)}`],
+    ["énfasis anidado", nested("*a _b ", " b_ a*", 1_600)],
+    ["enlaces anidados", "[a](".repeat(4_900)],
+    ["corchetes", "[".repeat(19_900)],
+    ["imágenes anidadas", nested("![", "](a)", 3_300)],
+    ["asteriscos", "*a ".repeat(6_600)],
+    ["asteriscos y guiones", "*a_ ".repeat(4_900)],
+    ["comillas invertidas", `${"`".repeat(9_999)}a${"`".repeat(9_998)}`],
+    ["notas repetidas", `[^a]: x\n\n${"[^a]".repeat(4_900)}`],
+    ["etiquetas", "<a".repeat(9_900)],
+    ["entidades", "&#x1F600;".repeat(2_200)],
+    ["direcciones", "http://a.".repeat(2_200)],
+    ["correos", "a@".repeat(9_900)],
+    ["correos con puntos", "a.b@c.".repeat(3_300)],
+    ["tachados", "~~a ~".repeat(3_900)],
+    ["definiciones", "[a]: b\n".repeat(2_800)],
+    ["separaciones", `${"- ".repeat(99)}\n`.repeat(100)],
+    ["una separación enorme", "- ".repeat(9_900)],
+    ["asteriscos en líneas de separación", `*a_ b\n${"* ".repeat(60)}\n`.repeat(150)],
+    // Lo más caro que cabe justo por debajo de los límites.
+    ["énfasis al límite", `${nested("*a _b ", " b_ a*", 50)}\n\n`.repeat(12)],
+    ["un párrafo al límite", nested("*a _b ", " b_ a*", 175)],
+    ["corchetes al límite", `${nested("[", "]", 20)} `.repeat(460)],
+    ["imágenes al límite", `${nested("![", "](a)", 20)} `.repeat(160)],
+    ["citas al límite", `${"> ".repeat(10)}x\n`.repeat(470)],
+    ["listas al límite", `${"- ".repeat(10)}x\n`.repeat(470)],
+    ["citas y listas al límite", `${"> - ".repeat(5)}x\n`.repeat(470)],
+    ["tabla al límite", `${"|a".repeat(99)}\n${"|-".repeat(99)}\n${"|b\n".repeat(95)}`],
+    [
+      "listas y citas por líneas",
+      Array.from({ length: 140 }, (_, i) => `${"  ".repeat(i)}- > a`).join("\n"),
+    ],
+  ])("%s", (_name, source) => {
+    const start = performance.now();
+    const html = render(source);
+    expect(html.length).toBeLessThan(2_000_000);
+    expect(performance.now() - start).toBeLessThan(1_500);
+  });
+});
+
 describe("Markdown", () => {
   test("formato habitual, títulos rebajados y casillas como texto", () => {
     const html = render("# Uno\n\n**a** ~~b~~ `c`\n\n- [x] hecho\n- [ ] falta");
@@ -120,6 +172,31 @@ describe("Markdown", () => {
       </TaskHeadingProvider>,
     );
     expect([...(html.match(/<h\d/g) ?? [])]).toEqual(tags.map((tag) => `<${tag}`));
+  });
+
+  test("un texto que pasa los límites sale entero y sin formato", () => {
+    const quotes = `**hola** \n${"> ".repeat(30)}<b>x</b>`;
+    expect(render(quotes)).toContain("<code>**hola** \n&gt; &gt; ");
+    expect(render(quotes)).toContain("&lt;b&gt;x&lt;/b&gt;</code>");
+    const table = `**hola**\n\n${"|a".repeat(300)}\n${"|-".repeat(300)}\n${"|b\n".repeat(50)}`;
+    expect(render(table)).toContain("<code>**hola**\n\n|a|a");
+  });
+
+  test("un texto largo y normal conserva su formato", () => {
+    const section = [
+      "## Título con **negrita** y _cursiva_",
+      "Un párrafo con `código`, [un enlace](https://a.test) y snake_case_largo_de_verdad.",
+      Array.from({ length: 30 }, (_, i) => `- [ ] Paso **${i}** con _detalle_`).join("\n"),
+      `| a | b |\n|---|---|\n${"| **x** | _y_ |\n".repeat(30)}`,
+      "> Cita\n> > dentro de otra",
+      `Subrayado\n${"-".repeat(40)}`,
+      "-".repeat(60),
+      "- ".repeat(30),
+      "* ".repeat(30),
+    ].join("\n\n");
+    const html = render(Array.from({ length: 10 }, () => section).join("\n\n"));
+    expect(html.match(/<table>/g)).toHaveLength(10);
+    expect(html).not.toContain("<pre>");
   });
 
   test("un enlace de fuera se abre aparte y sin referencia; uno propio, aquí mismo", () => {

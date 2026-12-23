@@ -47,6 +47,9 @@ services:
     profiles: ["e2e"]
     user: "1000:1000"
     ipc: host
+    # Un proceso que cae no deja aquí un volcado de memoria: Tailwind lo leería al compilar.
+    ulimits:
+      core: 0
     # Sin volumen de caché: usa los node_modules que instaló dev en /workspace.
     volumes:
       - .:/workspace

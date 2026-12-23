@@ -2,17 +2,14 @@
 
 // Indicador discreto de conexión (DESIGN-SYSTEM §9): «Reconectando…» mientras no llega nada en vivo;
 // al volver desaparece, sin toast. Con la sesión cerrada no hay a qué reconectar: ofrece volver a
-// entrar, sin llevarse lo que haya a medio escribir hasta que la persona lo decida.
+// entrar sin salir de la página.
 import { WifiOff } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { usePathname, useSearchParams } from "next/navigation";
+import { askSignIn } from "../account/ask-sign-in";
 import { useConnection } from "./realtime-provider";
 
 export function ConnectionChip({ className = "" }: { className?: string }) {
   const t = useTranslations("connection");
-  const pathname = usePathname();
-  const search = useSearchParams().toString();
-  const here = search === "" ? pathname : `${pathname}?${search}`;
   const connection = useConnection();
   return (
     <output className={className}>
@@ -24,12 +21,13 @@ export function ConnectionChip({ className = "" }: { className?: string }) {
           ) : (
             <>
               {t("signedOut")}
-              <a
-                href={`/entrar?volver=${encodeURIComponent(here)}`}
+              <button
+                type="button"
+                onClick={askSignIn}
                 className="inline-flex min-h-11 items-center px-1 underline"
               >
                 {t("signIn")}
-              </a>
+              </button>
             </>
           )}
         </span>

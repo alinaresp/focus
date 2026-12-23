@@ -240,7 +240,7 @@ prd: docs/PRD.md
 - **Commit:** `chore(db): 🌱 semilla con tareas de ejemplo y Lighthouse en CI`
 
 #### F1-T26 · Cierre de la fase 1
-- [ ] Hecha
+- [x] Hecha, salvo las dos pruebas del autor, que las deja para el final del plan (DV-F1-02): el teléfono real (C4, hallazgo 6) y la persona externa con el README (C5). **Sesión de ataque (2026-12-23)** sobre una instancia propia: 47 llamadas a la API con seis atacantes (anónimo, cuenta ajena, guest que ve, guest de una tarea, guest que edita y member), referencias cruzadas entre workspaces, texto y formas hostiles, canales del socket y altas simultáneas. Tres hallazgos, arreglados y con test: una descripción de 20 KB tumbaba el servidor web y otra lo ocupaba más de 20 s (`adv.markdown-bombs`), y una ruta mal codificada respondía 500 (`adv.malformed-url-not-found`).
 - **Hace:** todos los tests de F0 y F1 en verde; C1, C4 y C5 verificados (incluidas la prueba en un teléfono real y la del README con una persona externa); sesión de ataque manual con sus hallazgos como tests. C4 se comprueba también en emulación de Pixel 7 e iPhone SE.
 - **Tests primero:** los que salgan de la sesión manual.
 - **Commit:** `test(web): ✅ cerrar F1 con criterios 1, 4 y 5 y el ataque manual`
@@ -255,21 +255,21 @@ Ninguna hipótesis del [TRD §16](../TRD.md#16-hipótesis-por-verificar) se veri
 |---|---|---|---|
 | 1 | Revisión de F0-T04b: la vista de papelera necesita una entrada visible desde la navegación del workspace; si no, quien perdió el «Deshacer» y no recuerda la clave sigue sin llegar a ella (motivo de DP-18). | Entrada en la navegación del workspace en [FLUJO §11](../FLUJO.md#11-papelera) y un E2E que recupera una tarea sin conocer la URL ni la clave. | F1-T18b |
 | 2 | Revisión de F0-T07: el TRD §6 no define `project.write`, y `can()` hoy se lo da a un guest con grant `edit` de proyecto. PRD §5.2 le deja crear tareas, pero no tocar ajustes del proyecto. Hay que fijar qué acción exige crear una tarea y qué cubre `project.write` (anotarlo en TRD §6). | `can.guest-project-edit-grant-creates-tasks` y un caso de que el guest no cambia el proyecto. | F1-T04 |
-| 3 | F1-T21: el [FLUJO §7](../FLUJO.md) dice que sin conexión las mutaciones se desactivan con explicación. Hoy sale «Reconectando…» y cada cambio que falla lo explica con «Reintentar», pero los controles siguen activos: desactivarlos cortaría a quien está escribiendo y dejaría la app en solo lectura si solo falla el tiempo real. | Decisión del autor: se cambia el FLUJO o se desactivan los controles, con su E2E. | F1-T26 |
-| 4 | F1-T21: el FLUJO («Estados comunes») pide una hoja «Vuelve a entrar» que conserve la ruta y el borrador al caducar la sesión. Hoy el chip lo avisa sin tocar el borrador y su enlace conserva la ruta, pero al seguirlo el borrador se pierde. | Hoja que entra sin salir de la página, con un E2E que conserva el borrador; o el FLUJO se ajusta. | F1-T26 |
-| 5 | F1-T21: el límite por IP de Better Auth cuenta los intentos seguidos y solo vuelve a cero tras 60 s sin ninguno. Los «10 por minuto» de entradas y altas ([TRD](../TRD.md), D19) pueden bloquear a una oficina con una sola IP sin que nadie pase de ese ritmo. | Test con 11 entradas correctas desde una IP a ritmo menor que el límite: o pasan (otro limitador), o el TRD dice cómo cuenta. | F1-T26 |
+| 3 | F1-T21: el [FLUJO §7](../FLUJO.md) dice que sin conexión las mutaciones se desactivan con explicación. Hoy sale «Reconectando…» y cada cambio que falla lo explica con «Reintentar», pero los controles siguen activos: desactivarlos cortaría a quien está escribiendo y dejaría la app en solo lectura si solo falla el tiempo real. | **Resuelto** (decisión del autor, 2026-12-23): los controles siguen activos y se cambia el FLUJO. | F1-T26 |
+| 4 | F1-T21: el FLUJO («Estados comunes») pide una hoja «Vuelve a entrar» que conserve la ruta y el borrador al caducar la sesión. Hoy el chip lo avisa sin tocar el borrador y su enlace conserva la ruta, pero al seguirlo el borrador se pierde. | **Resuelto**: `ui.sign-in-again-keeps-draft` (TRD D68). | F1-T26 |
+| 5 | F1-T21: el límite por IP de Better Auth cuenta los intentos seguidos y solo vuelve a cero tras 60 s sin ninguno. Los «10 por minuto» de entradas y altas ([TRD](../TRD.md), D19) pueden bloquear a una oficina con una sola IP sin que nadie pase de ese ritmo. | **Resuelto**: `auth.rate-limit-sign-in`, con 25 intentos a un ritmo menor que el límite (TRD D69). | F1-T26 |
 | 6 | F1-T23: el arrastre con el dedo (pulsación larga) no se puede automatizar en la emulación de Chromium; el E2E cubre el arrastre con puntero a 375 px. | En la prueba con un teléfono real: la pulsación larga levanta la tarjeta sin abrir el menú del enlace ni seleccionar texto, el borde trae la columna siguiente y se suelta en ella. | F1-T26 |
 
 ## §5. Checklist de salida
 
-- [ ] C1 verificado: `ws.latency-p95-under-500ms` en verde ([PRD §19.1](../PRD.md#191-criterios-de-éxito)).
-- [ ] C4 verificado: Playwright con Pixel 7 e iPhone SE, Lighthouse CI con accesibilidad ≥ 95, cero violaciones de axe y prueba manual en un teléfono real.
-- [ ] C5 verificado: una persona externa levanta el proyecto con Docker en menos de 10 minutos siguiendo la lista de comprobación del README.
-- [ ] Todos los tests con fase F0 y F1 del [catálogo](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase) en verde, sin ninguno desactivado ni pendiente.
-- [ ] Hallazgos de §4 resueltos.
-- [ ] Revisión de seguridad de §6 marcada.
-- [ ] Sesión de ataque manual hecha y sus hallazgos en el catálogo como tests.
-- [ ] Documentación sincronizada con lo construido (PRD, TRD, FLUJO, DESIGN-SYSTEM, README y este plan).
+- [x] C1 verificado: `ws.latency-p95-under-500ms` en verde ([PRD §19.1](../PRD.md#191-criterios-de-éxito)).
+- [ ] C4 verificado: Playwright con Pixel 7 e iPhone SE, Lighthouse CI con accesibilidad ≥ 95 y cero violaciones de axe, hechos. **Pendiente del autor:** prueba manual en un teléfono real.
+- [ ] C5 verificado: una persona externa levanta el proyecto con Docker en menos de 10 minutos siguiendo la lista de comprobación del README. **Pendiente del autor.**
+- [x] Todos los tests con fase F0 y F1 del [catálogo](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase) en verde, sin ninguno desactivado ni pendiente.
+- [x] Hallazgos de §4 resueltos, salvo el 6, que es la prueba del autor en un teléfono real.
+- [x] Revisión de seguridad de §6 marcada.
+- [x] Sesión de ataque manual hecha y sus hallazgos en el catálogo como tests.
+- [x] Documentación sincronizada con lo construido (PRD, TRD, FLUJO, DESIGN-SYSTEM, README y este plan).
 - [ ] Casilla F1 de [PRD §22](../PRD.md#22-checklist-de-salida) marcada en el commit de cierre; después, `develop` se fusiona a `main` ([cierre](./README.md#cierre-de-un-hito-y-de-una-fase)).
 
 ## §6. Revisión de seguridad (control → test)
@@ -297,7 +297,7 @@ Ninguna hipótesis del [TRD §16](../TRD.md#16-hipótesis-por-verificar) se veri
 | Reconexión sin eventos de otros canales ni pérdidas | [TRD §8](../TRD.md#8-tiempo-real), [D23](../TRD.md#15-decisiones) | `ws.since-with-foreign-event-id`, `ws.since-replay-abuse`, `ws.reconnect-out-of-order-commit`, `ws.reconnect-without-cursor-resyncs` |
 | El cliente valida los eventos antes de aplicarlos | [TRD §8](../TRD.md#8-tiempo-real) | `ws.event-payload-not-trusted-by-client` |
 
-Se marca verificada en la tarea de cierre (F1-T26).
+**Verificada el 2026-12-23** (F1-T26): cada test existe y está en verde.
 
 
 ## §9. Desvíos
@@ -305,3 +305,4 @@ Se marca verificada en la tarea de cierre (F1-T26).
 | ID | Fecha | Documento y sección | Qué dice | Qué se hace | Por qué | Documento a corregir |
 |---|---|---|---|---|---|---|
 | DV-F1-01 | 2026-12-22 | Este plan, §1 | F1 empieza con F0 cerrada y `develop` fusionada a `main`. | F1 empieza desde `develop` con F0-T23 hecha; `develop` se fusiona a `main` cuando el autor complete F0-T22 en Coolify. | F0-T22 depende de cuentas del autor (VPS, dominio, Resend); todo lo demás de F0 está hecho y en verde, y F1 no depende del despliegue. | Ninguno: se cumple al fusionar. |
+| DV-F1-02 | 2026-12-23 | [Plan](./README.md#cierre-de-un-hito-y-de-una-fase) y §5 | No se empieza una fase sin cerrar la anterior. | F2 empieza con F1 terminada salvo la prueba en un teléfono real y la de la persona externa; la casilla F1 del PRD §22 sigue sin marcar. | El autor hará sus pruebas al final, una a una; nada de F2 depende de ellas. | Ninguno: se cumple al hacerlas. |

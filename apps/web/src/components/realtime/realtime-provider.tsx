@@ -85,6 +85,12 @@ export function usePresence(channel: ChannelName): PresentPerson[] | null {
   return seen?.channel === channel ? seen.users : null;
 }
 
+/** Tras volver a entrar: conecta ya, sin esperar a que la pestaña se vuelva a mirar. */
+export function useReconnect(): () => void {
+  const realtime = useContext(RealtimeContext);
+  return () => realtime?.reconnect();
+}
+
 const nothing = () => () => undefined;
 
 export function useConnection(): Connection {

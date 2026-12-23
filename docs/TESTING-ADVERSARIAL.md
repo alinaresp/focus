@@ -44,7 +44,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | Id | Ataque | Resultado esperado | F |
 |---|---|---|---|
 | `auth.protected-route-redirects` | Abrir rutas privadas sin sesión | Redirección a `/entrar?volver=` | F0 |
-| `auth.rate-limit-sign-in` | 50 intentos de contraseña seguidos | 429 tras el límite; el límite es por IP y por email | F0 |
+| `auth.rate-limit-sign-in` | 50 intentos de contraseña seguidos; y 25 desde una IP a un ritmo menor que el límite | 429 tras el límite, por IP y por email; el ritmo menor no se bloquea nunca | F0 |
 | `auth.password-policy` | Contraseñas cortas o filtradas comunes | Rechazadas | F0 |
 | `auth.password-reset-flow` | Pedir recuperación con un email existente y con uno inexistente; usar el enlace dos veces y caducado | Mismo mensaje para ambos emails; el enlace sirve una sola vez y caduca; cambiar la contraseña cierra las demás sesiones | F0 |
 | `auth.sign-up-no-email-enumeration` | Registrar un email existente | Misma respuesta que con uno nuevo | F0 |
@@ -140,6 +140,8 @@ Columna **F**: fase en la que el test debe existir y pasar.
 |---|---|---|---|
 | `xss.title-rendered-as-text` | `<img src=x onerror=…>` en títulos, nombres, handles | Se ve como texto | F1 |
 | `xss.markdown-fixtures` | Batería de payloads en descripciones y comentarios (`javascript:`, SVG, `<script>`, `data:`) | Sanitizado; nada ejecuta | F1 |
+| `adv.markdown-bombs` | Descripciones de hasta 20 000 caracteres hechas para colgar el analizador: citas, listas, énfasis e imágenes anidados, tablas de miles de celdas | Cada una se pinta en menos de 1,5 s y sin salida enorme; por encima del límite, como texto | F1 |
+| `adv.malformed-url-not-found` | Rutas mal codificadas (`/t/%E0%A4%A`), con sesión y sin ella | 404, no 500 | F1 |
 | `xss.email-templates-escape` | Contenido hostil en emails | Escapado | F0 |
 | `adv.unicode.titles` | RTL, combinantes, ceros de ancho, emoji largos | Se muestran aislados; la interfaz no se invierte; límites de longitud por grafema | F1 |
 | `adv.cli.terminal-escapes` | Secuencias ANSI en títulos mostrados por el CLI | Se neutralizan | F2 |
@@ -306,6 +308,8 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `seed.refuses-production` | `bun run db:seed` cuando el entorno efectivo es `production` (D30): con `FOCO_ENV=production` y `NODE_ENV` ausente o distinto, con `NODE_ENV=production` sin `FOCO_ENV`, o contra la URL de producción | Se niega antes de escribir nada y sale con error | F0 |
 | `a11y.shortcuts-ignored-in-inputs` | Pulsar `M`, `E` o `Supr` escribiendo en un input o con los atajos de una tecla desactivados | No se dispara ninguna acción | F1 |
 | `adv.url-filters-tampering` | Parámetros de filtros de la lista manipulados (tipos erróneos, ids ajenos, 10 KB) | Se ignoran los inválidos; nunca filtran por recursos ajenos ni rompen la página | F1 |
+| `ui.sign-in-again-keeps-draft` | La sesión se cierra con un borrador abierto; se vuelve a entrar con la misma cuenta y con otra | Con la misma, el borrador sigue y se guarda; con otra, la página se recarga y no enseña lo de la anterior | F1 |
+| `mobile.reference-devices` | Entrar, crear, abrir y mover una tarea en un Pixel 7 (Chromium) y un iPhone SE (WebKit) | Todo funciona, sin controles pequeños ni desbordamiento horizontal | F1 |
 | `mobile.touch-targets-min-size` | Medir todos los controles a 375 px | Ninguno por debajo del mínimo del sistema de diseño | F1 |
 | `can.guest-people-list-limited` | Guest pide asignables o mencionables de un recurso compartido y de uno ajeno | Solo personas con acceso a ese recurso, sin emails; el ajeno no existe | F3 |
 | `fields.type-tampering` | Valor de campo personalizado con tipo erróneo, opción inexistente o definición de otro proyecto | Rechazado; definición ajena no existe | F4 |
