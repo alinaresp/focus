@@ -58,13 +58,16 @@
   > * + * {
     margin-top: 0.75rem;
   }
+  h2,
   h3,
   h4,
   h5,
   h6 {
     font-weight: 600;
   }
-  h3 {
+  /* El primer nivel de la descripción es h2 en la página de la tarea y h3 en su panel. */
+  &.markdown-h2 h2,
+  &.markdown-h3 h3 {
     font-size: var(--text-lg);
   }
   ul {

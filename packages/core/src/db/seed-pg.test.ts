@@ -12,7 +12,11 @@ import { Client } from "pg";
 import pino from "pino";
 import { sqlState } from "../../test/db";
 import type { Db } from "./client";
+import { projects } from "./schema/work";
 import { DEMO_EMAIL, DEMO_PASSWORD, runSeed, seedRefusal } from "./seed";
+import { DUE_GROUPS } from "../schemas/task-list";
+import { createProject } from "../usecases/projects/create";
+import { myTasks } from "../usecases/tasks/mine";
 
 let db: Awaited<ReturnType<typeof createPgTestDb>>;
 beforeAll(async () => {
@@ -34,10 +38,18 @@ function seed(env: Record<string, string>) {
 
 const counts = async () => {
   const [row] = await db
-    .execute<{ users: number; workspaces: number; events: number }>(
+    .execute<{
+      users: number;
+      workspaces: number;
+      events: number;
+      projects: number;
+      tasks: number;
+    }>(
       sql`SELECT (SELECT count(*)::int FROM "user") AS users,
                (SELECT count(*)::int FROM organization) AS workspaces,
-               (SELECT count(*)::int FROM events) AS events`,
+               (SELECT count(*)::int FROM events) AS events,
+               (SELECT count(*)::int FROM projects) AS projects,
+               (SELECT count(*)::int FROM tasks) AS tasks`,
     )
     .then((result) => result.rows);
   return row;
@@ -105,6 +117,27 @@ describe("semilla en desarrollo", () => {
       .where(eq(organization.key, "FOC"));
     expect(foc?.role).toBe("owner");
     expect(after?.events).toBeGreaterThan(0);
+    expect(after?.projects).toBeGreaterThanOrEqual(2);
+
+    // Los ejemplos enseñan lo que hay: tareas en cada columna, y Mis tareas con cada grupo.
+    const actor = { via: "session", userId: demo!.id, activeWorkspaceId: null } as const;
+    const used = await db.execute<{ category: string }>(
+      sql`SELECT DISTINCT c.category FROM tasks t JOIN columns c ON c.id = t.column_id`,
+    );
+    expect(used.rows.map((row) => row.category).sort()).toEqual([
+      "active",
+      "closed",
+      "done",
+      "not_started",
+    ]);
+    const [workspace] = await db.select({ id: organization.id }).from(organization);
+    const mine = await myTasks(db as unknown as Db, { actor, workspaceId: workspace!.id });
+    // En domingo no queda semana: lo de mañana es ya «Más adelante».
+    const sunday = Temporal.Now.plainDateISO("Europe/Madrid").dayOfWeek === 7;
+    for (const group of DUE_GROUPS) {
+      if (group === "week" && sunday) continue;
+      expect(mine.groups[group].length, group).toBeGreaterThan(0);
+    }
 
     const t = createTestAuth(db, [DEMO_EMAIL]);
     expect((await t.signIn(DEMO_EMAIL, DEMO_PASSWORD)).status).toBe(200);
@@ -112,6 +145,45 @@ describe("semilla en desarrollo", () => {
 });
 
 describe("semilla sobre datos que ya existen", () => {
+  test("FOC sin proyectos recibe los ejemplos; con uno propio, no se añade nada", async () => {
+    const other = await createPgTestDb();
+    const names = () => other.select({ name: projects.name }).from(projects);
+    try {
+      expect(seed(env(other.url)).code).toBe(0);
+      const samples = await names();
+      // Como la dejó la semilla de F0: la cuenta y el workspace, vacío.
+      await other.execute(sql`TRUNCATE projects CASCADE`);
+      expect(seed(env(other.url)).code).toBe(0);
+      expect(await names()).toEqual(samples);
+      await other.execute(sql`TRUNCATE projects CASCADE`);
+      const [foc] = await other.select({ id: organization.id }).from(organization);
+      const [demo] = await other.select({ id: user.id }).from(user);
+      await createProject(other as unknown as Db, {
+        actor: { via: "session", userId: demo!.id, activeWorkspaceId: null },
+        workspaceId: foc!.id,
+        name: "Lo mío",
+      });
+      expect(seed(env(other.url)).code).toBe(0);
+      expect(await names()).toEqual([{ name: "Lo mío" }]);
+    } finally {
+      await other.close();
+    }
+  });
+
+  test("dos semillas a la vez no repiten los ejemplos", async () => {
+    const other = await createPgTestDb();
+    try {
+      expect(seed(env(other.url)).code).toBe(0);
+      const samples = await other.select({ name: projects.name }).from(projects);
+      await other.execute(sql`TRUNCATE projects CASCADE`);
+      const log = pino({ level: "silent" });
+      await Promise.all([1, 2, 3].map(() => runSeed(other as unknown as Db, log)));
+      expect(await other.select({ name: projects.name }).from(projects)).toEqual(samples);
+    } finally {
+      await other.close();
+    }
+  });
+
   const env = (url: string) => ({
     DATABASE_URL: url,
     APP_URL: "http://localhost:3000",

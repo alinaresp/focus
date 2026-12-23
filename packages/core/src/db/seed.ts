@@ -1,4 +1,5 @@
-// Semilla de desarrollo (F0-T21, README): cuenta demo verificada y workspace FOC. Solo en local:
+// Semilla de desarrollo (F0-T21, README): cuenta demo verificada y workspace FOC, con proyectos y tareas
+// de ejemplo si no tiene ninguno (seed-work.ts). Solo en local:
 // `seedRefusal` la para antes de conectar si el entorno es de producción (D30) o si la base o la
 // web no son locales. Repetirla no duplica nada.
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -9,6 +10,8 @@ import { resolveFocoEnv } from "../env";
 import { createWorkspace } from "../usecases/workspaces/create";
 import type { Db } from "./client";
 import { account, member, organization, user } from "./schema/auth";
+import { projects } from "./schema/work";
+import { seedWork } from "./seed-work";
 
 export const DEMO_EMAIL = "demo@foco.localhost";
 /** Pública a propósito (README): solo existe en bases locales. */
@@ -99,7 +102,7 @@ async function freeDemoHandle(db: Db): Promise<string> {
 async function seedIn(db: Db): Promise<string[]> {
   const created: string[] = [];
   let [demo] = await db
-    .select({ id: user.id, verified: user.emailVerified })
+    .select({ id: user.id, verified: user.emailVerified, timezone: user.timezone })
     .from(user)
     .where(eq(user.email, DEMO_EMAIL));
   if (demo !== undefined) {
@@ -129,18 +132,20 @@ async function seedIn(db: Db): Promise<string[]> {
           emailVerified: true,
           timezone: "Europe/Madrid",
         })
-        .returning({ id: user.id });
+        .returning({ id: user.id, timezone: user.timezone });
       await tx.insert(account).values({
         userId: created!.id,
         accountId: created!.id,
         providerId: "credential",
         password,
       });
-      return { id: created!.id, verified: true };
+      return { id: created!.id, verified: true, timezone: created!.timezone };
     });
     created.push(`cuenta demo creada: ${DEMO_EMAIL}`);
   }
 
+  const actor = { via: "session", userId: demo.id, activeWorkspaceId: null } as const;
+  let workspaceId: string;
   const [existing] = await db
     .select({ id: organization.id })
     .from(organization)
@@ -155,13 +160,36 @@ async function seedIn(db: Db): Promise<string[]> {
         `el workspace ${DEMO_WORKSPACE.key} ya existe y no es de la cuenta demo`,
       );
     }
+    workspaceId = existing.id;
   } else {
-    await createWorkspace(db, {
-      actor: { via: "session", userId: demo.id, activeWorkspaceId: null },
+    ({ workspaceId } = await createWorkspace(db, {
+      actor,
       signupEmails: [DEMO_EMAIL],
       ...DEMO_WORKSPACE,
-    });
+    }));
     created.push(`workspace creado: ${DEMO_WORKSPACE.key}`);
+  }
+
+  // Con algún proyecto, aunque esté archivado, el workspace ya es de quien lo usa: no se le añade nada.
+  // Con el workspace bloqueado hasta confirmar: dos semillas a la vez no repiten los ejemplos.
+  await db
+    .select({ id: organization.id })
+    .from(organization)
+    .where(eq(organization.id, workspaceId))
+    .for("update");
+  const [project] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.workspaceId, workspaceId))
+    .limit(1);
+  if (project === undefined) {
+    const samples = await seedWork(db, {
+      actor,
+      userId: demo.id,
+      workspaceId,
+      today: Temporal.Now.plainDateISO(demo.timezone),
+    });
+    created.push(`ejemplos creados: ${samples.projects} proyectos y ${samples.tasks} tareas`);
   }
   return created;
 }

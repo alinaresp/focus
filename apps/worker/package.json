@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "dev": "bun --watch src/main.ts",
+    "dev": "bun --env-file=../../.env --watch src/main.ts",
     "start": "bun src/main.ts",
     "typecheck": "tsc --noEmit -p ."
   },

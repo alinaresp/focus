@@ -11,6 +11,7 @@ import { useTRPC } from "../api/trpc";
 import { Button } from "../ui/button";
 import { AddLine, EditableLine, smallIconButton } from "./line-form";
 import type { Change, Save } from "./use-task";
+import { SectionHeading } from "./section-heading";
 
 type List = TaskDetail["checklists"][number];
 
@@ -85,14 +86,14 @@ function Checklist({
           ) : null
         }
       >
-        <h4 className="flex min-h-11 items-center gap-2 font-semibold">
+        <SectionHeading nested className="flex min-h-11 items-center gap-2">
           <span className="min-w-0 wrap-anywhere" dir="auto" data-user-content>
             {list.name}
           </span>
           <span className="text-muted-foreground text-sm font-normal tabular-nums">
             {t("checklistCount", { done, total: list.items.length })}
           </span>
-        </h4>
+        </SectionHeading>
       </EditableLine>
       {confirming ? (
         <div className="border-border mb-2 flex flex-col gap-2 rounded-surface border p-3">
@@ -213,7 +214,7 @@ export function Checklists({
   if (!write && task.checklists.length === 0) return null;
   return (
     <section aria-label={t("checklists")} tabIndex={-1} className="flex flex-col gap-3">
-      <h3 className="font-semibold">{t("checklists")}</h3>
+      <SectionHeading>{t("checklists")}</SectionHeading>
       {task.checklists.map((list) => (
         <Checklist
           key={list.checklistId}

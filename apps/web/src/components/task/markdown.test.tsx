@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown } from "./markdown";
+import { TaskHeadingProvider } from "./section-heading";
 
 const labels = { footnotes: "Notas", back: "Volver", done: "Hecho", pending: "Pendiente" };
 const render = (source: string) =>
@@ -106,6 +107,19 @@ describe("Markdown", () => {
     expect(html).toContain("☑");
     expect(html).toContain("Pendiente");
     expect(html).not.toContain("<input");
+  });
+
+  test.each([
+    ["h1", ["h2", "h3", "h4", "h5", "h6", "h6"]],
+    ["h2", ["h3", "h4", "h5", "h6", "h6", "h6"]],
+  ] as const)("con la tarea en %s, los títulos empiezan en el nivel del apartado", (task, tags) => {
+    const source = [1, 2, 3, 4, 5, 6].map((level) => `${"#".repeat(level)} T${level}`).join("\n\n");
+    const html = renderToStaticMarkup(
+      <TaskHeadingProvider value={task}>
+        <Markdown source={source} labels={labels} />
+      </TaskHeadingProvider>,
+    );
+    expect([...(html.match(/<h\d/g) ?? [])]).toEqual(tags.map((tag) => `<${tag}`));
   });
 
   test("un enlace de fuera se abre aparte y sin referencia; uno propio, aquí mismo", () => {

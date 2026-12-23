@@ -63,9 +63,13 @@ await sql.unsafe(`CREATE DATABASE ${name}`);
 
 let code: number;
 try {
-  const bun = ["bun", "--no-env-file", "run"];
-  code = await run([...bun, "db:migrate"], { DATABASE_URL: url.toString(), LOG_LEVEL: "warn" });
-  if (code === 0) code = await run([...bun, "build"], {});
+  const bun = ["bun", "--no-env-file"];
+  // El programa y no `db:migrate`, que lee el .env del clon (D67).
+  code = await run([...bun, "packages/core/src/db/migrate.ts"], {
+    DATABASE_URL: url.toString(),
+    LOG_LEVEL: "warn",
+  });
+  if (code === 0) code = await run([...bun, "run", "build"], {});
   if (code === 0) {
     code = await run(
       [

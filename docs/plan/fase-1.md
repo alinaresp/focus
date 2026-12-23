@@ -233,14 +233,15 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): 💫 tema oscuro y respeto a prefers-reduced-motion`
 
 #### F1-T25 · Semilla con tareas, Lighthouse y C5
-- [ ] Hecha
-- **Hace:** semilla con proyectos y tareas de ejemplo, Lighthouse CI con accesibilidad ≥ 95, y lista de comprobación de C5 del README probada con una persona externa.
+- [x] Hecha
+- **Hace:** semilla con proyectos y tareas de ejemplo, Lighthouse CI con accesibilidad ≥ 95, y lista de comprobación de C5 del README, ensayada en un clon limpio (la prueba con una persona externa cierra C5 en F1-T26).
 - **Tests primero:** `seed.refuses-production` (con los datos nuevos).
+- **Nota:** los pasos de arranque del README se ensayaron el 2026-12-23 en un clon limpio, con las imágenes ya descargadas: unos 90 s hasta la app y el worker sanos.
 - **Commit:** `chore(db): 🌱 semilla con tareas de ejemplo y Lighthouse en CI`
 
 #### F1-T26 · Cierre de la fase 1
 - [ ] Hecha
-- **Hace:** todos los tests de F0 y F1 en verde; C1, C4 y C5 verificados (incluida la prueba en un teléfono real); sesión de ataque manual con sus hallazgos como tests. C4 se comprueba también en emulación de Pixel 7 e iPhone SE.
+- **Hace:** todos los tests de F0 y F1 en verde; C1, C4 y C5 verificados (incluidas la prueba en un teléfono real y la del README con una persona externa); sesión de ataque manual con sus hallazgos como tests. C4 se comprueba también en emulación de Pixel 7 e iPhone SE.
 - **Tests primero:** los que salgan de la sesión manual.
 - **Commit:** `test(web): ✅ cerrar F1 con criterios 1, 4 y 5 y el ataque manual`
 

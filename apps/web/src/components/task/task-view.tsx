@@ -26,6 +26,7 @@ import { ScheduleForm, ScheduleText } from "./schedule-form";
 import { UnsavedNotice } from "./unsaved";
 import { TaskActions } from "./task-actions";
 import { useTask } from "./use-task";
+import { SectionHeading, TaskHeadingProvider } from "./section-heading";
 
 const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
 const NOTHING: TaskDetail["allowed"] = {
@@ -198,338 +199,340 @@ export function TaskView({
       : null;
 
   return (
-    <article className="flex flex-col gap-5">
-      <UnsavedNotice />
-      <div ref={header} tabIndex={-1} className="flex flex-col gap-1 outline-offset-4">
-        {inPanel ? null : (
-          <div className="flex items-center justify-between gap-2">
-            {place === null ? (
-              <span />
-            ) : (
-              <nav
-                aria-label={t("breadcrumb")}
-                className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm"
+    <TaskHeadingProvider value={Heading}>
+      <article className="flex flex-col gap-5">
+        <UnsavedNotice />
+        <div ref={header} tabIndex={-1} className="flex flex-col gap-1 outline-offset-4">
+          {inPanel ? null : (
+            <div className="flex items-center justify-between gap-2">
+              {place === null ? (
+                <span />
+              ) : (
+                <nav
+                  aria-label={t("breadcrumb")}
+                  className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm"
+                >
+                  <Link
+                    href={projectPath(task.workspace.slug, place.project.slug)}
+                    className={inlineLink}
+                  >
+                    <span data-user-content>{place.project.name}</span>
+                  </Link>
+                  <ChevronRight aria-hidden="true" className="text-muted-foreground size-4" />
+                  <Link
+                    href={boardPath(task.workspace.slug, place.project.slug, place.board.slug)}
+                    className={inlineLink}
+                  >
+                    <span data-user-content>{place.board.name}</span>
+                  </Link>
+                </nav>
+              )}
+              <Presence channel={taskChannel(taskId)} />
+            </div>
+          )}
+          <div className="flex items-start justify-between gap-2">
+            <CopyButtons taskKey={task.key} />
+            <TaskActions
+              task={task}
+              save={save}
+              onProblem={report}
+              onTrashing={setTrashing}
+              onTrashed={onTrashed}
+            />
+          </div>
+          {task.parent === null ? null : task.parent === "hidden" ? (
+            <p className="text-muted-foreground text-sm">{t("isSubtask")}</p>
+          ) : (
+            <p className="flex flex-wrap items-center gap-x-2 text-sm">
+              <span className="text-muted-foreground">{t("subtaskOf")}</span>
+              <Link
+                href={taskPath(task.parent.key)}
+                prefetch={false}
+                replace={inPanel}
+                scroll={!inPanel}
+                className={inlineLink}
               >
-                <Link
-                  href={projectPath(task.workspace.slug, place.project.slug)}
-                  className={inlineLink}
-                >
-                  <span data-user-content>{place.project.name}</span>
-                </Link>
-                <ChevronRight aria-hidden="true" className="text-muted-foreground size-4" />
-                <Link
-                  href={boardPath(task.workspace.slug, place.project.slug, place.board.slug)}
-                  className={inlineLink}
-                >
-                  <span data-user-content>{place.board.name}</span>
-                </Link>
-              </nav>
-            )}
-            <Presence channel={taskChannel(taskId)} />
+                <span dir="auto" data-user-content>
+                  {task.parent.title}
+                </span>
+              </Link>
+            </p>
+          )}
+          <EditableLine
+            value={task.title}
+            label={t("titleLabel")}
+            editLabel={t("editTitle")}
+            invalid={t("titleInvalid")}
+            enabled={write}
+            onSave={(title) => save(() => update.mutateAsync({ taskId, changes: { title } }))}
+          >
+            <Heading
+              dir="auto"
+              data-user-content
+              className="py-1 text-2xl font-semibold wrap-anywhere [unicode-bidi:isolate]"
+            >
+              {task.title}
+            </Heading>
+          </EditableLine>
+        </div>
+
+        {task.trashed ? (
+          <div ref={notice} tabIndex={-1} className="flex flex-col items-start gap-2">
+            <FormMessage kind="info">{t("trashed")}</FormMessage>
+            {task.allowed.restore ? (
+              <Button
+                variant="secondary"
+                aria-disabled={restore.isPending}
+                onClick={() => {
+                  if (restore.isPending) return;
+                  void save(() => restore.mutateAsync({ taskId })).then((reason) => {
+                    if (reason !== null) report(reason);
+                  });
+                }}
+              >
+                {t("restore")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {task.archived ? <FormMessage kind="info">{t("archived")}</FormMessage> : null}
+        {problem === null ? null : (
+          <div className="sticky top-2 z-10 flex flex-col items-start gap-1">
+            <FormMessage kind="error">{problemText(problem)}</FormMessage>
+            <Button variant="secondary" onClick={clearProblem}>
+              {t("dismiss")}
+            </Button>
           </div>
         )}
-        <div className="flex items-start justify-between gap-2">
-          <CopyButtons taskKey={task.key} />
-          <TaskActions
-            task={task}
-            save={save}
-            onProblem={report}
-            onTrashing={setTrashing}
-            onTrashed={onTrashed}
-          />
-        </div>
-        {task.parent === null ? null : task.parent === "hidden" ? (
-          <p className="text-muted-foreground text-sm">{t("isSubtask")}</p>
-        ) : (
-          <p className="flex flex-wrap items-center gap-x-2 text-sm">
-            <span className="text-muted-foreground">{t("subtaskOf")}</span>
-            <Link
-              href={taskPath(task.parent.key)}
-              prefetch={false}
-              replace={inPanel}
-              scroll={!inPanel}
-              className={inlineLink}
-            >
-              <span dir="auto" data-user-content>
-                {task.parent.title}
-              </span>
-            </Link>
-          </p>
-        )}
-        <EditableLine
-          value={task.title}
-          label={t("titleLabel")}
-          editLabel={t("editTitle")}
-          invalid={t("titleInvalid")}
-          enabled={write}
-          onSave={(title) => save(() => update.mutateAsync({ taskId, changes: { title } }))}
-        >
-          <Heading
-            dir="auto"
-            data-user-content
-            className="py-1 text-2xl font-semibold wrap-anywhere [unicode-bidi:isolate]"
-          >
-            {task.title}
-          </Heading>
-        </EditableLine>
-      </div>
 
-      {task.trashed ? (
-        <div ref={notice} tabIndex={-1} className="flex flex-col items-start gap-2">
-          <FormMessage kind="info">{t("trashed")}</FormMessage>
-          {task.allowed.restore ? (
-            <Button
-              variant="secondary"
-              aria-disabled={restore.isPending}
-              onClick={() => {
-                if (restore.isPending) return;
-                void save(() => restore.mutateAsync({ taskId })).then((reason) => {
-                  if (reason !== null) report(reason);
-                });
-              }}
-            >
-              {t("restore")}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {task.archived ? <FormMessage kind="info">{t("archived")}</FormMessage> : null}
-      {problem === null ? null : (
-        <div className="sticky top-2 z-10 flex flex-col items-start gap-1">
-          <FormMessage kind="error">{problemText(problem)}</FormMessage>
-          <Button variant="secondary" onClick={clearProblem}>
-            {t("dismiss")}
-          </Button>
-        </div>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        {write ? (
-          <Field label={t("column")} htmlFor={`${id}-columna`}>
-            <select
-              id={`${id}-columna`}
-              className={selectClass}
-              value={task.column?.columnId ?? ""}
-              onChange={(event) => {
-                const column = options.columns.find((c) => c.columnId === event.target.value);
-                if (column === undefined) return;
-                change(
-                  (current) => ({ ...current, column }),
-                  () => move.mutateAsync({ taskId, columnId: column.columnId }),
-                );
-              }}
-            >
-              {options.columns.map((column) => (
-                <option key={column.columnId} value={column.columnId} data-user-content>
-                  {column.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : task.column === null ? null : (
-          <Field label={t("column")}>
-            <p className="flex items-center gap-2">
-              <CategoryIcon category={task.column.category} />
-              <span dir="auto" data-user-content>
-                {task.column.name}
-              </span>
-            </p>
-          </Field>
-        )}
-        {write ? (
-          <Field label={t("priority")} htmlFor={`${id}-prioridad`}>
-            <select
-              id={`${id}-prioridad`}
-              className={selectClass}
-              value={priority}
-              onChange={(event) => {
-                const next = event.target.value;
-                if (!isPriority(next)) return;
-                change(
-                  (current) => ({ ...current, priority: next }),
-                  () => update.mutateAsync({ taskId, changes: { priority: next } }),
-                );
-              }}
-            >
-              {PRIORITIES.map((value) => (
-                <option key={value} value={value}>
-                  {priorityName(value)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : (
-          <Field label={t("priority")}>
-            <p>{priorityName(priority)}</p>
-          </Field>
-        )}
-      </div>
-
-      <section aria-label={t("assignees")} className="flex flex-col gap-1">
-        <h3 className="font-semibold">{t("assignees")}</h3>
-        {task.assignees.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("noAssignees")}</p>
-        ) : (
-          <ul className="flex flex-wrap gap-x-4 gap-y-2">
-            {task.assignees.map((person) => (
-              <li key={person.userId} className="flex items-center gap-2 text-sm">
-                <Avatar name={person.name} image={person.image} size="small" />
-                <span dir="auto" className="wrap-anywhere" data-user-content>
-                  {person.name}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {write ? (
+            <Field label={t("column")} htmlFor={`${id}-columna`}>
+              <select
+                id={`${id}-columna`}
+                className={selectClass}
+                value={task.column?.columnId ?? ""}
+                onChange={(event) => {
+                  const column = options.columns.find((c) => c.columnId === event.target.value);
+                  if (column === undefined) return;
+                  change(
+                    (current) => ({ ...current, column }),
+                    () => move.mutateAsync({ taskId, columnId: column.columnId }),
+                  );
+                }}
+              >
+                {options.columns.map((column) => (
+                  <option key={column.columnId} value={column.columnId} data-user-content>
+                    {column.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : task.column === null ? null : (
+            <Field label={t("column")}>
+              <p className="flex items-center gap-2">
+                <CategoryIcon category={task.column.category} />
+                <span dir="auto" data-user-content>
+                  {task.column.name}
                 </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {write ? (
-          <CheckPicker
-            trigger={t("changeAssignees")}
-            legend={t("assignees")}
-            empty={t("noAssignees")}
-            options={[...people.values()].map((person) => ({
-              id: person.userId,
-              name: person.name,
-              hint: `@${person.handle}`,
-            }))}
-            selected={new Set(task.assignees.map((person) => person.userId))}
-            onToggle={toggleAssignee}
-          />
-        ) : null}
-      </section>
-
-      <section aria-label={t("schedule")} className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <h3 className="font-semibold">{t("schedule")}</h3>
-          {due === null ? null : (
-            <span
-              className={`rounded-control px-2 py-1 text-xs ${
-                task.dueGroup === "overdue"
-                  ? "bg-destructive-soft text-on-destructive-soft"
-                  : "bg-warning-soft text-on-warning-soft"
-              }`}
-            >
-              {due}
-            </span>
+              </p>
+            </Field>
+          )}
+          {write ? (
+            <Field label={t("priority")} htmlFor={`${id}-prioridad`}>
+              <select
+                id={`${id}-prioridad`}
+                className={selectClass}
+                value={priority}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  if (!isPriority(next)) return;
+                  change(
+                    (current) => ({ ...current, priority: next }),
+                    () => update.mutateAsync({ taskId, changes: { priority: next } }),
+                  );
+                }}
+              >
+                {PRIORITIES.map((value) => (
+                  <option key={value} value={value}>
+                    {priorityName(value)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : (
+            <Field label={t("priority")}>
+              <p>{priorityName(priority)}</p>
+            </Field>
           )}
         </div>
-        {write ? (
-          <ScheduleForm
-            task={task}
-            save={save}
-            send={(changes) => update.mutateAsync({ taskId, changes })}
-          />
-        ) : (
-          <ScheduleText task={task} />
-        )}
-      </section>
 
-      <section aria-label={t("tags")} className="flex flex-col gap-1">
-        <h3 className="font-semibold">{t("tags")}</h3>
-        {task.tags.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("noTags")}</p>
-        ) : (
-          <ul className="flex flex-wrap gap-2">
-            {task.tags.map((tag) => (
-              <li
-                key={tag.tagId}
-                dir="auto"
-                data-user-content
-                className="bg-muted rounded-control px-2 py-1 text-sm wrap-anywhere"
-              >
-                {tag.name}
-              </li>
-            ))}
-          </ul>
-        )}
-        {write ? (
-          <CheckPicker
-            trigger={t("changeTags")}
-            legend={t("tags")}
-            empty={t("noTagsYet")}
-            options={options.tags.map((tag) => ({ id: tag.tagId, name: tag.name }))}
-            selected={new Set(task.tags.map((tag) => tag.tagId))}
-            onToggle={toggleTag}
-          >
-            {task.allowed.createTags ? (
-              <AddLine
-                trigger={t("newTag")}
-                label={t("tagName")}
-                invalid={t("tagInvalid")}
-                onSave={(name) =>
-                  save(async () => {
-                    const { tagId } = await createTag.mutateAsync({
-                      workspaceId: task.workspace.workspaceId,
-                      name,
-                    });
-                    await addTag.mutateAsync({ taskId, tagId });
-                  })
-                }
-              />
-            ) : null}
-          </CheckPicker>
-        ) : null}
-      </section>
-
-      <Description
-        value={task.descriptionMd}
-        enabled={write}
-        onSave={(descriptionMd) =>
-          save(() => update.mutateAsync({ taskId, changes: { descriptionMd } }))
-        }
-      />
-
-      <Checklists task={task} save={save} change={change} />
-
-      {task.parent !== null || (task.subtasks.length === 0 && !task.allowed.addSubtask) ? null : (
-        <section aria-label={t("subtasks")} className="flex flex-col gap-1">
-          <h3 className="font-semibold">{t("subtasks")}</h3>
-          <ul className="flex flex-col">
-            {task.subtasks.map((subtask) => (
-              <li
-                key={subtask.key}
-                className="flex flex-wrap items-center justify-between gap-x-3 text-sm"
-              >
-                <Link
-                  href={taskPath(subtask.key)}
-                  prefetch={false}
-                  replace={inPanel}
-                  scroll={!inPanel}
-                  className={inlineLink}
-                >
-                  <span dir="auto" data-user-content>
-                    {subtask.title}
+        <section aria-label={t("assignees")} className="flex flex-col gap-1">
+          <SectionHeading>{t("assignees")}</SectionHeading>
+          {task.assignees.length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t("noAssignees")}</p>
+          ) : (
+            <ul className="flex flex-wrap gap-x-4 gap-y-2">
+              {task.assignees.map((person) => (
+                <li key={person.userId} className="flex items-center gap-2 text-sm">
+                  <Avatar name={person.name} image={person.image} size="small" />
+                  <span dir="auto" className="wrap-anywhere" data-user-content>
+                    {person.name}
                   </span>
-                </Link>
-                {subtask.column === null ? null : (
-                  <span className="text-muted-foreground flex items-center gap-2">
-                    <CategoryIcon category={subtask.column.category} />
-                    <span dir="auto" data-user-content>
-                      {subtask.column.name}
-                    </span>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-          {task.allowed.addSubtask && place !== null ? (
-            <AddLine
-              trigger={t("addSubtask")}
-              label={t("subtaskTitle")}
-              invalid={t("titleInvalid")}
-              keepOpen
-              onSave={(title) =>
-                save(() =>
-                  createTask.mutateAsync({
-                    boardId: place.board.boardId,
-                    parentId: taskId,
-                    title,
-                  }),
-                )
-              }
+                </li>
+              ))}
+            </ul>
+          )}
+          {write ? (
+            <CheckPicker
+              trigger={t("changeAssignees")}
+              legend={t("assignees")}
+              empty={t("noAssignees")}
+              options={[...people.values()].map((person) => ({
+                id: person.userId,
+                name: person.name,
+                hint: `@${person.handle}`,
+              }))}
+              selected={new Set(task.assignees.map((person) => person.userId))}
+              onToggle={toggleAssignee}
             />
           ) : null}
         </section>
-      )}
-    </article>
+
+        <section aria-label={t("schedule")} className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <SectionHeading>{t("schedule")}</SectionHeading>
+            {due === null ? null : (
+              <span
+                className={`rounded-control px-2 py-1 text-xs ${
+                  task.dueGroup === "overdue"
+                    ? "bg-destructive-soft text-on-destructive-soft"
+                    : "bg-warning-soft text-on-warning-soft"
+                }`}
+              >
+                {due}
+              </span>
+            )}
+          </div>
+          {write ? (
+            <ScheduleForm
+              task={task}
+              save={save}
+              send={(changes) => update.mutateAsync({ taskId, changes })}
+            />
+          ) : (
+            <ScheduleText task={task} />
+          )}
+        </section>
+
+        <section aria-label={t("tags")} className="flex flex-col gap-1">
+          <SectionHeading>{t("tags")}</SectionHeading>
+          {task.tags.length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t("noTags")}</p>
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {task.tags.map((tag) => (
+                <li
+                  key={tag.tagId}
+                  dir="auto"
+                  data-user-content
+                  className="bg-muted rounded-control px-2 py-1 text-sm wrap-anywhere"
+                >
+                  {tag.name}
+                </li>
+              ))}
+            </ul>
+          )}
+          {write ? (
+            <CheckPicker
+              trigger={t("changeTags")}
+              legend={t("tags")}
+              empty={t("noTagsYet")}
+              options={options.tags.map((tag) => ({ id: tag.tagId, name: tag.name }))}
+              selected={new Set(task.tags.map((tag) => tag.tagId))}
+              onToggle={toggleTag}
+            >
+              {task.allowed.createTags ? (
+                <AddLine
+                  trigger={t("newTag")}
+                  label={t("tagName")}
+                  invalid={t("tagInvalid")}
+                  onSave={(name) =>
+                    save(async () => {
+                      const { tagId } = await createTag.mutateAsync({
+                        workspaceId: task.workspace.workspaceId,
+                        name,
+                      });
+                      await addTag.mutateAsync({ taskId, tagId });
+                    })
+                  }
+                />
+              ) : null}
+            </CheckPicker>
+          ) : null}
+        </section>
+
+        <Description
+          value={task.descriptionMd}
+          enabled={write}
+          onSave={(descriptionMd) =>
+            save(() => update.mutateAsync({ taskId, changes: { descriptionMd } }))
+          }
+        />
+
+        <Checklists task={task} save={save} change={change} />
+
+        {task.parent !== null || (task.subtasks.length === 0 && !task.allowed.addSubtask) ? null : (
+          <section aria-label={t("subtasks")} className="flex flex-col gap-1">
+            <SectionHeading>{t("subtasks")}</SectionHeading>
+            <ul className="flex flex-col">
+              {task.subtasks.map((subtask) => (
+                <li
+                  key={subtask.key}
+                  className="flex flex-wrap items-center justify-between gap-x-3 text-sm"
+                >
+                  <Link
+                    href={taskPath(subtask.key)}
+                    prefetch={false}
+                    replace={inPanel}
+                    scroll={!inPanel}
+                    className={inlineLink}
+                  >
+                    <span dir="auto" data-user-content>
+                      {subtask.title}
+                    </span>
+                  </Link>
+                  {subtask.column === null ? null : (
+                    <span className="text-muted-foreground flex items-center gap-2">
+                      <CategoryIcon category={subtask.column.category} />
+                      <span dir="auto" data-user-content>
+                        {subtask.column.name}
+                      </span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {task.allowed.addSubtask && place !== null ? (
+              <AddLine
+                trigger={t("addSubtask")}
+                label={t("subtaskTitle")}
+                invalid={t("titleInvalid")}
+                keepOpen
+                onSave={(title) =>
+                  save(() =>
+                    createTask.mutateAsync({
+                      boardId: place.board.boardId,
+                      parentId: taskId,
+                      title,
+                    }),
+                  )
+                }
+              />
+            ) : null}
+          </section>
+        )}
+      </article>
+    </TaskHeadingProvider>
   );
 }

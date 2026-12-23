@@ -288,6 +288,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `api.rate-limit-per-session` | 1.000 peticiones tRPC por minuto con una sesión | 429 tras el límite | F1 |
 | `i18n.no-literal-text-in-components` | Texto literal en JSX | `bun lint` falla | F0 |
 | `a11y.axe-pages` | Cada página del FLUJO en claro y oscuro | Cero violaciones | F1 |
+| `a11y.lighthouse` | Lighthouse CI en las pantallas con y sin sesión, en la CI | Accesibilidad de 95 o más en cada una, y el informe es de la pantalla pedida | F1 |
 | `a11y.contrast-tokens` | Pares del sistema de diseño | Todos sobre su umbral | F0 |
 
 ### 4.13 Repositorio, entorno e interfaz

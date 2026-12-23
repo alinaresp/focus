@@ -4,6 +4,8 @@ tipo: plan-de-implementacion
 prd: docs/PRD.md
 ---
 
+
+
 # Plan F2 — Foco, CLI y MCP
 
 **Fase:** F2 · **Hitos:** 4 · **Estado:** no empezado · **Última actualización:** 2026-12-21

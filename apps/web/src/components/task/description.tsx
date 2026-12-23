@@ -9,6 +9,7 @@ import { Button } from "../ui/button";
 import { Markdown } from "./markdown";
 import { useProblemText } from "./problems";
 import { useUnsaved } from "./unsaved";
+import { SectionHeading } from "./section-heading";
 
 function useMarkdownLabels() {
   const t = useTranslations("task.markdown");
@@ -88,7 +89,7 @@ export function Description({
   return (
     <section ref={section} aria-label={t("description")} className="flex flex-col gap-2">
       <div className="flex min-h-11 items-center justify-between gap-2">
-        <h3 className="font-semibold">{t("description")}</h3>
+        <SectionHeading>{t("description")}</SectionHeading>
         {enabled && !editing ? (
           <button
             ref={editButton}

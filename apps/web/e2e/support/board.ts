@@ -41,7 +41,7 @@ export async function setUpBoard(page: Page, email: string, key: string) {
     taskId: task.taskId,
     changes: {
       priority: "high",
-      descriptionMd: "Con [un enlace](https://example.com) y `código`.",
+      descriptionMd: "## Medidas\n\nCon [un enlace](https://example.com) y `código`.",
     },
   });
   await add("Hija", { parentId: task.taskId });
@@ -54,6 +54,7 @@ export async function setUpBoard(page: Page, email: string, key: string) {
   await mutate(page, "tasks.trash", { taskId: gone.taskId });
   return {
     slug,
+    workspaceId,
     board,
     boardId,
     project,
