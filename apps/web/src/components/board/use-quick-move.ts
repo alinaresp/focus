@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTRPC } from "../api/trpc";
+import { focusAfterClose } from "../ui/focus-soon";
 import { useToasts } from "../ui/toast";
 import type { MoveChoice } from "./move-dialog";
 import { useSendQueue } from "./send-queue";
@@ -35,7 +36,7 @@ export function useQuickMove(
     setTransferFor(null);
     setMoveFor((taskId) => {
       if (taskId !== null) {
-        requestAnimationFrame(() => document.getElementById(moveButtonId(taskId))?.focus());
+        focusAfterClose(moveButtonId(taskId));
       }
       return null;
     });

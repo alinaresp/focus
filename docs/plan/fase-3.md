@@ -69,7 +69,7 @@ prd: docs/PRD.md
 
 #### F3-T02 · Compartido conmigo y experiencia del guest
 - [ ] Hecha
-- **Hace:** `/compartido` con recursos de todos los workspaces, navegación de guest (Compartido, Buscar, Avisos), controles ocultos según nivel y aterrizaje correcto tras entrar ([FLUJO §16](../FLUJO.md#16-compartido-conmigo)). Los controles se ocultan, no se deshabilitan.
+- **Hace:** `/compartido` con recursos de todos los workspaces, navegación de guest (Compartido, Buscar, Avisos), controles ocultos según nivel y aterrizaje correcto tras entrar ([FLUJO §16](../FLUJO.md#16-compartido-conmigo)). Los controles se ocultan, no se deshabilitan. Avisos sin contenido para lo que hoy un guest no oye en vivo (visto en F1-T21): que le amplíen un grant, y los cambios de tags; con un grant solo de la tarea, los de su columna.
 - **Tests primero:** `escalation.guest-task-grant-cannot-list-board` (E2E), `escalation.guest-comment-grant-cannot-edit-title` (E2E), `a11y.axe-pages`.
 - **Commit:** `feat(web): ✨ añadir Compartido conmigo y navegación de guests`
 

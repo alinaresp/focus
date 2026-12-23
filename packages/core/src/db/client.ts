@@ -17,5 +17,9 @@ export const schema = {
 };
 export type Schema = typeof schema;
 
+/** Lo más que dura una transacción de `core` (`transaction_timeout`, TRD §7): acota cuánto después de
+ * su `created_at` puede confirmarse un evento, y con eso la puesta al día al reconectar (D23). */
+export const TRANSACTION_TIMEOUT_S = 30;
+
 export type Db = PgDatabase<PgQueryResultHKT, Schema>;
 export type Tx = PgTransaction<PgQueryResultHKT, Schema, ExtractTablesWithRelations<Schema>>;

@@ -44,6 +44,8 @@ export const events = pgTable(
     uniqueIndex("events_seq_unique").on(table.seq),
     index("events_workspace_seq_idx").on(table.workspaceId, table.seq),
     index("events_task_seq_idx").on(table.taskId, table.seq),
+    // La puesta al día al reconectar lee los de un workspace desde un instante (TRD §8).
+    index("events_workspace_created_idx").on(table.workspaceId, table.createdAt),
     check("events_actor_client_valid", sql`${table.actorClient} IN (${inList(ACTOR_CLIENTS)})`),
     check(
       "events_actor_present",

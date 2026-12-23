@@ -1,4 +1,5 @@
 // Por qué canales pasa cada evento (TRD §8) y qué eventos pueden quitarle el acceso a alguien.
+import type { EventType } from "../events/catalog";
 import type { StoredEvent } from "../events/outbox";
 import {
   boardChannel,
@@ -46,10 +47,9 @@ export function accessLossAccounts(event: StoredEvent): readonly string[] | "eve
 }
 
 /** Eventos de una tarea que cambian también sus subtareas, que el evento no nombra. */
-export function changesSubtasks(event: StoredEvent): boolean {
-  return (
-    event.type === "task.transferred" ||
-    event.type === "task.trashed" ||
-    event.type === "task.restored"
-  );
-}
+export const SUBTASK_EVENTS: ReadonlySet<string> = new Set<EventType>([
+  "task.transferred",
+  "task.trashed",
+  "task.restored",
+]);
+export const changesSubtasks = (event: StoredEvent): boolean => SUBTASK_EVENTS.has(event.type);

@@ -31,6 +31,9 @@ const config: NextConfig = {
   // Se cargan desde node_modules en el servidor, sin empaquetar (pino usa workers; pg, módulos de Node).
   serverExternalPackages: ["pg", "pino"],
   poweredByHeader: false,
+  // El título llega con la página, para cualquier navegador: si va aparte, cada navegación o relectura
+  // en vivo deja la página sin título (WCAG 2.4.2) hasta unos 300 ms.
+  htmlLimitedBots: /.*/,
   reactStrictMode: true,
   // `next dev` y `next build` no escriben archivos de instrucciones para agentes en el repo: las
   // del proyecto están en AGENTS.md de la raíz.

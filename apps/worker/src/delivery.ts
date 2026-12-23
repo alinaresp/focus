@@ -7,9 +7,9 @@ import {
   eventChannels,
   filterRecipients,
   recheckSubscriptions,
+  relatedTaskChannels,
   type Outcome,
   type StoredEvent,
-  subtaskChannels,
 } from "@foco/core";
 import type { Hub, Socket } from "./hub";
 
@@ -45,7 +45,7 @@ export async function deliver(ctx: DeliveryContext, event: StoredEvent): Promise
     await recheck(ctx, affected === "everyone" ? ctx.hub.all() : ctx.hub.socketsOf(affected));
   }
 
-  const channels = [...eventChannels(event), ...(await subtaskChannels(ctx.db, { event }))];
+  const channels = [...eventChannels(event), ...(await relatedTaskChannels(ctx.db, { event }))];
   for (const channel of channels) {
     // Decidir y enviar dentro de la misma época abierta de la compuerta; si se cerró mientras
     // `core` decidía, se vuelve a decidir tras la puesta al día (un rol pudo cambiar).

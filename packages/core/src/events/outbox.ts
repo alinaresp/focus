@@ -43,6 +43,32 @@ export interface DrainOptions {
 
 const isEventType = (type: string): type is EventType => Object.hasOwn(eventPayloads, type);
 
+/** Columnas de un evento guardado, con el instante como sale por el socket. */
+export const storedColumns = {
+  id: events.id,
+  seq: events.seq,
+  createdAt: sql<string>`to_char(${events.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+  type: events.type,
+  workspaceId: events.workspaceId,
+  projectId: events.projectId,
+  boardId: events.boardId,
+  taskId: events.taskId,
+  actorId: events.actorId,
+  actorClient: events.actorClient,
+  clientLabel: events.clientLabel,
+  payload: events.payload,
+};
+
+/** La fila validada con el catálogo, o qué le pasa. */
+export function parseStored(
+  row: Envelope & { type: string; payload: unknown },
+): StoredEvent | string {
+  const schema = isEventType(row.type) ? eventPayloads[row.type] : undefined;
+  if (schema === undefined) return "tipo desconocido";
+  const parsed = schema.safeParse(row.payload);
+  return parsed.success ? ({ ...row, payload: parsed.data } as StoredEvent) : "payload no válido";
+}
+
 /** Una pasada completa: lotes hasta vaciar el outbox. Devuelve cuántas filas consumió. */
 export async function drainOutbox(
   db: Db,
@@ -53,37 +79,22 @@ export async function drainOutbox(
   let total = 0;
   for (;;) {
     const taken = await db.transaction(async (tx) => {
+      // Entregar un lote puede pasar del límite de las transacciones de `core` (y esperar a la
+      // compuerta del worker). Esta no emite eventos, así que no lo necesita (TRD §7).
+      await tx.execute(sql`SET LOCAL transaction_timeout = 0`);
       const rows = await tx
-        .select({
-          id: events.id,
-          seq: events.seq,
-          createdAt: sql<string>`to_char(${events.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-          type: events.type,
-          workspaceId: events.workspaceId,
-          projectId: events.projectId,
-          boardId: events.boardId,
-          taskId: events.taskId,
-          actorId: events.actorId,
-          actorClient: events.actorClient,
-          clientLabel: events.clientLabel,
-          payload: events.payload,
-        })
+        .select(storedColumns)
         .from(eventOutbox)
         .innerJoin(events, eq(events.id, eventOutbox.eventId))
         .orderBy(asc(events.seq))
         .limit(batch)
         .for("update", { of: eventOutbox, skipLocked: true });
       for (const row of rows) {
-        const schema = isEventType(row.type) ? eventPayloads[row.type] : undefined;
-        const parsed = schema?.safeParse(row.payload);
-        if (parsed === undefined || !parsed.success) {
-          options.onInvalid(
-            row.id,
-            parsed === undefined ? "tipo desconocido" : "payload no válido",
-          );
+        const event = parseStored(row);
+        if (typeof event === "string") {
+          options.onInvalid(row.id, event);
           continue;
         }
-        const event = { ...row, payload: parsed.data } as StoredEvent;
         await deliver(event);
         await options.enqueue(tx, event);
       }

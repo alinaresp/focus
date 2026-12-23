@@ -4,6 +4,7 @@
 // Los grupos los decide el servidor con la zona horaria de la cuenta; los vacíos no se muestran. Una
 // tarea se abre en su página y se mueve de columna desde aquí; al terminarla, sale de la lista.
 import type { DueGroup, MyTask, MyTasks } from "@foco/core";
+import { wsChannel } from "@foco/core/realtime-protocol";
 import { DUE_GROUPS, GROUP_LIMIT } from "@foco/core/task-list";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowRightLeft, ChevronDown } from "lucide-react";
@@ -19,6 +20,7 @@ import { cardLinkId, TaskCardView } from "../board/task-card";
 import type { CardPerson } from "../board/task-meta";
 import { TransferDialog } from "../board/transfer-dialog";
 import { moveButtonId, useQuickMove } from "../board/use-quick-move";
+import { useLiveTasks } from "../realtime/use-live";
 import { useToasts } from "../ui/toast";
 import { Button, buttonClass } from "../ui/button";
 
@@ -39,6 +41,7 @@ export function MyTasksView({
 }) {
   const t = useTranslations("myTasks");
   const trpc = useTRPC();
+  // Solo se llega aquí con un workspace propio (nunca como guest), así que su canal se puede oír.
   const options = trpc.tasks.mine.queryOptions({ workspaceId });
   const { data } = useQuery({
     ...options,
@@ -47,6 +50,7 @@ export function MyTasksView({
     refetchOnWindowFocus: true,
   });
   useServerData(options.queryKey, initial);
+  useLiveTasks([wsChannel(workspaceId)]);
   const mine = data ?? initial;
   const quick = useQuickMove(mine, FALLBACK);
   const { moveFor, openMove, closeMove, move, recoverFocus } = quick;

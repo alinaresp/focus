@@ -172,7 +172,7 @@ Calculado con la fórmula de WCAG el 2026-12-20. Cero pares por debajo del umbra
 | Interacción | Duración | Curva | Notas |
 |---|---|---|---|
 | Cambios de color, borde u opacidad al pasar el puntero o enfocar | 150 ms | ease | Nunca tamaño ni posición. |
-| Tarjeta recolocada por otra persona | 200 ms | ease-out | Animación de layout con `motion`, para poder seguirla con la vista. |
+| Tarjeta recolocada por otra persona | 200 ms | ease-out | Se desliza desde donde estaba, para poder seguirla con la vista. También al deshacerse un movimiento rechazado. |
 | Abrir hoja o diálogo | 200 ms entrada, 150 ms salida | ease-out / ease-in | La salida es más rápida que la entrada. |
 | Toast | 200 ms | ease-out | Entrada y salida. |
 | Anillo del contador de foco | continuo | lineal | Se repinta una vez por segundo con el tiempo que dicta el servidor. |
@@ -185,7 +185,7 @@ Posición y tamaño se animan solo con `transform`; color, borde y opacidad, con
 
 - Presencia: hasta 3 avatares y "+N" de quienes más lo están viendo, con su sitio reservado; las entradas y salidas se juntan en un solo anuncio de una región `role="status"` propia de esa lista, no una por avatar.
 - Los movimientos optimistas se pintan al instante. Si el servidor los rechaza, la tarjeta vuelve a su sitio (200 ms, o al instante con movimiento reducido) y aparece un toast con el motivo.
-- Indicador discreto de conexión: si el socket cae, un chip "Reconectando…" en la barra superior; al volver, desaparece sin toast.
+- Indicador discreto de conexión: si el socket cae, un chip "Reconectando…" en la barra superior (en escritorio, en la esquina superior derecha; con una tarea abierta, también en su panel); al volver, desaparece sin toast. Si lo que se cerró es la sesión, el chip lo dice y ofrece "Volver a entrar".
 
 ## 10. Iconos
 

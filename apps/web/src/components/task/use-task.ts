@@ -6,10 +6,14 @@
 // parte de algo rechazado. `save` espera la respuesta y la devuelve al formulario, que conserva lo
 // escrito. Al vaciarse la cola se vuelve a pedir todo lo de `tasks` (también el tablero de detrás).
 import type { TaskDetail } from "@foco/core";
+import { boardChannel, taskChannel } from "@foco/core/realtime-protocol";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
+import { useServerData } from "../api/use-server-data";
+import { holdRefresh } from "../realtime/refresh";
+import { useLiveTasks } from "../realtime/use-live";
 
 type Patch = (current: TaskDetail) => TaskDetail;
 /** Envía un cambio. */
@@ -40,7 +44,10 @@ function queueOf(taskId: string): Queue {
 export function sendInTurn<T>(taskId: string, send: () => Promise<T>): Promise<T> {
   const queue = queueOf(taskId);
   queue.pending += 1;
+  // Ya está pintado: una relectura ajena espera a que llegue.
+  const release = holdRefresh();
   const job = queue.last.then(send).finally(() => {
+    release();
     queue.pending -= 1;
     if (queue.pending === 0) queues.delete(taskId);
   });
@@ -59,13 +66,13 @@ export function useTask(initial: TaskDetail) {
   const queryClient = useQueryClient();
   const options = trpc.tasks.get.queryOptions({ taskId: initial.taskId });
   const { data, error } = useQuery({ ...options, initialData: initial });
-  // La última carga del servidor manda sobre la caché, que puede ser de una visita anterior.
-  const seen = useRef<TaskDetail | null>(null);
-  useEffect(() => {
-    if (seen.current === initial) return;
-    seen.current = initial;
-    queryClient.setQueryData(options.queryKey, initial);
-  }, [initial, queryClient, options.queryKey]);
+  useServerData(options.queryKey, initial);
+  const { place } = data ?? initial;
+  useLiveTasks([
+    taskChannel(initial.taskId),
+    // Sus subtareas cambian por el tablero en el que está ahora.
+    ...(place === null ? [] : [boardChannel(place.board.boardId)]),
+  ]);
 
   /** Se queda hasta que se lee («Entendido»): otro cambio no puede tapar que uno se rechazó. */
   const [problem, setProblem] = useState<string | null>(null);

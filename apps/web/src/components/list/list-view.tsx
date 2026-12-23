@@ -3,6 +3,7 @@
 // Vista de lista de un tablero (PRD §7.5, FLUJO §7): una tabla virtualizada con las tareas que pasan
 // los filtros, en el orden elegido. Filtros y orden viven en la URL (params.ts); filtra y ordena el
 // servidor. Se puede mover una tarea de columna sin salir de la lista; el resto se hace en la tarea.
+import { boardChannel } from "@foco/core/realtime-protocol";
 import type { TaskFilterOptions, TaskList, TaskListQuery } from "@foco/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
@@ -19,6 +20,7 @@ import { isTrashKey, isTyping, useShortcutPrefs } from "../board/shortcuts";
 import { TransferDialog } from "../board/transfer-dialog";
 import { useQuickMove } from "../board/use-quick-move";
 import { taskPath } from "../shell/paths";
+import { useLiveTasks } from "../realtime/use-live";
 import { Button } from "../ui/button";
 import { ListFilters } from "./list-filters";
 import { ListTable } from "./list-table";
@@ -61,6 +63,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
   useServerData(optionsQuery.queryKey, initialOptions);
   const options = loadedOptions ?? initialOptions;
   const query = useMemo(() => listQuery(params, options), [params, options]);
+  useLiveTasks([boardChannel(boardId)]);
 
   // Lo del servidor es de cuando se cargó: al volver mucho después al mismo filtro se relee.
   const [loadedAt] = useState(() => Date.now());

@@ -2,7 +2,7 @@
 // convención de nombres que los tests, con un tiempo máximo para conectar.
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { type Db, schema } from "./client";
+import { type Db, schema, TRANSACTION_TIMEOUT_S } from "./client";
 
 export interface DbConnection {
   db: Db;
@@ -21,6 +21,8 @@ export function connectDb(url: string, options: ConnectOptions): DbConnection {
     connectionString: url,
     max: options.max ?? 10,
     connectionTimeoutMillis: 10_000,
+    // Postgres corta la conexión de la transacción que se pase, y nada de ella se confirma.
+    options: `-c transaction_timeout=${TRANSACTION_TIMEOUT_S}s`,
   });
   pool.on("error", options.onIdleError);
   // Una conexión prestada (una transacción esperando a otra cosa) que se cae: pg-pool quita su

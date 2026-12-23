@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useBoardPlace, VIEW_REGION_ID } from "../board/board-place";
 import { cardLinkId } from "../board/task-card";
+import { ConnectionChip } from "../realtime/connection-chip";
 import { Presence } from "../realtime/presence";
 import { smallIconButton } from "./line-form";
 import { TaskView } from "./task-view";
@@ -98,7 +99,10 @@ function PanelDialog({ task, boardHref }: PanelProps) {
         >
           <ArrowLeft aria-hidden="true" className="size-5" />
         </button>
-        <Presence channel={taskChannel(task.taskId)} />
+        <div className="flex items-center gap-2">
+          <ConnectionChip />
+          <Presence channel={taskChannel(task.taskId)} />
+        </div>
       </div>
       <TaskView initial={task} heading="h2" onTrashed={leave} />
     </dialog>

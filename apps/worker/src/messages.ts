@@ -1,7 +1,7 @@
 // Mensajes del cliente (TRD §8), validados con el protocolo de `core`. Un marco binario, un JSON roto
 // o un mensaje que no es del protocolo cierran el socket. Al llegar (`receive`) se cuentan y se
 // validan; lo que pasa se trata en orden (`handleMessage`).
-import { authorizeSubscription, type Db, NotFound, recheckSubscriptions } from "@foco/core";
+import { authorizeSubscription, NotFound, recheckSubscriptions, replayEvents } from "@foco/core";
 import {
   type ClientMessage,
   clientMessage,
@@ -9,6 +9,7 @@ import {
   MAX_CHANNELS,
   type ServerMessage,
 } from "@foco/core/realtime-protocol";
+import type { DeliveryContext } from "./delivery";
 import type { Hub, Socket } from "./hub";
 import { isIdle, takeMessage } from "./limits";
 import { hasPresence } from "./presence";
@@ -55,8 +56,29 @@ export function receive(
   return message;
 }
 
+/** Lo que se perdió desde `since`. Como en vivo, se decide y se envía en una misma época de la
+ * compuerta. Lo que se entregue entretanto por el canal puede llegar dos veces: el cliente descarta
+ * los `id` repetidos (D23). */
+async function catchUp(
+  ctx: DeliveryContext,
+  ws: Socket,
+  { channel, since, sinceAt }: { channel: string; since: string; sinceAt?: string | undefined },
+): Promise<void> {
+  for (;;) {
+    const epoch = await ctx.gateOpen();
+    const found = await replayEvents(ctx.db, { userId: ws.data.userId, channel, since, sinceAt });
+    if (ctx.epoch() !== epoch) continue;
+    // Una baja procesada entretanto ya lo quitó y avisó.
+    if (!ws.data.channels.has(channel)) return;
+    if (found.kind === "lost") return ctx.hub.unsubscribe(ws, channel, "lost");
+    for (const event of found.events) ctx.hub.send(ws, { t: "event", channel, event });
+    if (found.resync) ctx.hub.send(ws, { t: "resync", channel });
+    return;
+  }
+}
+
 export async function handleMessage(
-  ctx: { db: Db; hub: Hub },
+  ctx: DeliveryContext,
   ws: Socket,
   message: ClientMessage,
 ): Promise<void> {
@@ -108,9 +130,11 @@ export async function handleMessage(
       }
       // Una baja procesada entretanto ya lo quitó (y avisó con `unsubscribed`): no se confirma.
       if (!ws.data.channels.has(channel)) return;
-      ctx.hub.send(ws, { t: "subscribed", channel });
-      // Sin replay hasta F1-T21: quien reconecta con `since` recarga los datos del canal.
-      if (message.since !== undefined) ctx.hub.send(ws, { t: "resync", channel });
+      // Sin `since` no se sabe desde cuándo son los datos que tiene: los recarga.
+      if (message.since === undefined) ctx.hub.send(ws, { t: "resync", channel });
+      else await catchUp(ctx, ws, { ...message, since: message.since });
+      // Al final: le dice al cliente que ya tiene todo lo anterior y puede avanzar su cursor.
+      if (ws.data.channels.has(channel)) ctx.hub.send(ws, { t: "subscribed", channel });
       return;
     }
   }

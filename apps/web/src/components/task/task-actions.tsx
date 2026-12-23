@@ -9,6 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { cardLinkId } from "../board/task-card";
 import { TransferDialog } from "../board/transfer-dialog";
 import { useTrash } from "../board/use-trash";
+import { focusAfterClose } from "../ui/focus-soon";
 import { smallIconButton } from "./line-form";
 import { useLeave } from "./unsaved";
 import type { Save } from "./use-task";
@@ -66,8 +67,8 @@ export function TaskActions({
 
   const closeTransfer = useCallback(() => {
     setTransferring(false);
-    requestAnimationFrame(focusButton);
-  }, [focusButton]);
+    focusAfterClose(id);
+  }, [id]);
 
   async function trash() {
     let trashedAt: string | null = null;

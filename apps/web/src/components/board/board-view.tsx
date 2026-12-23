@@ -9,6 +9,7 @@
 import { monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
+import { boardChannel } from "@foco/core/realtime-protocol";
 import type { TaskList } from "@foco/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal, Plus } from "lucide-react";
@@ -19,11 +20,14 @@ import { FormMessage } from "../account/account-shell";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
+import { holdRefresh } from "../realtime/refresh";
+import { useLiveTasks, useRefreshTasks } from "../realtime/use-live";
 import { taskPath } from "../shell/paths";
 import { reasonOf, sendInTurn } from "../task/use-task";
 import { useEscape } from "../shell/use-escape";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
+import { focusAfterClose } from "../ui/focus-soon";
 import { useToasts } from "../ui/toast";
 import { VIEW_REGION_ID } from "./board-place";
 import { CategoryIcon } from "./category-icon";
@@ -31,6 +35,7 @@ import { CardSlot, ColumnTarget, dropPlace, isCardDrag } from "./drag";
 import { type MoveChoice, MoveDialog } from "./move-dialog";
 import type { SendQueue } from "./send-queue";
 import { isTrashKey, isTyping, useShortcutPrefs } from "./shortcuts";
+import { Relocation } from "./relocation";
 import { TaskCardView } from "./task-card";
 import type { CardPerson } from "./task-meta";
 import { TransferDialog } from "./transfer-dialog";
@@ -65,12 +70,15 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   const listOptions = trpc.tasks.list.queryOptions({ boardId });
   const { data } = useQuery({ ...listOptions, initialData: initial });
   useServerData(listOptions.queryKey, initial);
+  useLiveTasks([boardChannel(boardId)]);
   const board = data ?? initial;
   const { write, manageColumns } = board.allowed;
   const { toast, announce } = useToasts();
   // Identidad de este tablero montado: un destino solo acepta tarjetas suyas.
   const [instance] = useState(() => Symbol("tablero"));
   const scroller = useRef<HTMLElement>(null);
+  const ownMove = useRef(false);
+  const refreshTasks = useRefreshTasks();
   const moveTask = useMutation(trpc.tasks.move.mutationOptions());
   // Los movimientos van en cola, uno tras otro: el siguiente partiría de un estado que el servidor
   // aún no tiene, y deshacer uno restauraría también los demás. Ninguno se pierde (un Alt+↑ justo
@@ -121,6 +129,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       }
       const moved = { ...card, columnId };
       const tasks = [...rest.slice(0, at), moved, ...rest.slice(at)];
+      ownMove.current = true;
       queryClient.setQueryData<TaskList>(key, { ...before, tasks });
       if (focusId !== undefined) focusAfter.current = focusId;
       try {
@@ -174,7 +183,15 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   );
   const moveCard = useCallback(
     (...args: Parameters<typeof runMove>): Promise<void> => {
-      queue.current = queue.current.then(() => runMove(...args));
+      queue.current = queue.current.then(async () => {
+        // Desde antes de pintarlo hasta que se relee: nada ajeno lo deshace en pantalla.
+        const release = holdRefresh();
+        try {
+          await runMove(...args);
+        } finally {
+          release();
+        }
+      });
       return queue.current;
     },
     [runMove],
@@ -237,6 +254,36 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
     );
   }, [instance, moveCard, write]);
 
+  // Las tarjetas no se mueven bajo el puntero mientras se arrastra una. En su propio efecto: el de
+  // arriba se rehace si el tablero se pinta a mitad del arrastre, y soltaría lo retenido.
+  useEffect(() => {
+    const tasks = trpc.tasks.pathFilter();
+    let release: (() => void) | null = null;
+    let interrupted = false;
+    const settle = () => {
+      release?.();
+      release = null;
+      if (interrupted) refreshTasks();
+      interrupted = false;
+    };
+    const stop = monitorForElements({
+      canMonitor: ({ source }) => isCardDrag(source.data, instance),
+      onDragStart: () => {
+        release ??= holdRefresh();
+        // Una lectura que ya viajaba llegaría a mitad del arrastre: se repite al soltar.
+        if (queryClient.isFetching(tasks) === 0) return;
+        interrupted = true;
+        void queryClient.cancelQueries(tasks);
+      },
+      // Tras soltar: si se movió algo, su envío ya retiene por su cuenta.
+      onDrop: () => void setTimeout(settle),
+    });
+    return () => {
+      stop();
+      settle();
+    };
+  }, [instance, queryClient, refreshTasks, trpc]);
+
   const people = useMemo(
     () => new Map<string, CardPerson>(board.people.map((person) => [person.userId, person])),
     [board.people],
@@ -293,7 +340,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   const closeMove = useCallback(() => {
     setMoveFor((current) => {
       if (current !== null) {
-        requestAnimationFrame(() => document.getElementById(cardButton(current))?.focus());
+        focusAfterClose(cardButton(current));
       }
       return null;
     });
@@ -302,7 +349,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   const closeTransfer = useCallback(() => {
     setTransferFor((current) => {
       if (current !== null) {
-        requestAnimationFrame(() => document.getElementById(cardButton(current))?.focus());
+        focusAfterClose(cardButton(current));
       }
       return null;
     });
@@ -712,187 +759,189 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         tabIndex={0}
         className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto overscroll-x-contain pb-4"
       >
-        {board.columns.map((column, index) => {
-          const cards = byColumn.get(column.id) ?? [];
-          const menuOpen = manageColumns && menu === column.id;
-          return (
-            <ColumnTarget key={column.id} board={instance} columnId={column.id} enabled={write}>
-              {({ ref, over }) => (
-                <section
-                  ref={ref}
-                  aria-label={t("columnRegion", { column: column.name })}
-                  className={`bg-background flex w-72 shrink-0 flex-col gap-2 self-stretch rounded-surface outline-2 outline-offset-4 ${
-                    over ? "outline-primary outline-dashed" : "outline-transparent"
-                  }`}
-                >
-                  <header
-                    className={`flex items-center gap-1 rounded-control ${over ? "bg-muted" : ""}`}
+        <Relocation container={scroller} version={board.tasks} own={ownMove}>
+          {board.columns.map((column, index) => {
+            const cards = byColumn.get(column.id) ?? [];
+            const menuOpen = manageColumns && menu === column.id;
+            return (
+              <ColumnTarget key={column.id} board={instance} columnId={column.id} enabled={write}>
+                {({ ref, over }) => (
+                  <section
+                    ref={ref}
+                    aria-label={t("columnRegion", { column: column.name })}
+                    className={`bg-background flex w-72 shrink-0 flex-col gap-2 self-stretch rounded-surface outline-2 outline-offset-4 ${
+                      over ? "outline-primary outline-dashed" : "outline-transparent"
+                    }`}
                   >
-                    <h2 className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
-                      <CategoryIcon category={column.category} />
-                      <span className="sr-only">
-                        {t(`category.${column.category as Category}`)}
-                      </span>
-                      <span className="truncate" dir="auto" data-user-content>
-                        {column.name}
-                      </span>
-                      {/* Con el tablero recortado, el número de una columna no se sabe. */}
-                      {board.truncated ? null : (
-                        <span className="text-muted-foreground text-sm font-normal">
-                          <span aria-hidden="true" data-user-content>
-                            {cards.length}
-                          </span>
-                          <span className="sr-only">
-                            {t("tasksInColumn", { count: cards.length })}
-                          </span>
-                        </span>
-                      )}
-                    </h2>
-                    {write ? (
-                      <button
-                        id={`${prefix}-nueva-${column.id}`}
-                        type="button"
-                        className={iconButtonClass}
-                        aria-label={t("newTaskIn", { column: column.name })}
-                        title={t("newTaskIn", { column: column.name })}
-                        onClick={() => start({ kind: "task", columnId: column.id })}
-                      >
-                        <Plus aria-hidden="true" className="size-5" />
-                      </button>
-                    ) : null}
-                    {manageColumns ? (
-                      <button
-                        id={`${prefix}-menu-${column.id}`}
-                        type="button"
-                        className={iconButtonClass}
-                        aria-label={t("columnActions", { column: column.name })}
-                        aria-expanded={menuOpen}
-                        aria-controls={`${prefix}-acciones-${column.id}`}
-                        onClick={() => setMenu(menuOpen ? null : column.id)}
-                      >
-                        <MoreHorizontal aria-hidden="true" className="size-5" />
-                      </button>
-                    ) : null}
-                  </header>
-                  {menuOpen ? (
-                    <ul
-                      id={`${prefix}-acciones-${column.id}`}
-                      className="bg-card flex flex-col rounded-control border border-border p-1"
+                    <header
+                      className={`flex items-center gap-1 rounded-control ${over ? "bg-muted" : ""}`}
                     >
-                      {[
-                        {
-                          label: t("renameColumn"),
-                          act: () => start({ kind: "rename", columnId: column.id }, column.name),
-                        },
-                        {
-                          label: t("columnCategory"),
-                          act: () => start({ kind: "category", columnId: column.id }, "", column),
-                        },
-                        ...(index > 0
-                          ? [{ label: t("moveLeft"), act: () => move(column, -1) }]
-                          : []),
-                        ...(index < board.columns.length - 1
-                          ? [{ label: t("moveRight"), act: () => move(column, 1) }]
-                          : []),
-                        ...(board.columns.length > 1
-                          ? [
-                              {
-                                label: t("deleteColumn"),
-                                act: () => start({ kind: "delete", columnId: column.id }),
-                              },
-                            ]
-                          : []),
-                      ].map((item) => (
-                        <li key={item.label}>
-                          <button
-                            type="button"
-                            onClick={item.act}
-                            className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
-                          >
-                            {item.label}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {editor(column.id)}
-                  {board.truncated ? (
-                    <p className="text-muted-foreground px-1 text-sm">{t("columnPartial")}</p>
-                  ) : null}
-                  {cards.length === 0 ? (
-                    board.truncated ? null : (
-                      <p className="text-muted-foreground px-1 text-sm">{t("emptyColumn")}</p>
-                    )
-                  ) : (
-                    <ul className="flex flex-col gap-2">
-                      {cards.map((card) => (
-                        <CardSlot key={card.id} board={instance} taskId={card.id} enabled={write}>
-                          {({ dragging }) => (
-                            <div data-task-id={card.id} className="flex flex-col gap-1">
-                              <TaskCardView
-                                card={card}
-                                people={people}
-                                dragging={dragging}
-                                actions={
-                                  write ? (
-                                    <button
-                                      id={cardButton(card.id)}
-                                      type="button"
-                                      className={iconButtonClass}
-                                      aria-label={t("cardActions", { key: card.key })}
-                                      aria-expanded={cardMenu === card.id}
-                                      aria-controls={`${cardButton(card.id)}-menu`}
-                                      onClick={() =>
-                                        setCardMenu(cardMenu === card.id ? null : card.id)
-                                      }
-                                    >
-                                      <MoreHorizontal aria-hidden="true" className="size-5" />
-                                    </button>
-                                  ) : null
-                                }
-                              />
-                              {cardMenu === card.id && write ? (
-                                <ul
-                                  id={`${cardButton(card.id)}-menu`}
-                                  className="bg-card flex flex-col rounded-control border border-border p-1"
-                                >
-                                  {[
-                                    { label: t("moveTo"), act: () => setMoveFor(card.id) },
-                                    { label: t("transfer"), act: () => setTransferFor(card.id) },
-                                    {
-                                      label: t("trash"),
-                                      act: () => {
-                                        document.getElementById(cardButton(card.id))?.focus();
-                                        void trashCard(card.id);
-                                      },
-                                    },
-                                  ].map((item) => (
-                                    <li key={item.label}>
+                      <h2 className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
+                        <CategoryIcon category={column.category} />
+                        <span className="sr-only">
+                          {t(`category.${column.category as Category}`)}
+                        </span>
+                        <span className="truncate" dir="auto" data-user-content>
+                          {column.name}
+                        </span>
+                        {/* Con el tablero recortado, el número de una columna no se sabe. */}
+                        {board.truncated ? null : (
+                          <span className="text-muted-foreground text-sm font-normal">
+                            <span aria-hidden="true" data-user-content>
+                              {cards.length}
+                            </span>
+                            <span className="sr-only">
+                              {t("tasksInColumn", { count: cards.length })}
+                            </span>
+                          </span>
+                        )}
+                      </h2>
+                      {write ? (
+                        <button
+                          id={`${prefix}-nueva-${column.id}`}
+                          type="button"
+                          className={iconButtonClass}
+                          aria-label={t("newTaskIn", { column: column.name })}
+                          title={t("newTaskIn", { column: column.name })}
+                          onClick={() => start({ kind: "task", columnId: column.id })}
+                        >
+                          <Plus aria-hidden="true" className="size-5" />
+                        </button>
+                      ) : null}
+                      {manageColumns ? (
+                        <button
+                          id={`${prefix}-menu-${column.id}`}
+                          type="button"
+                          className={iconButtonClass}
+                          aria-label={t("columnActions", { column: column.name })}
+                          aria-expanded={menuOpen}
+                          aria-controls={`${prefix}-acciones-${column.id}`}
+                          onClick={() => setMenu(menuOpen ? null : column.id)}
+                        >
+                          <MoreHorizontal aria-hidden="true" className="size-5" />
+                        </button>
+                      ) : null}
+                    </header>
+                    {menuOpen ? (
+                      <ul
+                        id={`${prefix}-acciones-${column.id}`}
+                        className="bg-card flex flex-col rounded-control border border-border p-1"
+                      >
+                        {[
+                          {
+                            label: t("renameColumn"),
+                            act: () => start({ kind: "rename", columnId: column.id }, column.name),
+                          },
+                          {
+                            label: t("columnCategory"),
+                            act: () => start({ kind: "category", columnId: column.id }, "", column),
+                          },
+                          ...(index > 0
+                            ? [{ label: t("moveLeft"), act: () => move(column, -1) }]
+                            : []),
+                          ...(index < board.columns.length - 1
+                            ? [{ label: t("moveRight"), act: () => move(column, 1) }]
+                            : []),
+                          ...(board.columns.length > 1
+                            ? [
+                                {
+                                  label: t("deleteColumn"),
+                                  act: () => start({ kind: "delete", columnId: column.id }),
+                                },
+                              ]
+                            : []),
+                        ].map((item) => (
+                          <li key={item.label}>
+                            <button
+                              type="button"
+                              onClick={item.act}
+                              className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
+                            >
+                              {item.label}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {editor(column.id)}
+                    {board.truncated ? (
+                      <p className="text-muted-foreground px-1 text-sm">{t("columnPartial")}</p>
+                    ) : null}
+                    {cards.length === 0 ? (
+                      board.truncated ? null : (
+                        <p className="text-muted-foreground px-1 text-sm">{t("emptyColumn")}</p>
+                      )
+                    ) : (
+                      <ul className="flex flex-col gap-2">
+                        {cards.map((card) => (
+                          <CardSlot key={card.id} board={instance} taskId={card.id} enabled={write}>
+                            {({ dragging }) => (
+                              <div data-task-id={card.id} className="flex flex-col gap-1">
+                                <TaskCardView
+                                  card={card}
+                                  people={people}
+                                  dragging={dragging}
+                                  actions={
+                                    write ? (
                                       <button
+                                        id={cardButton(card.id)}
                                         type="button"
-                                        onClick={() => {
-                                          setCardMenu(null);
-                                          item.act();
-                                        }}
-                                        className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
+                                        className={iconButtonClass}
+                                        aria-label={t("cardActions", { key: card.key })}
+                                        aria-expanded={cardMenu === card.id}
+                                        aria-controls={`${cardButton(card.id)}-menu`}
+                                        onClick={() =>
+                                          setCardMenu(cardMenu === card.id ? null : card.id)
+                                        }
                                       >
-                                        {item.label}
+                                        <MoreHorizontal aria-hidden="true" className="size-5" />
                                       </button>
-                                    </li>
-                                  ))}
-                                </ul>
-                              ) : null}
-                            </div>
-                          )}
-                        </CardSlot>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              )}
-            </ColumnTarget>
-          );
-        })}
+                                    ) : null
+                                  }
+                                />
+                                {cardMenu === card.id && write ? (
+                                  <ul
+                                    id={`${cardButton(card.id)}-menu`}
+                                    className="bg-card flex flex-col rounded-control border border-border p-1"
+                                  >
+                                    {[
+                                      { label: t("moveTo"), act: () => setMoveFor(card.id) },
+                                      { label: t("transfer"), act: () => setTransferFor(card.id) },
+                                      {
+                                        label: t("trash"),
+                                        act: () => {
+                                          document.getElementById(cardButton(card.id))?.focus();
+                                          void trashCard(card.id);
+                                        },
+                                      },
+                                    ].map((item) => (
+                                      <li key={item.label}>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setCardMenu(null);
+                                            item.act();
+                                          }}
+                                          className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
+                                        >
+                                          {item.label}
+                                        </button>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : null}
+                              </div>
+                            )}
+                          </CardSlot>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+              </ColumnTarget>
+            );
+          })}
+        </Relocation>
         {manageColumns ? (
           <div className="flex w-72 shrink-0 flex-col gap-2">
             {editing?.kind === "new-column" ? (

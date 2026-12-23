@@ -259,8 +259,19 @@ test("quien solo sigue una subtarea se entera de lo que cambia con su padre", as
   const g = await connect(s.url, w.guest.cookies);
   const channel = `task:${child.id}`;
   await subscribe(g, [channel]);
+
+  // Y al revés: el padre, de lo que cambia en ella.
+  const up = await connect(s.url, w.owner.cookies);
+  await subscribe(up, [`task:${w.task.id}`]);
+  await updateTask(s.db, { actor: w.owner.actor, taskId: child.id, changes: { title: "Otra" } });
+  const changed = await up.waitFor((m) => m.t === "event");
+  expect(changed).toMatchObject({ event: { type: "task.subtask_changed", taskId: w.task.id } });
+  expect(JSON.stringify(changed)).not.toContain(child.id);
+  up.close();
+  await g.waitFor((m) => m.t === "event" && m.event.type === "task.updated");
+
   await transferTask(s.db, { actor: w.owner.actor, taskId: w.task.id, boardId: w.other.boardId });
-  const notice = await g.waitFor((m) => m.t === "event");
+  const notice = await g.waitFor((m) => m.t === "event" && m.event.type === "task.parent_changed");
   expect(notice).toMatchObject({
     channel,
     event: { type: "task.parent_changed", taskId: child.id },

@@ -10,7 +10,9 @@ import { FolderTree, ListTodo, Settings, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { HomeLink } from "../api/home-link";
+import { ConnectionChip } from "../realtime/connection-chip";
 import { RealtimeProvider } from "../realtime/realtime-provider";
+import { useLiveShell } from "../realtime/use-live";
 import { ToastProvider } from "../ui/toast";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -26,6 +28,17 @@ const railButtonClass =
   "inline-flex size-11 items-center justify-center rounded-control text-muted-foreground " +
   "hover:bg-muted hover:text-foreground aria-[current=page]:bg-brand-soft aria-[current=page]:text-foreground " +
   "aria-expanded:bg-brand-soft aria-expanded:text-foreground";
+
+function LiveShell({
+  structure,
+  workspaces,
+}: {
+  structure: WorkspaceStructure;
+  workspaces: readonly WorkspaceOption[];
+}) {
+  useLiveShell(structure, workspaces);
+  return null;
+}
 
 export function AppShell({
   structure,
@@ -70,6 +83,8 @@ export function AppShell({
 
   return (
     <RealtimeProvider url={wsUrl}>
+      <LiveShell structure={structure} workspaces={workspaces} />
+      <ConnectionChip className="fixed top-1 right-4 z-30 hidden md:block" />
       <ToastProvider>
         <div className="flex min-h-dvh">
           <aside className="border-border bg-card hidden w-66 shrink-0 flex-col gap-4 border-r p-3 lg:flex">
@@ -164,6 +179,7 @@ export function AppShell({
                 <div className="min-w-0 flex-1">
                   <WorkspaceSwitcher current={current} workspaces={workspaces} />
                 </div>
+                <ConnectionChip />
                 <button
                   type="button"
                   className={railButtonClass}

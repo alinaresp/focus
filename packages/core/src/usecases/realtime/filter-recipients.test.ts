@@ -114,7 +114,32 @@ describe("canal del workspace", () => {
         channel: `ws:${world.workspaces.foc}`,
         userIds: [world.people.owner, world.people.admin, world.people.member],
       });
-      expect(kinds(outcomes)).toEqual({ owner: "event", admin: "event", member: "skip" });
+      const own = event.type === "member.role_changed";
+      expect(kinds(outcomes)).toEqual({
+        owner: "event",
+        admin: "event",
+        member: own ? "event" : "skip",
+      });
+      if (!own) continue;
+      // La cuenta que deja de gestionar solo sabe que su rol cambió; otra como ella, ni eso.
+      expect(outcomes.get(world.people.member)).toEqual({
+        kind: "event",
+        event: {
+          id: envelope.id,
+          seq: 7,
+          createdAt: expect.any(String),
+          type: "member.own_role_changed",
+        },
+      });
+      const others = await filterRecipients(db, {
+        event: inFoc({
+          type: "member.role_changed",
+          payload: { userId: world.people.admin, from: "member", to: "admin" },
+        }),
+        channel: `ws:${world.workspaces.foc}`,
+        userIds: [world.people.member],
+      });
+      expect(kinds(others)).toEqual({ member: "skip" });
     }
   });
 

@@ -133,11 +133,15 @@ describe("reparto", () => {
       "member.role_changed",
       "workspace.renamed",
     ]);
-    // El admin dejó de serlo con el cambio de rol: desde ahí ya no ve lo de personas.
+    // El admin dejó de serlo con el cambio de rol: desde ahí ya no ve lo de personas, solo que el
+    // suyo cambió.
     expect(eventsOf(a!.messages).map((x) => x.event.type)).toEqual([
       "invitation.created",
+      "member.own_role_changed",
       "workspace.renamed",
     ]);
+    const own = eventsOf(a!.messages, "member.own_role_changed")[0]!;
+    expect(Object.keys(own.event).toSorted()).toEqual(["createdAt", "id", "seq", "type"]);
     expect(eventsOf(m!.messages).map((x) => x.event.type)).toEqual(["workspace.renamed"]);
     expect(eventsOf(g!.messages)).toEqual([]);
     const renamed = eventsOf(m!.messages, "workspace.renamed")[0]!;

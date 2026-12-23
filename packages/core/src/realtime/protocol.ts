@@ -8,6 +8,8 @@ export const MAX_CLIENT_MESSAGE_BYTES = 64 * 1024;
 export const MAX_CHANNELS = 50;
 /** Mensajes por segundo y socket; admite esa misma cantidad de golpe. */
 export const MAX_MESSAGES_PER_SECOND = 20;
+/** Eventos que se reenvían como mucho al reconectar; con más, el cliente recarga el canal. */
+export const REPLAY_LIMIT = 200;
 /** Sin un `ping` en este tiempo, el worker cierra el socket. */
 export const IDLE_TIMEOUT_MS = 60_000;
 
@@ -80,24 +82,25 @@ export type PresentPerson = z.infer<typeof presentPerson>;
 
 export const ERROR_CODES = ["not_found", "rate_limited", "invalid"] as const;
 
+/** La web ignora los campos de más: un worker más nuevo que la página no la deja sin eventos. */
 export const serverMessage = z.discriminatedUnion("t", [
-  z.strictObject({ t: z.literal("ready") }),
-  z.strictObject({ t: z.literal("subscribed"), channel: channelName }),
-  z.strictObject({
+  z.object({ t: z.literal("ready") }),
+  z.object({ t: z.literal("subscribed"), channel: channelName }),
+  z.object({
     t: z.literal("unsubscribed"),
     channel: channelName,
     reason: z.literal("access_lost").optional(),
   }),
-  z.strictObject({ t: z.literal("event"), channel: channelName, event: realtimeEvent }),
+  z.object({ t: z.literal("event"), channel: channelName, event: realtimeEvent }),
   /** Quiénes más lo están viendo, sin quien lo recibe. */
-  z.strictObject({
+  z.object({
     t: z.literal("presence"),
     channel: channelName,
     users: z.array(presentPerson),
   }),
-  z.strictObject({ t: z.literal("pong") }),
-  z.strictObject({ t: z.literal("resync"), channel: channelName }),
-  z.strictObject({
+  z.object({ t: z.literal("pong") }),
+  z.object({ t: z.literal("resync"), channel: channelName }),
+  z.object({
     t: z.literal("error"),
     code: z.enum(ERROR_CODES),
     channel: channelName.optional(),

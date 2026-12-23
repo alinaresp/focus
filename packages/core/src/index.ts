@@ -77,9 +77,10 @@ export { authorizeSubscription } from "./usecases/realtime/authorize-subscriptio
 export { recheckSubscriptions } from "./usecases/realtime/recheck-subscriptions";
 export type { Subscription } from "./usecases/realtime/recheck-subscriptions";
 export { channelPeople } from "./usecases/realtime/channel-people";
-export { subtaskChannels } from "./usecases/realtime/subtask-channels";
+export { relatedTaskChannels } from "./usecases/realtime/related-task-channels";
 export { filterRecipients } from "./usecases/realtime/filter-recipients";
-export type { Outcome } from "./usecases/realtime/filter-recipients";
+export { replayEvents } from "./usecases/realtime/replay-events";
+export type { Outcome } from "./realtime/outcomes";
 
 // Trabajo (F1): estructura, columnas, tags, tareas y checklists.
 export { createProject } from "./usecases/projects/create";

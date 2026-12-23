@@ -5,10 +5,13 @@
 // migración 0008), también tras perder la conexión.
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import { createPgTestDb } from "../../test/pg";
 import { PgBoss } from "pg-boss";
 import { createJobs, EVENT_PROCESS, type Jobs } from "../jobs/queue";
 import { createLogger } from "../log";
+import { schema } from "../db/client";
 import { session, user } from "../db/schema/auth";
 import { eventOutbox } from "../db/schema/events";
 import { emit } from "./emit";
@@ -104,6 +107,31 @@ describe("drainOutbox", () => {
     });
     // Por el socket llega dos veces con el mismo id: el cliente descarta la repetición (D23).
     expect(sent).toEqual([id!, id!]);
+    expect(await pending()).toEqual([]);
+  });
+
+  test("una pasada puede durar más que el límite de las transacciones de `core`", async () => {
+    const [id] = await emitDeleted(1);
+    const pool = new Pool({
+      connectionString: db.url,
+      max: 1,
+      options: "-c transaction_timeout=200ms",
+    });
+    const limited = drizzle({ client: pool, schema, casing: "snake_case" });
+    const seen: string[] = [];
+    try {
+      await drainOutbox(
+        limited,
+        async (event) => {
+          await Bun.sleep(500);
+          seen.push(event.id);
+        },
+        { onInvalid: noInvalid, enqueue },
+      );
+    } finally {
+      await pool.end();
+    }
+    expect(seen).toEqual([id!]);
     expect(await pending()).toEqual([]);
   });
 

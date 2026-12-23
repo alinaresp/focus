@@ -59,6 +59,8 @@ for (const scheme of ["light", "dark"] as const) {
       // Más de veinte análisis seguidos: en una máquina cargada pasan de los 30 s de serie.
       test.setTimeout(90_000);
       const check = async (where: string) => {
+        // Al cambiar de página React quita el título anterior unos milisegundos antes de poner el suyo.
+        await expect(page).toHaveTitle(/./);
         await expect(page.locator("html")).toHaveClass(new RegExp(scheme));
         expect(await violations(page), where).toEqual([]);
       };

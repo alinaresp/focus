@@ -202,7 +202,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(worker): ✨ presencia por canal con identidad tomada del socket`
 
 #### F1-T21 · Cliente de tiempo real: reconexión y reconciliación
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** hook de WebSocket con reconexión exponencial, `since` con el id del último evento recibido, ventana por `created_at` y deduplicación (TRD §8, D23), `resync` (con `WS_PUBLIC_URL` en local, comprobado con dos ventanas sobre compose), invalidación de TanStack Query, reconciliación de cambios optimistas, chip "Reconectando…" y animación de recolocación. Los eventos se validan con Zod antes de aplicarse.
 - **Tests primero:** `ws.since-with-foreign-event-id`, `ws.since-replay-abuse`, `ws.reconnect-out-of-order-commit`, `ws.event-payload-not-trusted-by-client`, `ws.reconnect-without-cursor-resyncs`, `realtime.workspace-deleted-replayed-on-reconnect`.
 - **Commit:** `feat(web): 🧵 tiempo real con reconexión, puesta al día y deduplicación`
@@ -253,6 +253,9 @@ Ninguna hipótesis del [TRD §16](../TRD.md#16-hipótesis-por-verificar) se veri
 |---|---|---|---|
 | 1 | Revisión de F0-T04b: la vista de papelera necesita una entrada visible desde la navegación del workspace; si no, quien perdió el «Deshacer» y no recuerda la clave sigue sin llegar a ella (motivo de DP-18). | Entrada en la navegación del workspace en [FLUJO §11](../FLUJO.md#11-papelera) y un E2E que recupera una tarea sin conocer la URL ni la clave. | F1-T18b |
 | 2 | Revisión de F0-T07: el TRD §6 no define `project.write`, y `can()` hoy se lo da a un guest con grant `edit` de proyecto. PRD §5.2 le deja crear tareas, pero no tocar ajustes del proyecto. Hay que fijar qué acción exige crear una tarea y qué cubre `project.write` (anotarlo en TRD §6). | `can.guest-project-edit-grant-creates-tasks` y un caso de que el guest no cambia el proyecto. | F1-T04 |
+| 3 | F1-T21: el [FLUJO §7](../FLUJO.md) dice que sin conexión las mutaciones se desactivan con explicación. Hoy sale «Reconectando…» y cada cambio que falla lo explica con «Reintentar», pero los controles siguen activos: desactivarlos cortaría a quien está escribiendo y dejaría la app en solo lectura si solo falla el tiempo real. | Decisión del autor: se cambia el FLUJO o se desactivan los controles, con su E2E. | F1-T26 |
+| 4 | F1-T21: el FLUJO («Estados comunes») pide una hoja «Vuelve a entrar» que conserve la ruta y el borrador al caducar la sesión. Hoy el chip lo avisa sin tocar el borrador y su enlace conserva la ruta, pero al seguirlo el borrador se pierde. | Hoja que entra sin salir de la página, con un E2E que conserva el borrador; o el FLUJO se ajusta. | F1-T26 |
+| 5 | F1-T21: el límite por IP de Better Auth cuenta los intentos seguidos y solo vuelve a cero tras 60 s sin ninguno. Los «10 por minuto» de entradas y altas ([TRD](../TRD.md), D19) pueden bloquear a una oficina con una sola IP sin que nadie pase de ese ritmo. | Test con 11 entradas correctas desde una IP a ritmo menor que el límite: o pasan (otro limitador), o el TRD dice cómo cuenta. | F1-T26 |
 
 ## §5. Checklist de salida
 

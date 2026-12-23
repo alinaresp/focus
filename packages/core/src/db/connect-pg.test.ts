@@ -52,3 +52,28 @@ test("una conexión prestada que se cae rechaza su transacción sin error sin ma
     await admin.close();
   }
 });
+
+test("una transacción no dura más de 30 s (transaction_timeout, TRD §7)", async () => {
+  if (url === undefined || url === "")
+    throw new Error("hace falta DATABASE_URL (contenedor dev o CI)");
+  const errors: Error[] = [];
+  const service = connectDb(url, { max: 1, onIdleError: (error) => errors.push(error) });
+  try {
+    const shown = await service.db.execute(sql`SHOW transaction_timeout`);
+    expect((shown as unknown as { rows: unknown[] }).rows).toEqual([
+      { transaction_timeout: "30s" },
+    ]);
+    // Pasarse la aborta, también si espera sin consulta en curso (con un límite corto, para no
+    // esperar 30 s aquí).
+    await service.db.execute(sql`SET transaction_timeout = '100ms'`);
+    const slow = service.db.transaction(async (tx) => {
+      await Bun.sleep(400);
+      await tx.execute(sql`SELECT 1`);
+    });
+    await expect(slow).rejects.toThrow();
+    const after = await service.db.execute(sql`SELECT 1 AS ok`);
+    expect((after as unknown as { rows: unknown[] }).rows).toEqual([{ ok: 1 }]);
+  } finally {
+    await service.close();
+  }
+});

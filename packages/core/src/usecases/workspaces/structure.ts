@@ -36,6 +36,8 @@ export interface ProjectNode {
 }
 
 export interface WorkspaceStructure {
+  /** Quien mira. */
+  userId: string;
   workspaceId: string;
   name: string;
   key: string;
@@ -147,6 +149,7 @@ export const workspaceStructure = readUseCase(
     });
     return {
       ...row,
+      userId: actor.userId,
       role,
       seenActive: actor.activeWorkspaceId,
       allowed: {

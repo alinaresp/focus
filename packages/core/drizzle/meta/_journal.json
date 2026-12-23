@@ -85,6 +85,13 @@
       "when": 1797951340505,
       "tag": "0011_tasks_column_position",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797990312228,
+      "tag": "0012_events_workspace_created",
+      "breakpoints": true
     }
   ]
 }
