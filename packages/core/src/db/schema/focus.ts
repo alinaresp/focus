@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { ACTOR_CLIENTS } from "../../events/catalog";
 import {
+  FOCUS_DEFAULTS,
   MAX_LONG_BREAK_EVERY,
   MAX_SESSION_MINUTES,
   SESSION_KINDS,
@@ -34,13 +35,17 @@ export const pomodoroSettings = pgTable(
     userId: uuid("user_id")
       .primaryKey()
       .references(() => user.id, { onDelete: "cascade" }),
-    focusMinutes: integer("focus_minutes").default(25).notNull(),
-    shortBreakMinutes: integer("short_break_minutes").default(5).notNull(),
-    longBreakMinutes: integer("long_break_minutes").default(15).notNull(),
-    longBreakEvery: integer("long_break_every").default(4).notNull(),
-    autoStartBreak: boolean("auto_start_break").default(false).notNull(),
-    autoStartFocus: boolean("auto_start_focus").default(false).notNull(),
-    sound: boolean("sound").default(true).notNull(),
+    focusMinutes: integer("focus_minutes").default(FOCUS_DEFAULTS.focusMinutes).notNull(),
+    shortBreakMinutes: integer("short_break_minutes")
+      .default(FOCUS_DEFAULTS.shortBreakMinutes)
+      .notNull(),
+    longBreakMinutes: integer("long_break_minutes")
+      .default(FOCUS_DEFAULTS.longBreakMinutes)
+      .notNull(),
+    longBreakEvery: integer("long_break_every").default(FOCUS_DEFAULTS.longBreakEvery).notNull(),
+    autoStartBreak: boolean("auto_start_break").default(FOCUS_DEFAULTS.autoStartBreak).notNull(),
+    autoStartFocus: boolean("auto_start_focus").default(FOCUS_DEFAULTS.autoStartFocus).notNull(),
+    sound: boolean("sound").default(FOCUS_DEFAULTS.sound).notNull(),
   },
   (table) => [
     check(

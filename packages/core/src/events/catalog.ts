@@ -3,6 +3,7 @@
 // caso de uso de escritura añade aquí sus tipos.
 import { z } from "zod";
 import { grantLevel, grantResourceType, memberRole } from "../auth/roles";
+import { sessionKind, sessionMinutes } from "../focus/values";
 import { columnCategory, taskPriority } from "../work/values";
 
 export const ACTOR_CLIENTS = ["web", "cli", "mcp", "system", "automation"] as const;
@@ -17,6 +18,17 @@ const grantRef = z.strictObject({
   resourceType: grantResourceType,
   resourceId: uuid,
   level: grantLevel,
+});
+
+/** Una sesión de foco o un descanso en el momento del evento. `task` es nulo sin tarea; con ella,
+ * quien ya no puede leerla lo recibe sin clave ni título (TRD §8). */
+const focusSession = z.strictObject({
+  sessionId: uuid,
+  kind: sessionKind,
+  plannedMinutes: sessionMinutes,
+  cycleIndex: z.number().int().nonnegative(),
+  elapsedMs: z.number().int().nonnegative(),
+  task: z.strictObject({ key: z.string().min(1), title: z.string().min(1) }).nullable(),
 });
 
 /** Sin emails: los eventos del workspace llegan también a quien no puede verlos (PRD DP-06). */
@@ -190,6 +202,12 @@ export const eventPayloads = {
     toColumnId: uuid,
     position: z.string().min(1),
   }),
+  // Foco (F2). `completed` llega a cero o la detiene la cuenta; `abandoned`, descartada: no cuenta.
+  "pomodoro.started": focusSession,
+  "pomodoro.paused": focusSession,
+  "pomodoro.resumed": focusSession,
+  "pomodoro.completed": focusSession,
+  "pomodoro.abandoned": focusSession,
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventPayloads;

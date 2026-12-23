@@ -78,7 +78,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(db): 🗃️ esquema de ajustes, sesiones y pausas de foco`
 
 #### F2-T02 · Ciclo de vida de una sesión
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** iniciar (foco o descanso, con o sin tarea), pausar, reanudar, detener (cuenta los minutos reales) y descartar; tiempo calculado con marcas del servidor y `serverNow` en cada respuesta ([TRD §11](../TRD.md#11-foco)). Descartar no suma tiempo dedicado.
 - **Tests primero:** `adv.pomodoro.concurrent-start`, `adv.pomodoro.negative-duration`, `adv.pomodoro.pause-without-session`, `adv.pomodoro.task-without-access`, `pomodoro.stop-counts-discard-does-not`.
 - **Commit:** `feat(core): 👔 ciclo de vida de sesiones de foco y descansos`

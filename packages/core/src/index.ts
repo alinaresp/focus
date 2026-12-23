@@ -129,6 +129,17 @@ export { deleteChecklist } from "./usecases/checklists/delete";
 export { addChecklistItem } from "./usecases/checklists/add-item";
 export { updateChecklistItem } from "./usecases/checklists/update-item";
 export { deleteChecklistItem } from "./usecases/checklists/delete-item";
+
+// Foco (F2).
+export { focusStatus } from "./usecases/focus/status";
+export { startFocus } from "./usecases/focus/start";
+export { pauseFocus } from "./usecases/focus/pause";
+export { resumeFocus } from "./usecases/focus/resume";
+export { stopFocus } from "./usecases/focus/stop";
+export { discardFocus } from "./usecases/focus/discard";
+export type { FocusSession, FocusState, FocusTask } from "./focus/state";
+export { MAX_SESSION_MINUTES, sessionKind, sessionMinutes } from "./focus/values";
+export type { SessionKind } from "./focus/values";
 export { COLUMN_CATEGORIES, columnCategory, TASK_PRIORITIES, taskPriority } from "./work/values";
 export type { ColumnCategory, TaskPriority } from "./work/values";
 export { DUE_GROUPS, taskListQuery, TASK_SORTS } from "./schemas/task-list";
