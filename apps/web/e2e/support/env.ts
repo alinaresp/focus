@@ -45,6 +45,7 @@ export const E2E_SIGNUP_EMAILS = [
   "raul@foco.test",
   "berta@foco.test",
   "diego@foco.test",
+  "celia@foco.test",
 ];
 
 /** Un email que no está en la lista permitida ni tiene invitación. */

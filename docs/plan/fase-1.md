@@ -208,7 +208,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): 🧵 tiempo real con reconexión, puesta al día y deduplicación`
 
 #### F1-T22 · Medición de C1
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** test de extremo a extremo con dos clientes reales y 100 operaciones que mide p95 de mutación a evento ([PRD §19.1](../PRD.md#191-criterios-de-éxito)). Un cliente es HTTP y el otro WebSocket; el test falla si el p95 supera 500 ms.
 - **Tests primero:** `ws.latency-p95-under-500ms`.
 - **Commit:** `test(worker): ✅ medir latencia p95 de mutación a evento`
