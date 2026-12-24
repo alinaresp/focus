@@ -116,7 +116,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): 🛂 tokens personales con hash, caducidad y revocación`
 
 #### F2-T07 · Actor de token en la API
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** contexto tRPC con `Authorization`, `X-Foco-Workspace`, `X-Foco-Client` y `X-Foco-Client-Label` ([TRD §9](../TRD.md#9-autenticación-por-cliente)); filtro por scopes; límites por token e IP. `X-Foco-Client` solo admite `cli` o `mcp` (otro valor responde 400); los scopes se comprueban antes que la membresía; ningún token administra, archiva ni purga; el límite por IP es para tokens inválidos.
 - **Tests primero:** `adv.token.bruteforce-ratelimit`, `adv.token.pomodoro-scope-task-mutation`, `adv.token.admin-via-token`, `adv.token.cross-workspace`, `idor.workspace-header-not-member`, `adv.token.actor-client-spoof`, `adv.token.pomodoro-start-with-task-needs-read`, `can.property-token-never-exceeds-session`, `can.token-cannot-archive-or-delete`.
 - **Commit:** `feat(api): 🛂 autenticación por token con scopes y workspace por cabecera`

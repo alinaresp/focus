@@ -215,10 +215,11 @@ describe("adv.pomodoro.task-without-access", () => {
     expect(state.session?.task).toMatchObject({ visible: true, taskId: texto.id });
   });
 
-  test("un token de solo pomodoro no liga tareas", async () => {
+  test("un token de solo pomodoro no liga tareas: le falta el scope, exista o no la tarea", async () => {
     const actor = { ...token(me), scopes: ["pomodoro"] } as Actor;
-    const taskId = world.work.tasks.portada.id;
-    const error = await leavesNothing(me, () => startFocus(db, { actor, kind: "focus", taskId }));
-    expect(error).toBeInstanceOf(NotFound);
+    for (const taskId of [world.work.tasks.portada.id, crypto.randomUUID()]) {
+      const error = await leavesNothing(me, () => startFocus(db, { actor, kind: "focus", taskId }));
+      expect(error).toMatchObject({ name: "Forbidden", action: "task.read" });
+    }
   });
 });

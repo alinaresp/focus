@@ -2,7 +2,7 @@
 // el índice único de la base decide entre dos inicios a la vez (adv.pomodoro.concurrent-start).
 // Ligarla a una tarea exige poder leerla; una sin acceso no existe.
 import type { Actor } from "../../auth/can";
-import { Conflict, Invalid } from "../../errors";
+import { Conflict, Forbidden, Invalid } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { stepAfter } from "../../focus/cycle";
 import { finishedAt } from "../../focus/elapsed";
@@ -43,6 +43,10 @@ export const startFocus = writeUseCase(
       throw new Invalid("break_with_task", ["taskId"]);
     }
     const userId = await focusAccount(tx, actor);
+    // Se dice antes de buscarla: la respuesta es la misma exista o no.
+    if (input.taskId !== undefined && actor.via === "token" && !actor.scopes.includes("read")) {
+      throw new Forbidden("task", "task.read");
+    }
     const active = await lockActiveSession(tx, userId);
     if (active !== null) {
       const now = await nowAfter(tx, active);

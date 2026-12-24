@@ -71,6 +71,7 @@ export { bearerValue, verifyToken } from "./tokens/verify";
 export type { VerifiedToken } from "./tokens/verify";
 export { newTokenInput } from "./tokens/values";
 export type { NewTokenInput, Scope } from "./tokens/values";
+export { workspaceByKey } from "./workspaces/by-key";
 export { liveSessions, socketSession } from "./auth/sessions";
 export type { SocketSession } from "./auth/sessions";
 export { accessLossAccounts, eventChannels } from "./realtime/channels";
@@ -164,5 +165,9 @@ export { COLUMN_CATEGORIES, columnCategory, TASK_PRIORITIES, taskPriority } from
 export type { ColumnCategory, TaskPriority } from "./work/values";
 export { DUE_GROUPS, taskListQuery, TASK_SORTS } from "./schemas/task-list";
 export type { DueGroup, TaskListQuery } from "./schemas/task-list";
-export { createSessionLimiter, SESSION_RATE_LIMIT } from "./limits/session";
+export {
+  createSessionLimiter,
+  INVALID_TOKEN_RATE_LIMIT,
+  SESSION_RATE_LIMIT,
+} from "./limits/session";
 export type { SessionLimiter } from "./limits/session";

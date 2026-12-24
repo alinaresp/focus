@@ -67,7 +67,7 @@ describe("editar tarea", () => {
     await update(taskId, { priority: "medium", estimateMinutes: 30 });
     const before = await eventState(db);
     expect(await update(taskId, { priority: "medium", estimateMinutes: 30 })).toEqual({
-      title: "Texto",
+      changed: false,
     });
     expect(await eventState(db)).toEqual(before);
     await update(taskId, { priority: "medium", estimateMinutes: 45 });

@@ -459,6 +459,25 @@ describe("can.property-no-action-without-membership", () => {
     );
   });
 
+  test("can.property-token-never-exceeds-session: un token nunca puede más que su cuenta", async () => {
+    const people = [...Object.values(world.people), guestNone];
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(...people),
+        fc.constantFrom(...ACTIONS),
+        fc.constantFrom(...(Object.keys(r) as (keyof typeof r)[])),
+        fc.subarray([...SCOPES], { minLength: 0 }),
+        async (userId, action, key, scopes) => {
+          const byToken = await can(tx(), token(userId, scopes), action, r[key]);
+          if (!byToken) return;
+          expect(await can(tx(), session(userId), action, r[key])).toBe(true);
+          expect(scopes.length).toBeGreaterThan(0);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
   test("la clave de otro workspace no cambia nada: FOC sigue sin ver OTR", async () => {
     const [otr] = await db
       .select({ id: organization.id })

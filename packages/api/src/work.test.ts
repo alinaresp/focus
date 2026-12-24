@@ -216,11 +216,11 @@ describe("escalation.guest-comment-grant-cannot-edit-title (por tRPC)", () => {
 describe("api.rate-limit-per-session", () => {
   test("1000 peticiones en un minuto con una sesión: 429 tras el límite, con la espera", async () => {
     const handler = handlerWith(createSessionLimiter({ points: 600, durationSeconds: 60 }));
-    const input = { workspaceId: world.workspaces.foc };
+    // Una lectura ligera: cuenta lo mismo y las 1000 caben de sobra en la ventana de un minuto.
     const statuses: number[] = [];
     let limited: Reply | undefined;
     for (let i = 0; i < 1000; i += 1) {
-      const res = await call("tasks.mine", world.people.member, input, {
+      const res = await call("workspaces.list", world.people.member, undefined, {
         handler,
         session: "sesion-a",
       });
@@ -231,7 +231,7 @@ describe("api.rate-limit-per-session", () => {
     expect(statuses.slice(600).every((s) => s === 429)).toBe(true);
     expect(limited?.error?.data["retryAfterSeconds"]).toBeGreaterThan(0);
     // Otra sesión, aunque sea de la misma persona, tiene su propio cupo.
-    const other = await call("tasks.mine", world.people.member, input, {
+    const other = await call("workspaces.list", world.people.member, undefined, {
       handler,
       session: "sesion-b",
     });

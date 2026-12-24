@@ -16,7 +16,7 @@ import {
   updateFocusSettings,
 } from "@foco/core";
 import { z } from "zod";
-import { router, sessionProcedure } from "../trpc";
+import { focusProcedure, router, startFocusProcedure } from "../trpc";
 import { given, id } from "./inputs";
 
 /** La sesión que veía quien pulsa: si ya es otra, no se toca. */
@@ -31,9 +31,9 @@ const history = z.strictObject({
 });
 
 export const focusRouter = router({
-  status: sessionProcedure.query(({ ctx }) => focusStatus(ctx.services.db, { actor: ctx.actor })),
+  status: focusProcedure.query(({ ctx }) => focusStatus(ctx.services.db, { actor: ctx.actor })),
 
-  start: sessionProcedure
+  start: startFocusProcedure
     .input(
       z.strictObject({
         kind: sessionKind,
@@ -45,40 +45,40 @@ export const focusRouter = router({
       startFocus(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
-  pause: sessionProcedure
+  pause: focusProcedure
     .input(current)
     .mutation(({ ctx, input }) =>
       pauseFocus(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
-  resume: sessionProcedure
+  resume: focusProcedure
     .input(current)
     .mutation(({ ctx, input }) =>
       resumeFocus(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
-  stop: sessionProcedure
+  stop: focusProcedure
     .input(current)
     .mutation(({ ctx, input }) =>
       stopFocus(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
-  discard: sessionProcedure
+  discard: focusProcedure
     .input(current)
     .mutation(({ ctx, input }) =>
       discardFocus(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
-  settings: sessionProcedure.query(({ ctx }) =>
+  settings: focusProcedure.query(({ ctx }) =>
     getFocusSettings(ctx.services.db, { actor: ctx.actor }),
   ),
-  updateSettings: sessionProcedure
+  updateSettings: focusProcedure
     .input(focusSettingsChange)
     .mutation(({ ctx, input }) =>
       updateFocusSettings(ctx.services.db, { actor: ctx.actor, changes: given(input) }),
     ),
 
-  stats: sessionProcedure
+  stats: focusProcedure
     .input(history)
     .query(({ ctx, input }) => focusStats(ctx.services.db, { actor: ctx.actor, ...given(input) })),
-  export: sessionProcedure
+  export: focusProcedure
     .input(history)
     .query(({ ctx, input }) => exportFocus(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 });

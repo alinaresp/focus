@@ -7,5 +7,15 @@ export { appRouter } from "./router";
 export type { AppRouter } from "./router";
 export { sessionReaderFrom } from "./services";
 export type { ApiMailer, Services, SessionInfo, SessionReader } from "./services";
-export { freshSessionProcedure, procedure, router, sessionProcedure } from "./trpc";
+export {
+  focusProcedure,
+  freshSessionProcedure,
+  procedure,
+  readProcedure,
+  readWriteProcedure,
+  router,
+  sessionProcedure,
+  startFocusProcedure,
+  writeProcedure,
+} from "./trpc";
 export type { Context } from "./trpc";

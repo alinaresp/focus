@@ -32,7 +32,8 @@ export const setAssignees = writeUseCase(
     input: { actor: Actor; taskId: string } & (
       { userIds: readonly string[] } | { add: readonly string[]; remove: readonly string[] }
     ),
-  ): Promise<{ userIds: string[] }> => {
+    // Sin la lista que había: quien puede escribir puede no poder leer (un token con solo `write`).
+  ): Promise<{ changed: boolean }> => {
     const whole = "userIds" in input;
     const asked = idsOf(whole ? input.userIds : input.add);
     const dropped = idsOf(whole ? [] : input.remove);
@@ -63,7 +64,7 @@ export const setAssignees = writeUseCase(
       if (!sees) throw new NotFound("user");
     }
     if (added.length === 0 && removed.length === 0) {
-      throw new NothingChanged({ userIds: [...current] });
+      throw new NothingChanged({ changed: false });
     }
     if (removed.length > 0) {
       await tx
@@ -84,6 +85,6 @@ export const setAssignees = writeUseCase(
       actor: eventActor(input.actor),
       payload: { title: task.title, added, removed },
     });
-    return { userIds: [...wanted] };
+    return { changed: true };
   },
 );

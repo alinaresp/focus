@@ -13,7 +13,7 @@ import {
   unarchiveProject,
 } from "@foco/core";
 import { z } from "zod";
-import { router, sessionProcedure } from "../trpc";
+import { router, sessionProcedure, writeProcedure } from "../trpc";
 import { given, id, shortText } from "./inputs";
 
 const project = z.strictObject({ projectId: id });
@@ -21,12 +21,12 @@ const folder = z.strictObject({ folderId: id });
 const board = z.strictObject({ boardId: id });
 
 export const projectsRouter = router({
-  create: sessionProcedure
+  create: writeProcedure
     .input(z.strictObject({ workspaceId: id, name: shortText }))
     .mutation(({ ctx, input }) =>
       createProject(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
-  rename: sessionProcedure
+  rename: writeProcedure
     .input(project.extend({ name: shortText }))
     .mutation(({ ctx, input }) =>
       renameProject(ctx.services.db, { actor: ctx.actor, ...given(input) }),
@@ -44,12 +44,12 @@ export const projectsRouter = router({
 });
 
 export const foldersRouter = router({
-  create: sessionProcedure
+  create: writeProcedure
     .input(project.extend({ name: shortText }))
     .mutation(({ ctx, input }) =>
       createFolder(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
-  rename: sessionProcedure
+  rename: writeProcedure
     .input(folder.extend({ name: shortText }))
     .mutation(({ ctx, input }) =>
       renameFolder(ctx.services.db, { actor: ctx.actor, ...given(input) }),
@@ -62,12 +62,12 @@ export const foldersRouter = router({
 });
 
 export const boardsRouter = router({
-  create: sessionProcedure
+  create: writeProcedure
     .input(project.extend({ folderId: id.nullable().optional(), name: shortText }))
     .mutation(({ ctx, input }) =>
       createBoard(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
-  rename: sessionProcedure
+  rename: writeProcedure
     .input(board.extend({ name: shortText }))
     .mutation(({ ctx, input }) =>
       renameBoard(ctx.services.db, { actor: ctx.actor, ...given(input) }),

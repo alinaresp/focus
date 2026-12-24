@@ -4,6 +4,7 @@ import {
   createSessionLimiter,
   type createLogger,
   errorDiagnostics,
+  INVALID_TOKEN_RATE_LIMIT,
   type SessionLimiter,
 } from "@foco/core";
 import { TRPC_ERROR_CODES_BY_KEY } from "@trpc/server/rpc";
@@ -11,6 +12,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { ERROR_MESSAGES } from "./errors";
 import { appRouter } from "./router";
 import type { Services, SessionInfo, SessionReader } from "./services";
+import { tokenOnce } from "./token";
 
 export const API_ENDPOINT = "/api/trpc";
 
@@ -21,6 +23,8 @@ export interface ApiHandlerOptions {
   /** Límite por sesión (D51); la web pasa el mismo a `sessionReaderFrom`. Sin él, uno propio de
    * estas opciones, compartido por el manejador y el llamador creados con ellas. */
   limiter?: SessionLimiter;
+  /** Límite por IP de tokens que no valen; sin él, uno propio de estas opciones. */
+  invalidTokens?: SessionLimiter;
 }
 
 const limiters = new WeakMap<ApiHandlerOptions, SessionLimiter>();
@@ -31,6 +35,18 @@ function limiterOf(options: ApiHandlerOptions): SessionLimiter {
   if (limiter === undefined) {
     limiter = createSessionLimiter();
     limiters.set(options, limiter);
+  }
+  return limiter;
+}
+
+const invalidTokenLimiters = new WeakMap<ApiHandlerOptions, SessionLimiter>();
+
+function invalidTokensOf(options: ApiHandlerOptions): SessionLimiter {
+  if (options.invalidTokens !== undefined) return options.invalidTokens;
+  let limiter = invalidTokenLimiters.get(options);
+  if (limiter === undefined) {
+    limiter = createSessionLimiter(INVALID_TOKEN_RATE_LIMIT);
+    invalidTokenLimiters.set(options, limiter);
   }
   return limiter;
 }
@@ -82,6 +98,8 @@ export function createApiCaller(options: ApiHandlerOptions) {
       log: options.log,
       services: options.services,
       session: sessionOnce(options.readSession, headers, null),
+      // Una página es siempre de la sesión de su cookie.
+      token: null,
       limitSession: limiterOf(options),
     });
 }
@@ -92,7 +110,7 @@ export function createApiCaller(options: ApiHandlerOptions) {
  * en un POST hecho con `fetch` (modo `cors`, el del cliente tRPC), también en páginas con
  * `referrer: no-referrer` como /invitacion: esa política solo lo cambia a `null` fuera del modo
  * `cors` (un formulario), y Foco no manda formularios a la API; lo cubre invitation.e2e.ts. Sin
- * `Origin`, no viene de una página. Sin cookie (el CLI con token, F2) no se exige. Basta cualquier
+ * `Origin`, no viene de una página. Sin cookie (el CLI, con token) no se exige. Basta cualquier
  * cookie, no solo la de sesión: así no depende de sus nombres, y sin sesión el 403 en vez del 401
  * no cambia nada para quien llama. Las
  * cookies `SameSite=Lax` ya frenan a otro sitio, pero no a otro origen del mismo sitio (otra
@@ -139,7 +157,11 @@ export function createApiHandler(options: ApiHandlerOptions) {
         requestId,
         log: options.log,
         services: options.services,
-        session: sessionOnce(options.readSession, request.headers, resHeaders),
+        // Con `Authorization`, la cookie no cuenta para nada, tampoco en lo que admite a cualquiera.
+        session: request.headers.has("authorization")
+          ? async () => null
+          : sessionOnce(options.readSession, request.headers, resHeaders),
+        token: tokenOnce(options.services, request.headers, invalidTokensOf(options)),
         limitSession: limiterOf(options),
       }),
       responseMeta: () => ({ headers: new Headers([["cache-control", NO_STORE]]) }),

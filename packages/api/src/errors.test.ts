@@ -120,6 +120,7 @@ async function call(
       // Estos procedimientos no usan la base ni la sesión.
       services: {} as Services,
       session: async () => null,
+      token: null,
       limitSession: { consume: async () => {}, ensureWithin: async () => {} },
     }),
   });

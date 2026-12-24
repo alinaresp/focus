@@ -14,11 +14,11 @@ import {
 } from "@foco/core";
 import { z } from "zod";
 import { deliver } from "../deliver";
-import { freshSessionProcedure, router, sessionProcedure } from "../trpc";
+import { freshSessionProcedure, readProcedure, router, sessionProcedure } from "../trpc";
 import { id, keyText, shortText, workspaceRef } from "./inputs";
 
 export const workspacesRouter = router({
-  list: sessionProcedure.query(({ ctx }) => listWorkspaces(ctx.services.db, { actor: ctx.actor })),
+  list: readProcedure.query(({ ctx }) => listWorkspaces(ctx.services.db, { actor: ctx.actor })),
 
   /** Adónde lleva el inicio (`/me`) a esta sesión. Con la sesión de la base: una cookie cacheada
    * atrasada mostraría un workspace que ya no es el activo. */
@@ -36,7 +36,7 @@ export const workspacesRouter = router({
 
   /** Proyectos, carpetas y tableros de un workspace por su dirección, para la barra lateral, con
    * lo que quien mira puede hacer en ellos (FLUJO §7). */
-  structure: sessionProcedure
+  structure: readProcedure
     .input(z.strictObject({ slug: z.string().max(64) }))
     .query(({ ctx, input }) =>
       workspaceStructure(ctx.services.db, { actor: ctx.actor, slug: input.slug }),

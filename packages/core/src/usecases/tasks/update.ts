@@ -12,7 +12,11 @@ import { NothingChanged, writeUseCase } from "../define";
 
 export const updateTask = writeUseCase(
   "tasks.update",
-  async ({ tx, emit }, input: { actor: Actor; taskId: string; changes: TaskFields }) => {
+  async (
+    { tx, emit },
+    input: { actor: Actor; taskId: string; changes: TaskFields },
+    // Sin nada de lo guardado: quien puede escribir puede no poder leer (un token con solo `write`).
+  ): Promise<{ changed: boolean }> => {
     // Los datos se validan antes de tomar bloqueos: una entrada enorme no los retiene.
     const parsed = taskFields.safeParse(input.changes);
     if (!parsed.success) {
@@ -53,7 +57,7 @@ export const updateTask = writeUseCase(
         ([field, value]) => current[field as keyof typeof current] !== value,
       ),
     ) as typeof requested;
-    if (Object.keys(changes).length === 0) throw new NothingChanged({ title: current.title });
+    if (Object.keys(changes).length === 0) throw new NothingChanged({ changed: false });
     const schedule = {
       startDate: changes.startDate === undefined ? current.startDate : changes.startDate,
       startTime: changes.startTime === undefined ? current.startTime : changes.startTime,
@@ -77,6 +81,6 @@ export const updateTask = writeUseCase(
       actor: eventActor(input.actor),
       payload: { title, changes: summary },
     });
-    return { title };
+    return { changed: true };
   },
 );

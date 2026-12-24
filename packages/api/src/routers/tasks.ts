@@ -21,7 +21,7 @@ import {
   updateTask,
 } from "@foco/core";
 import { z } from "zod";
-import { router, sessionProcedure } from "../trpc";
+import { readProcedure, readWriteProcedure, router, writeProcedure } from "../trpc";
 import { given, id, lineInput, taskFieldsInput } from "./inputs";
 
 const task = z.strictObject({ taskId: id });
@@ -29,20 +29,20 @@ const taskTag = task.extend({ tagId: id });
 
 export const tasksRouter = router({
   /** Por UUID o por clave (`FOC-42`). */
-  get: sessionProcedure
+  get: readProcedure
     .input(task)
     .query(({ ctx, input }) => getTask(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
-  list: sessionProcedure
+  list: readProcedure
     .input(z.strictObject({ boardId: id, query: taskListQuery.optional() }))
     .query(({ ctx, input }) => listTasks(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
   /** Personas y tags por los que se puede filtrar el tablero. */
-  filters: sessionProcedure
+  filters: readProcedure
     .input(z.strictObject({ boardId: id }))
     .query(({ ctx, input }) => taskFilters(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
-  mine: sessionProcedure
+  mine: readProcedure
     .input(
       z.strictObject({
         workspaceId: id,
@@ -52,7 +52,7 @@ export const tasksRouter = router({
     )
     .query(({ ctx, input }) => myTasks(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
-  create: sessionProcedure
+  create: writeProcedure
     .input(
       taskFieldsInput.extend({
         boardId: id,
@@ -65,42 +65,42 @@ export const tasksRouter = router({
       createTask(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
-  update: sessionProcedure
+  update: writeProcedure
     .input(task.extend({ changes: taskFieldsInput.extend({ title: lineInput.optional() }) }))
     .mutation(({ ctx, input }) =>
       updateTask(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
-  move: sessionProcedure
+  move: writeProcedure
     .input(task.extend({ columnId: id, afterTaskId: id.nullable().optional() }))
     .mutation(({ ctx, input }) => moveTask(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
   /** Los tableros a los que se puede transferir, con sus columnas. */
-  destinations: sessionProcedure
+  destinations: readWriteProcedure
     .input(task)
     .query(({ ctx, input }) =>
       taskDestinations(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
-  transfer: sessionProcedure
+  transfer: writeProcedure
     .input(task.extend({ boardId: id, columnId: id.nullable().optional() }))
     .mutation(({ ctx, input }) =>
       transferTask(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
-  trash: sessionProcedure
+  trash: writeProcedure
     .input(task)
     .mutation(({ ctx, input }) =>
       trashTask(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
-  restore: sessionProcedure
+  restore: writeProcedure
     .input(task.extend({ trashedAt: z.string().max(64).optional() }))
     .mutation(({ ctx, input }) =>
       restoreTask(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
-  setAssignees: sessionProcedure
+  setAssignees: writeProcedure
     // La lista entera, o a quién añadir y a quién quitar de la que haya.
     .input(
       z.union([
@@ -112,11 +112,11 @@ export const tasksRouter = router({
       setAssignees(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
-  addTag: sessionProcedure
+  addTag: writeProcedure
     .input(taskTag)
     .mutation(({ ctx, input }) => addTag(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
-  removeTag: sessionProcedure
+  removeTag: writeProcedure
     .input(taskTag)
     .mutation(({ ctx, input }) =>
       removeTag(ctx.services.db, { actor: ctx.actor, ...given(input) }),

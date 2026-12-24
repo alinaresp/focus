@@ -1,11 +1,11 @@
 // La vista de papelera (FLUJO §11). Enviar y restaurar van por `tasks`.
 import { listTrash } from "@foco/core";
 import { z } from "zod";
-import { router, sessionProcedure } from "../trpc";
+import { readProcedure, router } from "../trpc";
 import { given, id } from "./inputs";
 
 export const trashRouter = router({
-  list: sessionProcedure
+  list: readProcedure
     .input(
       z.strictObject({
         workspaceId: id,

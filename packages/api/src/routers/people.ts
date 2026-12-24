@@ -1,11 +1,11 @@
 // Personas del workspace (PRD §6.3, DP-06; FLUJO §5): listar según el rol, quitar y cambiar rol.
 import { changeMemberRole, listMembers, removeMember } from "@foco/core";
 import { z } from "zod";
-import { freshSessionProcedure, router, sessionProcedure } from "../trpc";
+import { freshSessionProcedure, readProcedure, router } from "../trpc";
 import { id, workspaceRef } from "./inputs";
 
 export const peopleRouter = router({
-  list: sessionProcedure
+  list: readProcedure
     .input(workspaceRef)
     .query(({ ctx, input }) => listMembers(ctx.services.db, { actor: ctx.actor, ...input })),
 
