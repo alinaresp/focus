@@ -112,7 +112,7 @@ foco board watch Desarrollo
 claude mcp add foco -- foco mcp       # Claude Code usa las tools de Foco
 ```
 
-Los binarios para Linux, macOS y Windows se publican en cada release desde CI (un job por sistema operativo). Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
+Los binarios para Linux, macOS y Windows se publican en cada release desde CI (un job por sistema operativo). `board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
 
 ## Variables de entorno
 

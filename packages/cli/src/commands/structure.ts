@@ -1,6 +1,9 @@
 // `foco project`, `foco folder` y `foco board`: dónde vive el trabajo. Los proyectos archivados no
 // salen en los listados (PRD §7.1).
 import type { Command } from "commander";
+import { boardContent, TRUNCATED } from "../board";
+import { watchBoard } from "../board-watch";
+import { CliError, EXIT } from "../errors";
 import { dueText } from "../fields";
 import type { Io } from "../io";
 import { json, plain, table } from "../output";
@@ -116,32 +119,8 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
     .action(async (typed: string) => {
       const session = await openSession(io);
       const found = boardBy(boardsOf(await structureOf(session)), typed);
-      const list = await session.read((api) => api.tasks.list.query({ boardId: found.boardId }));
-      const handles = new Map(list.people.map(({ userId, handle }) => [userId, handle]));
-      const columns = list.columns.map(({ id, name, category }) => ({
-        columnId: id,
-        name,
-        category,
-        tasks: list.tasks
-          .filter((task) => task.columnId === id)
-          .map((task) => ({
-            taskId: task.id,
-            key: task.key,
-            title: task.title,
-            priority: task.priority,
-            dueDate: task.dueDate,
-            dueTime: task.dueTime,
-            dueGroup: task.dueGroup,
-            assignees: task.assigneeIds.flatMap((id) => handles.get(id) ?? []),
-          })),
-      }));
-      const value = {
-        boardId: found.boardId,
-        name: found.name,
-        project: found.project.name,
-        columns,
-        truncated: list.truncated,
-      };
+      const value = await boardContent(session, found);
+      const { columns } = value;
       print(value, () => {
         const parts = columns.map(({ name, tasks }) => {
           const rows = tasks.map((task) => [
@@ -154,8 +133,22 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
         });
         return `${plain(found.project.name)} / ${plain(found.name)}\n${parts.join("")}`;
       });
-      if (list.truncated) io.err(TRUNCATED);
+      if (value.truncated) io.err(TRUNCATED);
+    });
+  board
+    .command("watch")
+    .description("Sigue un tablero en vivo; con q se sale")
+    .argument("<tablero>", "nombre, proyecto/tablero o id")
+    .action(async (typed: string) => {
+      if (!io.outTty || asJson()) {
+        throw new CliError(
+          EXIT.usage,
+          "«board watch» dibuja en una terminal. Para los datos, usa «foco board show --json».",
+          "not_a_terminal",
+        );
+      }
+      const session = await openSession(io);
+      const found = boardBy(boardsOf(await structureOf(session)), typed);
+      await watchBoard(io, session, found);
     });
 }
-
-export const TRUNCATED = "Aviso: hay más tareas de las que se muestran.\n";

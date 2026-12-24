@@ -2,7 +2,7 @@
 // y, al llegar a cero, cada uno, porque quien la cierra es el worker (TRD §11). Un corte de red no la
 // pierde: la cuenta sigue con lo último que se supo y se vuelve a preguntar.
 import { type FocusState, remainingMs } from "./clock";
-import { CliError, EXIT } from "./errors";
+import { CliError, EXIT, passing } from "./errors";
 import type { Io } from "./io";
 import type { Session } from "./session";
 
@@ -37,11 +37,6 @@ export interface Follower {
   leave(): void;
 }
 
-/** Lo que puede arreglarse solo: sin red, un servidor que reinicia o demasiadas peticiones. */
-const passing = (error: unknown): error is CliError =>
-  error instanceof CliError &&
-  ["unreachable", "server", "not_foco", "rate_limited"].includes(error.reason);
-
 export function follow(io: Io, session: Session, first: FocusState): Follower {
   const followed = first.session;
   if (followed === null) throw new Error("no hay sesión que seguir");
@@ -65,10 +60,15 @@ export function follow(io: Io, session: Session, first: FocusState): Follower {
     return current === null ? 0 : remainingMs(current, view.takenAt, io.now());
   };
 
+  /** Sube al pedir un cambio y al contestarse: una lectura que se cruzó con él no vale, traiga la
+   * hora que traiga. */
+  let version = 0;
+  /** El último cambio pedido y el último que se ha visto contestado. */
+  let asked = 0;
+  let applied = 0;
+
   function take(state: FocusState): void {
     if (closing.signal.aborted) return;
-    // Una lectura que ya viajaba puede llegar después de un cambio.
-    if (Date.parse(state.serverNow) < Date.parse(view.state.serverNow)) return;
     if (state.session?.id === id) {
       show({ state, takenAt: io.now(), offline: false });
       return;
@@ -89,8 +89,12 @@ export function follow(io: Io, session: Session, first: FocusState): Follower {
       if (closing.signal.aborted) return;
       try {
         const { signal } = closing;
-        take(await session.focus((api) => api.focus.status.query(undefined, { signal })));
+        const sent = version;
+        const state = await session.focus((api) => api.focus.status.query(undefined, { signal }));
         failures = 0;
+        // Entre lecturas manda la hora del servidor.
+        const older = Date.parse(state.serverNow) < Date.parse(view.state.serverNow);
+        if (sent === version && !older) take(state);
       } catch (error) {
         // Al dejar de mirar se corta también lo que estaba preguntando.
         if (closing.signal.aborted) return;
@@ -106,8 +110,13 @@ export function follow(io: Io, session: Session, first: FocusState): Follower {
   void poll();
 
   async function change(send: Parameters<typeof session.focus<FocusState>>[0]): Promise<void> {
+    const order = ++asked;
+    version += 1;
     try {
       const state = await session.focus(send);
+      // La respuesta de un cambio pedido antes que otro ya contestado llega tarde.
+      if (order < applied) return;
+      applied = order;
       show({ problem: null });
       take(state);
     } catch (error) {
@@ -117,6 +126,8 @@ export function follow(io: Io, session: Session, first: FocusState): Follower {
       } else {
         show({ problem: error.message });
       }
+    } finally {
+      version += 1;
     }
   }
 

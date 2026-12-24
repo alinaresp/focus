@@ -167,7 +167,7 @@ prd: docs/PRD.md
 - **Commit:** `chore(repo): 🧑‍💻 orquestar las tareas del plan con dos agentes`
 
 #### F2-T13 · Tablero en vivo en la terminal
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `foco board watch` con Ink sobre el WebSocket autenticado por token, reconexión y salida con `q`. Las columnas se redibujan con cada evento y la reconexión se pone al día.
 - **Tests primero:** `ws.token-auth-first-message` (desde el binario), `adv.cli.terminal-escapes` (eventos en vivo).
 - **Commit:** `feat(cli): ✨ foco board watch con el tablero en vivo`
@@ -227,10 +227,10 @@ prd: docs/PRD.md
 | H9 | pg-boss descarta (no reemplaza) jobs con el mismo `singletonKey` ([TRD §16](../TRD.md#16-hipótesis-por-verificar)). El diseño de [TRD §11](../TRD.md#11-foco) ya no usa `singletonKey`: un job por tramo con `timer_generation`. | Test contra Postgres real que encola dos jobs con el mismo `singletonKey` y comprueba cuál sobrevive; `pomodoro.autocomplete.survives-pause-resume` cubre el diseño elegido. El resultado se anota en TRD §16. **Resuelto:** confirmada; la clave lleva la generación, así que nunca hace falta reemplazar un job. | F2-T03 |
 | 1 | Revisión de F0-T06: los eventos `pomodoro.*` deben llevar siempre `actor_id` (la cuenta dueña de la sesión, también con `actor_client = 'system'`), o el worker no sabe a qué canal `user:` entregarlos. | `CHECK` en `events` y caso en los tests del esquema de foco. **Resuelto** (`events_focus_actor_present`). | F2-T01 |
 | 2 | Revisión de F0-T06: un `pomodoro.*` con `task_id` debe llevar `workspace_id`; si no, sobrevive al borrado del workspace de la tarea. | `CHECK` en `events` (la excepción de `workspace_id` nulo, solo sin tarea) y caso en los tests. **Resuelto** (`events_account_scope`, que tampoco admite proyecto ni tablero). | F2-T01 |
-| 3 | Revisión de F2-T12 (P2): `--wait` y `status --watch` siguen cualquier descanso que encuentren tras el foco; si un corte de red tapa el final del foco y otro cliente empieza un descanso distinto, esperan a ese. | Test con dos descansos y sin conexión entre medias: solo se sigue el que continúa al foco mirado (TRD D81). | F2-T13 |
-| 4 | Revisión de F2-T12 (P2): una lectura de `focus.status` que ya viajaba puede llegar después de pausar o reanudar con un `serverNow` posterior y deshacer en pantalla el cambio. | Test que entrega la lectura vieja después de la pausa: se descarta. | F2-T13 |
-| 5 | Revisión de F2-T12 (P3): con el sonido desactivado, el aviso de Windows puede sonar igual. | Caso en `notify.test.ts`: sin sonido, el aviso se pide en silencio. | F2-T13 |
-| 6 | Revisión de F2-T12 (P3): `stats --csv` pierde los `CR` de los finales de línea al pasar por la limpieza de la salida. | Test que compara los finales de línea del CSV del CLI con los de `focus.export`. | F2-T13 |
+| 3 | Revisión de F2-T12 (P2): `--wait` y `status --watch` siguen cualquier descanso que encuentren tras el foco; si un corte de red tapa el final del foco y otro cliente empieza un descanso distinto, esperan a ese. | Test con dos descansos y sin conexión entre medias: solo se sigue el que continúa al foco mirado (TRD D81). **Resuelto** (D83). | F2-T13 |
+| 4 | Revisión de F2-T12 (P2): una lectura de `focus.status` que ya viajaba puede llegar después de pausar o reanudar con un `serverNow` posterior y deshacer en pantalla el cambio. | Test que entrega la lectura vieja después de la pausa: se descarta. **Resuelto:** una lectura que se cruzó con un cambio pedido se descarta. | F2-T13 |
+| 5 | Revisión de F2-T12 (P3): con el sonido desactivado, el aviso de Windows puede sonar igual. | Caso en `notify.test.ts`: sin sonido, el aviso se pide en silencio. **Resuelto** (`silent`). | F2-T13 |
+| 6 | Revisión de F2-T12 (P3): `stats --csv` pierde los `CR` de los finales de línea al pasar por la limpieza de la salida. | Test que compara los finales de línea del CSV del CLI con los de `focus.export`. **Resuelto.** | F2-T13 |
 | 7 | Revisión de F2-T12b (P2): la puerta solo exige los E2E si cambia `apps/web`; un cambio en `packages/` que la web muestra depende de que el agente los ejecute. La CI los corre siempre antes de fusionar. | Medir cuánto tardan y decidir si `packages/api` y `packages/core` también los exigen, con su caso en `scripts/task.test.sh`. | F2-T17 |
 | 8 | Revisión de F2-T12b (P2): la imagen `dev` no lleva `jq`, así que la CI solo prueba que el vigilador falla cerrado; sus demás casos corren en el equipo. | Añadir `jq` a la imagen (con su fila en TRD §4) y que `repo.agent-guard` corra entero en la CI. | F2-T14 |
 | 9 | Revisión de F2-T12b (P2): el vigilador protege cualquier `.reviews/run/`, también si es una carpeta por encima del repo; en una copia que esté dentro de ella bloquea el trabajo normal. | Caso en `scripts/agent-guard.test.sh` desde una copia bajo `.reviews/run/`. | F2-T14 |
@@ -239,6 +239,9 @@ prd: docs/PRD.md
 | 12 | Revisión de F2-T12b (P2): `check` y `e2e` corren sobre la carpeta viva; un cambio que se deshace antes de acabar no se detecta. | Ejecutarlos sobre una copia congelada, como la revisión, o aceptar el límite en TRD D82. | F2-T17 |
 | 13 | Revisión de F2-T12b (P2): si algo cambia el índice justo entre la última comparación y el commit, se avisa después de commitear. | Commitear con un índice propio y comprobarlo tras el formateador. | F2-T17 |
 | 14 | Revisión de F2-T12b (P2): `pre-push` corre sobre la carpeta viva, no sobre el commit fijado que se sube. | Caso en `scripts/task.test.sh`: cambiar de rama durante `pre-push` detiene la subida. | F2-T14 |
+| 15 | Revisión de F2-T13 (P2): `board watch` da el tablero por al día con `subscribed` aunque la relectura que pidió un `resync` no haya terminado; si `tasks.list` sigue fallando con el socket sano, se ve lo viejo sin aviso (TRD D83). | Caso en `board-watch.test.ts`: `resync` con `tasks.list` fallando; no se quita «Sin conexión» ni se dibuja como al día hasta leer. | F2-T14 |
+| 16 | Revisión de F2-T13 (P2): la respuesta tardía de una pausa o reanudación puede pisar un estado más nuevo que ya trajo una lectura posterior (otro cliente reanudó). | Caso en `pomodoro.test.ts`: retener la respuesta de la pausa, reanudar desde otro cliente y leer; al llegar la respuesta, sigue reanudado. | F2-T14 |
+| 17 | Revisión de F2-T13 (P3): al renombrar el tablero o su proyecto, la cabecera de `board watch` conserva el nombre del arranque. | Caso en `board-watch.test.ts`: renombrar el tablero mientras se mira y comprobar la cabecera. | F2-T14 |
 
 ---
 

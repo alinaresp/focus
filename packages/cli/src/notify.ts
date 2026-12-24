@@ -5,6 +5,8 @@
 export interface Notice {
   title: string;
   body: string;
+  /** Sin sonido. En Linux y macOS el aviso no pide ninguno. */
+  silent?: true;
 }
 
 export interface NoticeCommand {
@@ -24,6 +26,11 @@ $xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([
 $text = $xml.GetElementsByTagName('text')
 $null = $text.Item(0).AppendChild($xml.CreateTextNode($env:FOCO_NOTICE_TITLE))
 $null = $text.Item(1).AppendChild($xml.CreateTextNode($env:FOCO_NOTICE_BODY))
+if ($env:FOCO_NOTICE_SILENT) {
+  $audio = $xml.CreateElement('audio')
+  $audio.SetAttribute('silent', 'true')
+  $null = $xml.DocumentElement.AppendChild($audio)
+}
 $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
 `;
@@ -34,7 +41,7 @@ const withoutMarkup = (text: string) =>
 
 /** Qué se ejecuta en este sistema, o `null` si no hay con qué. */
 export function noticeCommand(
-  { title, body }: Notice,
+  { title, body, silent }: Notice,
   system: {
     platform: string;
     env: Readonly<Record<string, string | undefined>>;
@@ -51,14 +58,18 @@ export function noticeCommand(
   const powershell = (): NoticeCommand | null => {
     const path = which("powershell.exe");
     if (path === null) return null;
+    const notice: Record<string, string> = {
+      FOCO_NOTICE_TITLE: title,
+      FOCO_NOTICE_BODY: body,
+      ...(silent ? { FOCO_NOTICE_SILENT: "1" } : {}),
+    };
     return {
       cmd: [path, "-NoProfile", "-NonInteractive", "-Command", POWERSHELL],
       env: {
         ...env,
-        FOCO_NOTICE_TITLE: title,
-        FOCO_NOTICE_BODY: body,
+        ...notice,
         // Desde WSL, las variables que pasan a Windows se nombran.
-        WSLENV: [env["WSLENV"], "FOCO_NOTICE_TITLE", "FOCO_NOTICE_BODY"].filter(Boolean).join(":"),
+        WSLENV: [env["WSLENV"], ...Object.keys(notice)].filter(Boolean).join(":"),
       },
     };
   };

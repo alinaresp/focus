@@ -92,6 +92,7 @@ export function pomodoroCommands(program: Command, io: Io, asJson: () => boolean
             task?.visible === true
               ? `${task.key} ${plain(task.title)}`
               : `${watched.plannedMinutes} min`,
+          ...(after.sound ? {} : { silent: true as const }),
         });
       }
       const next = after.session;
@@ -104,7 +105,10 @@ export function pomodoroCommands(program: Command, io: Io, asJson: () => boolean
       );
       if (next !== null) say(`● Ya ha empezado: ${sessionTitle(next)}\n`);
       if (next !== null) {
-        if (next.kind !== "break") return finish(after);
+        // Solo el descanso que continúa al foco mirado: nada se ha cerrado después de él (D81).
+        if (watched.kind !== "focus" || next.kind !== "break" || ended === null) {
+          return finish(after);
+        }
         state = after;
         continue;
       }

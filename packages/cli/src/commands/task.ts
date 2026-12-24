@@ -30,7 +30,7 @@ import {
 } from "../refs";
 import { openSession, type Outputs, type Session } from "../session";
 import { editable, getTask, noTask, REF, sessionFor, type Task } from "../task-ref";
-import { TRUNCATED } from "./structure";
+import { TRUNCATED } from "../board";
 
 type Known = Pick<Task["options"], "people" | "tags">;
 

@@ -89,6 +89,18 @@ export function fromReason(reason: string, scope?: string): CliError {
   );
 }
 
+export const tokenInvalid = (url: string): CliError =>
+  new CliError(
+    EXIT.unauthenticated,
+    `El token no vale: está revocado, caducado o mal copiado. Crea uno nuevo en ${url}/ajustes/tokens`,
+    "token_invalid",
+  );
+
+/** Lo que puede arreglarse solo: sin red, un servidor que reinicia o demasiadas peticiones. */
+export const passing = (error: unknown): error is CliError =>
+  error instanceof CliError &&
+  ["unreachable", "server", "not_foco", "rate_limited"].includes(error.reason);
+
 /** Un error de la API. `scope` es el que pedía el comando y `missing`, qué decir si algo no existe. */
 export function fromApi(
   error: unknown,
@@ -108,11 +120,7 @@ export function fromApi(
   const reason = typeof data.reason === "string" ? data.reason : undefined;
   switch (data.code) {
     case "UNAUTHORIZED":
-      return new CliError(
-        EXIT.unauthenticated,
-        `El token no vale: está revocado, caducado o mal copiado. Crea uno nuevo en ${context.url}/ajustes/tokens`,
-        "token_invalid",
-      );
+      return tokenInvalid(context.url);
     case "FORBIDDEN":
       return fromReason(reason ?? "forbidden", context.scope);
     case "NOT_FOUND":

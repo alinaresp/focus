@@ -38,6 +38,29 @@ describe("notificación del sistema", () => {
     expect(linux.env["WSLENV"]).toBe("A/p:FOCO_NOTICE_TITLE:FOCO_NOTICE_BODY");
   });
 
+  test("sin sonido, el aviso de Windows y de WSL se pide en silencio", () => {
+    for (const [platform, from] of [
+      ["win32", env],
+      ["linux", { ...env, WSL_DISTRO_NAME: "Ubuntu" }],
+    ] as const) {
+      const system = { platform, env: from, which };
+      const loud = noticeCommand(notice, system)!;
+      const quiet = noticeCommand({ ...notice, silent: true }, system)!;
+      // `<audio silent="true">` del toast: lo pone el programa o llega en una variable.
+      expect(quiet.cmd.join("\n")).toMatch(/audio/);
+      expect(quiet.cmd.join("\n")).toMatch(/silent/);
+      expect([quiet.cmd, quiet.env]).not.toEqual([loud.cmd, loud.env]);
+      expect(quiet.env).not.toHaveProperty("FOCO_TOKEN");
+      if (platform === "linux") {
+        // Desde WSL, una variable que no se nombra no llega a Windows.
+        const crossing = quiet.env["WSLENV"]!.split(":");
+        for (const name of Object.keys(quiet.env).filter((key) => key.startsWith("FOCO_"))) {
+          expect(crossing).toContain(name);
+        }
+      }
+    }
+  });
+
   test("sin con qué avisar, nada", () => {
     for (const platform of ["linux", "darwin", "win32", "freebsd"]) {
       expect(noticeCommand(notice, { platform, env, which: () => null })).toBeNull();

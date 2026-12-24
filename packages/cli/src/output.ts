@@ -3,10 +3,14 @@
 import type { Io } from "./io";
 import { withoutTokens } from "./tokens";
 
-/** Lo que una terminal obedece o que cambia el sentido de la escritura; el salto de línea, no. */
+/** Lo que una terminal obedece o que cambia el sentido de la escritura; el salto de línea, no, tampoco
+ * el `CR LF` de un CSV. */
 const COMMANDS = /[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu;
 const harmless = (text: string): string =>
-  text.replaceAll(COMMANDS, (char) => (char === "\n" ? char : char === "\t" ? "  " : ""));
+  text.replaceAll(COMMANDS, (char, at: number) => {
+    if (char === "\n" || (char === "\r" && text[at + 1] === "\n")) return char;
+    return char === "\t" ? "  " : "";
+  });
 
 /** Los tokens se tapan antes de quitar los controles, que sueltos ya no se reconocen como colores que lo
  * parten, y después, por si quitarlos lo ha vuelto a unir. */

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { completeFocus, pauseFocus, startFocus, stopFocus } from "@foco/core";
+import { completeFocus, discardFocus, pauseFocus, startFocus, stopFocus } from "@foco/core";
 import { addSession, clearFocus, passMinutes, sessionsOf } from "../../core/test/focus";
 import { session } from "../../core/test/invitations";
 import { createPgTestDb } from "../../core/test/pg";
@@ -419,4 +419,136 @@ test("adv.pomodoro.concurrent-start: la web y el CLI a la vez, una sola sesión"
   } finally {
     await both.tearDown();
   }
+});
+
+describe("hallazgos de F2-T12", () => {
+  test("sin sonido, el aviso se pide en silencio", async () => {
+    const { foco, seen } = await s.loggedIn("member");
+    await foco("pomodoro", "settings", "--sound", "off");
+    const done = foco("pomodoro", "start", "--wait");
+    await until(active);
+    await runOut(25);
+    expect((await done).code).toBe(0);
+    expect(seen.notices).toEqual([
+      { title: "Foco completado", body: "25 min", silent: true },
+    ] as unknown as typeof seen.notices);
+  });
+
+  test("tras un corte solo sigue el descanso que continúa al foco mirado, no otro", async () => {
+    let offline = false;
+    let failed = 0;
+    const { io } = await s.loggedIn("member");
+    const { foco, seen } = s.machine({
+      configDir: io.configDir,
+      fetch: async (request) => {
+        if (offline && request.url.includes("focus.status")) {
+          failed += 1;
+          throw new TypeError("sin red");
+        }
+        return io.fetch(request);
+      },
+    });
+    await foco("pomodoro", "settings", "--auto-break", "on");
+    const done = foco("pomodoro", "start", "--wait", "--json");
+    await until(active);
+    offline = true;
+    await until(() => failed > 0);
+    // Sin que se vea: el foco acaba, su descanso se anula y otro foco deja otro descanso.
+    await runOut(25);
+    await discardFocus(s.db, web());
+    await startFocus(s.db, { ...web(), kind: "focus" });
+    // Este foco ya no es la última por hora de inicio: se cierra el que está en marcha.
+    const running = async () =>
+      (await sessionsOf(s.db, me)).find(({ status }) => status === "running")!;
+    await passMinutes(s.db, me, 25);
+    const second = await running();
+    await completeFocus(s.db, { sessionId: second.id, generation: second.timerGeneration });
+    expect(await running()).toMatchObject({ kind: "break" });
+    offline = false;
+    const result = await Promise.race([done, Bun.sleep(2_000).then(() => null)]);
+    if (result === null) {
+      // Se cierra para no dejar el comando preguntando.
+      await discardFocus(s.db, web());
+      await done;
+    }
+    expect(result).not.toBeNull();
+    expect(result!.code).toBe(0);
+    expect((JSON.parse(result!.out) as { sessions: unknown[] }).sessions).toHaveLength(1);
+    expect(seen.notices).toEqual([]);
+  });
+
+  test("una lectura que ya viajaba no deshace la pausa, aunque traiga una hora posterior", async () => {
+    const { screen, text, press } = fakeScreen();
+    const { io } = await s.loggedIn("member");
+    const held = Promise.withResolvers<void>();
+    let captured = false;
+    let delivered = false;
+    const { foco } = s.machine({
+      configDir: io.configDir,
+      screen,
+      fetch: async (request) => {
+        if (!request.url.includes("focus.status")) return io.fetch(request);
+        if (captured) {
+          // Ninguna lectura posterior corrige la pantalla.
+          return new Promise<Response>((_, reject) => {
+            const abort = () => reject(new DOMException("abortada", "AbortError"));
+            if (request.signal.aborted) abort();
+            else request.signal.addEventListener("abort", abort);
+          });
+        }
+        captured = true;
+        const response = await io.fetch(request);
+        const body = await response.text();
+        await held.promise;
+        const later = new Date(Date.now() + 60_000).toISOString();
+        delivered = true;
+        return new Response(
+          body.replace(/"serverNow":"[^"]+"/, `"serverNow":"${later}"`),
+          response,
+        );
+      },
+    });
+    const done = foco("pomodoro", "start", "--wait");
+    await until(() => captured && text().includes("[p] pausar"));
+    press("p");
+    await until(() => text().includes("[p] reanudar"));
+    held.resolve();
+    await until(() => delivered);
+    await Bun.sleep(400);
+    expect(text().lastIndexOf("[p] reanudar")).toBeGreaterThan(text().lastIndexOf("[p] pausar"));
+    press("q");
+    expect((await done).code).toBe(1);
+    expect(await sessionsOf(s.db, me)).toMatchObject([{ status: "paused" }]);
+  });
+
+  test("stats --csv conserva los finales de línea de focus.export, sin dejar pasar controles", async () => {
+    const { io } = await s.loggedIn("member");
+    let exported = "";
+    const { foco } = s.machine({
+      configDir: io.configDir,
+      fetch: async (request) => {
+        const response = await io.fetch(request);
+        if (request.url.includes("focus.export")) {
+          const body = (await response.clone().json()) as { result: { data: { csv: string } } };
+          exported = body.result.data.csv;
+        }
+        return response;
+      },
+    });
+    const day = Temporal.Now.zonedDateTimeISO("UTC").subtract({ days: 1 }).toPlainDate().toString();
+    const taskId = s.world.work.tasks.portada.id;
+    await addSession(s.db, me, { at: `${day}T10:00:00Z`, minutes: 25, taskId });
+    await s.db.execute(
+      `UPDATE tasks SET title = E'\\x1b[2J\\rfalso\\x07' WHERE number = 1 AND id = '${taskId}'`,
+    );
+    try {
+      const { code, out } = await foco("pomodoro", "stats", "--csv", "--from", day, "--to", day);
+      expect(code).toBe(0);
+      expect(exported).toContain("\r\n");
+      expect(out.match(/\r?\n/g)).toEqual(exported.match(/\r\n/g));
+      expect(out).not.toMatch(/\r(?!\n)|[^\P{Cc}\r\n]/u);
+    } finally {
+      await s.db.execute(`UPDATE tasks SET title = 'Portada' WHERE id = '${taskId}'`);
+    }
+  });
 });

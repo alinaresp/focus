@@ -162,6 +162,8 @@ type Send<T> = (client: Client) => Promise<T>;
 /** La sesión de un comando: sus llamadas, cada una con el scope que pide y qué decir si no existe. */
 export interface Session {
   workspace: string | null;
+  /** Para el WebSocket, que se autentica con un primer mensaje (TRD §8). */
+  socket: { url: string; token: string };
   read<T>(send: Send<T>, missing?: string): Promise<T>;
   write<T>(send: Send<T>, missing?: string): Promise<T>;
   /** Con `alsoRead`, lo que además nombra una tarea y exige `read`. */
@@ -187,6 +189,7 @@ const sessionOn = (io: Io, connected: Connection): Session => {
     });
   return {
     workspace: connected.workspace,
+    socket: { url: connected.url, token: connected.token },
     read: asking("read"),
     write: asking("write"),
     focus: async (send, { missing, alsoRead } = {}) => {
