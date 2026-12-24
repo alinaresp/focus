@@ -199,8 +199,8 @@ test("una sesión de foco compartida: iniciar, pausar, detener, descansar y term
 });
 
 test("una cuenta sin workspace también tiene su foco", async ({ page }) => {
-  await signUp(page, "bruno@foco.test");
-  await page.goto(await linkFromMailbox(page, "bruno@foco.test", "/verificar?token="));
+  await signUp(page, "flora@foco.test");
+  await page.goto(await linkFromMailbox(page, "flora@foco.test", "/verificar?token="));
   await page.getByRole("button", { name: "Confirmar mi email" }).click();
   await page.waitForURL("**/w/nuevo");
   await page.setViewportSize({ width: 375, height: 740 });

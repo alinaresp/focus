@@ -107,12 +107,12 @@ test("la tarea se abre como panel y como página, y se edita entera", async ({ p
   await expect(panel.getByText("Nadie asignado")).toHaveCount(0);
 
   // Fechas: la hora es opcional; un inicio posterior al vencimiento no se guarda ni se pierde.
-  await panel.getByLabel("Inicio", { exact: true }).fill("2026-12-30");
-  await panel.getByLabel("Vencimiento", { exact: true }).fill("2026-12-24");
+  await panel.getByLabel("Inicio", { exact: true }).fill("2036-12-30");
+  await panel.getByLabel("Vencimiento", { exact: true }).fill("2036-12-24");
   await panel.getByRole("button", { name: "Guardar fechas y estimación" }).click();
   await expect(panel.getByText("El inicio no puede ir después del vencimiento.")).toBeVisible();
-  await expect(panel.getByLabel("Inicio", { exact: true })).toHaveValue("2026-12-30");
-  await panel.getByLabel("Inicio", { exact: true }).fill("2026-12-23");
+  await expect(panel.getByLabel("Inicio", { exact: true })).toHaveValue("2036-12-30");
+  await panel.getByLabel("Inicio", { exact: true }).fill("2036-12-23");
   await panel.getByRole("button", { name: "Añadir hora de vencimiento" }).click();
   await panel.getByLabel("Hora de vencimiento", { exact: true }).fill("18:30");
   await panel.getByLabel("Estimación (minutos)").fill("90");
@@ -166,7 +166,7 @@ test("la tarea se abre como panel y como página, y se edita entera", async ({ p
   expect(await textOutsideCatalog(page)).toEqual([]);
   await checkAxe(page, "panel lleno");
   // Seguir un enlace o volver atrás con una fecha sin guardar también pregunta.
-  await panel.getByLabel("Inicio", { exact: true }).fill("2026-12-20");
+  await panel.getByLabel("Inicio", { exact: true }).fill("2036-12-20");
   await panel.getByRole("link", { name: "Lijar" }).click();
   await expect(panel.getByRole("button", { name: "Seguir editando" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -174,7 +174,7 @@ test("la tarea se abre como panel y como página, y se edita entera", async ({ p
   await expect(panel.getByRole("button", { name: "Descartar y salir" })).toBeVisible();
   await panel.getByRole("button", { name: "Seguir editando" }).click();
   expect(new URL(page.url()).pathname).toBe(`/t/${task.key}`);
-  await expect(panel.getByLabel("Inicio", { exact: true })).toHaveValue("2026-12-20");
+  await expect(panel.getByLabel("Inicio", { exact: true })).toHaveValue("2036-12-20");
   await panel.getByRole("link", { name: "Lijar" }).click();
   await panel.getByRole("button", { name: "Descartar y salir" }).click();
   const child = page.getByRole("dialog");
@@ -211,7 +211,7 @@ test("la tarea se abre como panel y como página, y se edita entera", async ({ p
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Pintar el salón" })).toBeVisible();
   await expect(page).toHaveTitle(new RegExp(`Tarea ${task.key}: Pintar el salón`));
-  await expect(page.getByLabel("Vencimiento", { exact: true })).toHaveValue("2026-12-24");
+  await expect(page.getByLabel("Vencimiento", { exact: true })).toHaveValue("2036-12-24");
   await expect(page.getByLabel("Hora de vencimiento", { exact: true })).toHaveValue("18:30");
   await expect(page.getByLabel("Estimación (minutos)")).toHaveValue("90");
   await expect(page.getByRole("checkbox", { name: "Rodillo" })).toBeChecked();

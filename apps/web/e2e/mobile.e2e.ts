@@ -212,9 +212,9 @@ test("una columna por pantalla, con la siguiente asomando, y navegación inferio
     await cdp.detach();
   });
 
-  await test.step("Tablero, Lista y Yo", async () => {
+  await test.step("Tablero, Lista, Foco y Yo", async () => {
     await page.goto(url);
-    await expect(nav.getByRole("link")).toHaveText(["Tablero", "Lista", "Yo"]);
+    await expect(nav.getByRole("link")).toHaveText(["Tablero", "Lista", "Foco", "Yo"]);
     await expect(nav.getByRole("link", { name: "Tablero" })).toHaveAttribute(
       "aria-current",
       "page",
