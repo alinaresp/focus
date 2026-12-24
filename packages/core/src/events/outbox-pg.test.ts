@@ -14,6 +14,7 @@ import { createLogger } from "../log";
 import { schema } from "../db/client";
 import { session, user } from "../db/schema/auth";
 import { eventOutbox } from "../db/schema/events";
+import { apiTokens } from "../db/schema/tokens";
 import { emit } from "./emit";
 import { listen, type ListenChannel } from "./listen";
 import { drainOutbox, type StoredEvent } from "./outbox";
@@ -354,6 +355,27 @@ describe("listen", () => {
         .returning({ id: session.id });
       await db.delete(session);
       await until(() => notes.some((n) => n[0] === "foco_credentials" && n[1] === row!.id));
+
+      // Un token, al revocarlo (F2-T06); usarlo no avisa.
+      const [issued] = await db
+        .insert(apiTokens)
+        .values({
+          userId: account!.id,
+          name: "CLI",
+          tokenHash: "0".repeat(64),
+          prefix: "foco_pat_0000",
+          scopes: ["read"],
+        })
+        .returning({ id: apiTokens.id });
+      const about = () => notes.filter((n) => n[0] === "foco_credentials" && n[1] === issued!.id);
+      await db.update(apiTokens).set({ lastUsedAt: sql`now()` });
+      // Los avisos llegan en orden: si este ya está aquí, el uso no mandó ninguno.
+      await emitDeleted(1);
+      await until(() => notes.filter(([channel]) => channel === "foco_events").length > 1);
+      expect(about()).toEqual([]);
+      await db.update(apiTokens).set({ revokedAt: sql`now()` });
+      await until(() => about().length > 0);
+      expect(about()).toHaveLength(1);
 
       // Postgres corta la conexión LISTEN: avisa del error, reconecta y vuelve a escuchar.
       const reconnected = new Promise<void>((resolve) => (onConnect = resolve));

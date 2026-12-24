@@ -7,7 +7,7 @@ import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { session } from "../../../test/invitations";
 import { addTask } from "../../../test/work";
-import type { Scope } from "../../auth/can";
+import type { Scope } from "../../tokens/values";
 import { grants } from "../../db/schema/grants";
 import { projects, tags, taskAssignees, tasks, taskTags } from "../../db/schema/work";
 import { NotFound } from "../../errors";

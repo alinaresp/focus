@@ -9,6 +9,7 @@
     "./account-forms": "./src/schemas/account.ts",
     "./workspace-forms": "./src/schemas/workspace.ts",
     "./focus-forms": "./src/focus/values.ts",
+    "./token-forms": "./src/tokens/values.ts",
     "./task-list": "./src/schemas/task-list.ts",
     "./realtime-protocol": "./src/realtime/protocol.ts"
   },

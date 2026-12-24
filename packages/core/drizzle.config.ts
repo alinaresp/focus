@@ -11,6 +11,7 @@ export default defineConfig({
     "./src/db/schema/dev-mailbox.ts",
     "./src/db/schema/work.ts",
     "./src/db/schema/focus.ts",
+    "./src/db/schema/tokens.ts",
   ],
   out: "./drizzle",
   casing: "snake_case",

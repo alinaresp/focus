@@ -110,7 +110,7 @@ prd: docs/PRD.md
 **Objetivo:** un token personal actúa por tRPC y por WebSocket sin poder nunca más que su cuenta ni administrar nada.
 
 #### F2-T06 · Tokens personales en el núcleo
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** tabla `api_tokens`, crear (valor `foco_pat_` mostrado una vez), revocar y verificar por hash con comparación en tiempo constante; `last_used_at`. El valor tiene 32 bytes y se guarda su SHA-256; los tokens revocados o caducados nunca autentican.
 - **Tests primero:** `adv.token.timing-safe`, `adv.token.revoked-reuse`, `adv.token.expired-reuse`, `adv.token.malformed-header`.
 - **Commit:** `feat(core): 🛂 tokens personales con hash, caducidad y revocación`

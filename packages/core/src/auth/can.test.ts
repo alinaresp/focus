@@ -9,16 +9,8 @@ import type { Tx } from "../db/client";
 import { member, organization, user } from "../db/schema/auth";
 import { grants } from "../db/schema/grants";
 import { Forbidden, NotFound } from "../errors";
-import {
-  ACTIONS,
-  authorize,
-  can,
-  SCOPES,
-  type Action,
-  type Actor,
-  type ResolvedResource,
-  type Scope,
-} from "./can";
+import { ACTIONS, authorize, can, type Action, type Actor, type ResolvedResource } from "./can";
+import { type Scope, SCOPES } from "../tokens/values";
 import { resolveWorkspace } from "./resolve";
 
 let db: TestDb;

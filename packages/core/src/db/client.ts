@@ -7,6 +7,7 @@ import * as devMailboxTables from "./schema/dev-mailbox";
 import * as eventTables from "./schema/events";
 import * as focusTables from "./schema/focus";
 import * as grantTables from "./schema/grants";
+import * as tokenTables from "./schema/tokens";
 import * as workTables from "./schema/work";
 
 export const schema = {
@@ -16,6 +17,7 @@ export const schema = {
   ...devMailboxTables,
   ...workTables,
   ...focusTables,
+  ...tokenTables,
 };
 export type Schema = typeof schema;
 

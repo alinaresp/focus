@@ -6,6 +6,7 @@ import type { Tx } from "../db/client";
 import { member } from "../db/schema/auth";
 import { grants } from "../db/schema/grants";
 import { Forbidden, NotFound } from "../errors";
+import type { Scope } from "../tokens/values";
 import type { GrantLevel, MemberRole } from "./roles";
 
 export const ACTIONS = [
@@ -32,9 +33,6 @@ export const ACTIONS = [
   "pomodoro.use",
 ] as const;
 export type Action = (typeof ACTIONS)[number];
-
-export const SCOPES = ["read", "write", "pomodoro"] as const;
-export type Scope = (typeof SCOPES)[number];
 
 export type Actor =
   | { via: "session"; userId: string; activeWorkspaceId: string | null }
