@@ -16,6 +16,7 @@ export {
   router,
   sessionProcedure,
   startFocusProcedure,
+  tokenProcedure,
   writeProcedure,
 } from "./trpc";
 export type { Context } from "./trpc";

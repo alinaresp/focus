@@ -143,7 +143,7 @@ prd: docs/PRD.md
 **Objetivo:** el binario `foco` opera tareas, checklists y foco desde la terminal, y la CI lo compila para Linux, macOS y Windows.
 
 #### F2-T10 · Esqueleto del CLI, sesión y configuración
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `packages/cli` con commander, `auth login|logout|whoami`, `workspace list|use`, archivo de credenciales 0600 con `env-paths`, variables `FOCO_*`, `--json` por defecto fuera de terminal y códigos de salida de [TRD §10](../TRD.md#10-cli-y-mcp). El token nunca aparece en ninguna salida.
 - **Tests primero:** `adv.cli.config-world-readable`, `adv.cli.token-never-in-output`, `adv.cli.args-injection`.
 - **Commit:** `feat(cli): ✨ binario foco con login, workspaces y códigos de salida`

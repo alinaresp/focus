@@ -66,6 +66,7 @@ export type { StoredEvent } from "./events/outbox";
 export { LISTEN_CHANNELS, listen } from "./events/listen";
 export type { Listener, ListenChannel } from "./events/listen";
 export { createToken, listTokens, revokeToken } from "./tokens/tokens";
+export { type CurrentToken, currentToken } from "./tokens/current";
 export type { TokenList, TokenSummary } from "./tokens/tokens";
 export { bearerValue, verifyToken } from "./tokens/verify";
 export type { VerifiedToken } from "./tokens/verify";

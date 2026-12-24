@@ -135,7 +135,7 @@ Lista única. Se validan al arrancar: si falta una obligatoria, el servicio no a
 | `LOG_LEVEL` | todos | No | `info` por defecto |
 | `SENTRY_DSN` | web, worker | No | Activa Sentry |
 
-Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WORKSPACE` sustituyen la configuración guardada por `foco auth login` y `foco workspace use`.
+Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WORKSPACE` sustituyen la configuración guardada por `foco auth login` y `foco workspace use`. El token guardado solo se envía a la dirección con la que se guardó: con otra `FOCO_URL` hace falta también `FOCO_TOKEN`. La dirección debe ser `https://`, salvo en el propio equipo.
 
 ## Integración continua
 

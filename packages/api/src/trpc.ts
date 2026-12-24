@@ -166,6 +166,12 @@ function withScopes(
   });
 }
 
+/** Solo un token, con los scopes que tenga: lo que pregunta sobre sí mismo. */
+export const tokenProcedure = procedure.use(async ({ ctx, next }) => {
+  if (ctx.token === null) throw new TRPCError({ code: "BAD_REQUEST" });
+  const token = await tokenOf(ctx.token, ctx);
+  return next({ ctx: { actor: await token.actor() } });
+});
 export const readProcedure = withScopes(["read"]);
 export const writeProcedure = withScopes(["write"]);
 /** Lo que se consulta para escribir: ambos. */
