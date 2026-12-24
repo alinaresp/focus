@@ -4,13 +4,15 @@
 // workspace, «Mis tareas», árbol de proyectos y ajustes. De 768 a 1023 px, barra de iconos de 64 px
 // con tooltip y nombre accesible; «Proyectos» abre el árbol en un panel. Por debajo de 768 px, barra
 // superior con el selector y el árbol plegable (la navegación inferior llega con su vista). Solo se
-// muestran destinos ya entregados: Foco, Buscar y Avisos aparecen en su fase.
+// muestran destinos ya entregados: Buscar y Avisos aparecen en su fase.
 import type { WorkspaceStructure } from "@foco/core";
-import { FolderTree, ListTodo, Settings, Trash2, X } from "lucide-react";
+import { FolderTree, ListTodo, Settings, Timer, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { SignInAgain } from "../account/sign-in-again";
 import { HomeLink } from "../api/home-link";
+import { FocusProvider } from "../focus/focus-provider";
+import { FocusWidget } from "../focus/focus-widget";
 import { ConnectionChip } from "../realtime/connection-chip";
 import { RealtimeProvider } from "../realtime/realtime-provider";
 import { useLiveShell } from "../realtime/use-live";
@@ -89,146 +91,166 @@ export function AppShell({
       <SignInAgain userId={structure.userId} workspaceId={structure.workspaceId} />
       <ConnectionChip className="fixed top-[calc(0.25rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] z-30 hidden md:block" />
       <ToastProvider>
-        {/* En móvil el tablero ocupa justo la pantalla: se desplazan sus columnas, no la página. */}
-        <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top))] max-md:has-[[data-board-view]]:h-[calc(100dvh-env(safe-area-inset-top))]">
-          <aside className="border-border bg-card hidden w-66 shrink-0 flex-col gap-4 border-r p-3 lg:flex">
-            <nav aria-label={t("navLabel")} className="flex flex-1 flex-col gap-4">
-              <WorkspaceSwitcher current={current} workspaces={workspaces} />
-              <HomeLink className={navLinkClass} aria-current={here("/me")}>
-                <ListTodo aria-hidden="true" className="size-5" />
-                {t("myTasks")}
-              </HomeLink>
-              <ProjectTree structure={structure} />
-              <Link
-                href={trashHref}
-                className={`${navLinkClass} mt-auto`}
-                aria-current={here(trashHref)}
-              >
-                <Trash2 aria-hidden="true" className="size-5" />
-                {t("trash")}
-              </Link>
-              {showSettings ? (
-                <Link href={settingsHref} className={navLinkClass}>
-                  <Settings aria-hidden="true" className="size-5" />
-                  {t("settings")}
+        <FocusProvider userId={structure.userId}>
+          {/* En móvil el tablero ocupa justo la pantalla: se desplazan sus columnas, no la página. */}
+          <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top))] max-md:has-[[data-board-view]]:h-[calc(100dvh-env(safe-area-inset-top))]">
+            <aside className="border-border bg-card hidden w-66 shrink-0 flex-col gap-4 border-r p-3 lg:flex">
+              <nav aria-label={t("navLabel")} className="flex flex-1 flex-col gap-4">
+                <WorkspaceSwitcher current={current} workspaces={workspaces} />
+                <HomeLink className={navLinkClass} aria-current={here("/me")}>
+                  <ListTodo aria-hidden="true" className="size-5" />
+                  {t("myTasks")}
+                </HomeLink>
+                <Link href="/foco" className={navLinkClass} aria-current={here("/foco")}>
+                  <Timer aria-hidden="true" className="size-5" />
+                  {t("focus")}
                 </Link>
-              ) : null}
-            </nav>
-          </aside>
-
-          <aside className="border-border bg-card hidden w-16 shrink-0 flex-col items-center gap-2 border-r py-3 md:flex lg:hidden">
-            <nav aria-label={t("navLabel")} className="flex flex-1 flex-col items-center gap-2">
-              <WorkspaceSwitcher current={current} workspaces={workspaces} compact />
-              <HomeLink
-                className={railButtonClass}
-                aria-label={t("myTasks")}
-                title={t("myTasks")}
-                aria-current={here("/me")}
-              >
-                <ListTodo aria-hidden="true" className="size-5" />
-              </HomeLink>
-              <button
-                type="button"
-                className={railButtonClass}
-                aria-label={t("projects")}
-                title={t("projects")}
-                ref={railTrigger}
-                aria-expanded={panel === "rail"}
-                aria-controls={`${panelId}-rail`}
-                onClick={() => setPanel(panel === "rail" ? null : "rail")}
-              >
-                <FolderTree aria-hidden="true" className="size-5" />
-              </button>
-              <Link
-                href={trashHref}
-                className={`${railButtonClass} mt-auto`}
-                aria-label={t("trash")}
-                title={t("trash")}
-                aria-current={here(trashHref)}
-              >
-                <Trash2 aria-hidden="true" className="size-5" />
-              </Link>
-              {showSettings ? (
-                <Link
-                  href={settingsHref}
-                  className={railButtonClass}
-                  aria-label={t("settings")}
-                  title={t("settings")}
-                >
-                  <Settings aria-hidden="true" className="size-5" />
-                </Link>
-              ) : null}
-            </nav>
-          </aside>
-          {panel === "rail" ? (
-            <div
-              id={`${panelId}-rail`}
-              className="appear border-border bg-card fixed top-[env(safe-area-inset-top)] bottom-0 left-[calc(4rem+env(safe-area-inset-left))] z-20 hidden w-66 flex-col gap-2 overflow-y-auto border-r p-3 md:flex lg:hidden"
-            >
-              <button
-                type="button"
-                className={`${railButtonClass} self-end`}
-                aria-label={t("hideProjects")}
-                onClick={closePanel}
-              >
-                <X aria-hidden="true" className="size-5" />
-              </button>
-              <ProjectTree structure={structure} />
-            </div>
-          ) : null}
-
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className="border-border bg-card flex shrink-0 flex-col gap-2 border-b p-2 md:hidden">
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <WorkspaceSwitcher current={current} workspaces={workspaces} />
+                <ProjectTree structure={structure} />
+                <div className="mt-auto">
+                  <FocusWidget />
                 </div>
-                <ConnectionChip />
+                <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
+                  <Trash2 aria-hidden="true" className="size-5" />
+                  {t("trash")}
+                </Link>
+                {showSettings ? (
+                  <Link href={settingsHref} className={navLinkClass}>
+                    <Settings aria-hidden="true" className="size-5" />
+                    {t("settings")}
+                  </Link>
+                ) : null}
+              </nav>
+            </aside>
+
+            <aside className="border-border bg-card hidden w-16 shrink-0 flex-col items-center gap-2 border-r py-3 md:flex lg:hidden">
+              <nav aria-label={t("navLabel")} className="flex flex-1 flex-col items-center gap-2">
+                <WorkspaceSwitcher current={current} workspaces={workspaces} compact />
+                <HomeLink
+                  className={railButtonClass}
+                  aria-label={t("myTasks")}
+                  title={t("myTasks")}
+                  aria-current={here("/me")}
+                >
+                  <ListTodo aria-hidden="true" className="size-5" />
+                </HomeLink>
+                <Link
+                  href="/foco"
+                  className={railButtonClass}
+                  aria-label={t("focus")}
+                  title={t("focus")}
+                  aria-current={here("/foco")}
+                >
+                  <Timer aria-hidden="true" className="size-5" />
+                </Link>
                 <button
                   type="button"
                   className={railButtonClass}
-                  aria-label={panel === "mobile" ? t("hideProjects") : t("showProjects")}
-                  ref={mobileTrigger}
-                  aria-expanded={panel === "mobile"}
-                  aria-controls={`${panelId}-movil`}
-                  onClick={() => setPanel(panel === "mobile" ? null : "mobile")}
+                  aria-label={t("projects")}
+                  title={t("projects")}
+                  ref={railTrigger}
+                  aria-expanded={panel === "rail"}
+                  aria-controls={`${panelId}-rail`}
+                  onClick={() => setPanel(panel === "rail" ? null : "rail")}
                 >
                   <FolderTree aria-hidden="true" className="size-5" />
                 </button>
-              </div>
-              {panel === "mobile" ? (
-                <nav
-                  id={`${panelId}-movil`}
-                  aria-label={t("navLabel")}
-                  className="appear flex max-h-[60dvh] flex-col gap-2 overflow-y-auto"
+                <Link
+                  href={trashHref}
+                  className={`${railButtonClass} mt-auto`}
+                  aria-label={t("trash")}
+                  title={t("trash")}
+                  aria-current={here(trashHref)}
                 >
-                  {/* El resto lo tiene en la navegación inferior. */}
-                  {structure.role === "guest" ? (
-                    <HomeLink className={navLinkClass} aria-current={here("/me")}>
-                      <ListTodo aria-hidden="true" className="size-5" />
-                      {t("myTasks")}
-                    </HomeLink>
-                  ) : null}
-                  <ProjectTree structure={structure} />
-                  <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
-                    <Trash2 aria-hidden="true" className="size-5" />
-                    {t("trash")}
+                  <Trash2 aria-hidden="true" className="size-5" />
+                </Link>
+                {showSettings ? (
+                  <Link
+                    href={settingsHref}
+                    className={railButtonClass}
+                    aria-label={t("settings")}
+                    title={t("settings")}
+                  >
+                    <Settings aria-hidden="true" className="size-5" />
                   </Link>
-                  {showSettings ? (
-                    <Link href={settingsHref} className={navLinkClass}>
-                      <Settings aria-hidden="true" className="size-5" />
-                      {t("settings")}
+                ) : null}
+              </nav>
+            </aside>
+            {panel === "rail" ? (
+              <div
+                id={`${panelId}-rail`}
+                className="appear border-border bg-card fixed top-[env(safe-area-inset-top)] bottom-0 left-[calc(4rem+env(safe-area-inset-left))] z-20 hidden w-66 flex-col gap-2 overflow-y-auto border-r p-3 md:flex lg:hidden"
+              >
+                <button
+                  type="button"
+                  className={`${railButtonClass} self-end`}
+                  aria-label={t("hideProjects")}
+                  onClick={closePanel}
+                >
+                  <X aria-hidden="true" className="size-5" />
+                </button>
+                <ProjectTree structure={structure} />
+              </div>
+            ) : null}
+
+            <div className="flex min-w-0 flex-1 flex-col">
+              <header className="border-border bg-card flex shrink-0 flex-col gap-2 border-b p-2 md:hidden">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <WorkspaceSwitcher current={current} workspaces={workspaces} />
+                  </div>
+                  <ConnectionChip />
+                  <button
+                    type="button"
+                    className={railButtonClass}
+                    aria-label={panel === "mobile" ? t("hideProjects") : t("showProjects")}
+                    ref={mobileTrigger}
+                    aria-expanded={panel === "mobile"}
+                    aria-controls={`${panelId}-movil`}
+                    onClick={() => setPanel(panel === "mobile" ? null : "mobile")}
+                  >
+                    <FolderTree aria-hidden="true" className="size-5" />
+                  </button>
+                </div>
+                {panel === "mobile" ? (
+                  <nav
+                    id={`${panelId}-movil`}
+                    aria-label={t("navLabel")}
+                    className="appear flex max-h-[60dvh] flex-col gap-2 overflow-y-auto"
+                  >
+                    {/* El resto lo tiene en la navegación inferior. */}
+                    {structure.role === "guest" ? (
+                      <>
+                        <HomeLink className={navLinkClass} aria-current={here("/me")}>
+                          <ListTodo aria-hidden="true" className="size-5" />
+                          {t("myTasks")}
+                        </HomeLink>
+                        <Link href="/foco" className={navLinkClass} aria-current={here("/foco")}>
+                          <Timer aria-hidden="true" className="size-5" />
+                          {t("focus")}
+                        </Link>
+                      </>
+                    ) : null}
+                    <ProjectTree structure={structure} />
+                    <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
+                      <Trash2 aria-hidden="true" className="size-5" />
+                      {t("trash")}
                     </Link>
-                  ) : null}
-                </nav>
-              ) : null}
-            </header>
-            <main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-4 p-4 max-md:has-[[data-board-view]]:min-h-0 max-md:has-[[data-board-view]]:gap-2 max-md:has-[[data-board-view]]:overflow-y-auto max-md:has-[[data-board-view]]:py-2 md:p-8">
-              {children}
-            </main>
-            {structure.role === "guest" ? null : <BottomNav structure={structure} />}
+                    {showSettings ? (
+                      <Link href={settingsHref} className={navLinkClass}>
+                        <Settings aria-hidden="true" className="size-5" />
+                        {t("settings")}
+                      </Link>
+                    ) : null}
+                  </nav>
+                ) : null}
+              </header>
+              <main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-4 p-4 max-md:has-[[data-board-view]]:min-h-0 max-md:has-[[data-board-view]]:gap-2 max-md:has-[[data-board-view]]:overflow-y-auto max-md:has-[[data-board-view]]:py-2 md:p-8">
+                {children}
+              </main>
+              {structure.role === "guest" ? null : <BottomNav structure={structure} />}
+            </div>
           </div>
-        </div>
+        </FocusProvider>
       </ToastProvider>
     </RealtimeProvider>
   );

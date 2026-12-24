@@ -257,3 +257,44 @@ describe("api.rate-limit-per-session", () => {
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429, 429, 429]);
   });
 });
+
+describe("foco por HTTP", () => {
+  const read = (path: string, as: string, input?: unknown) =>
+    call(path, as, input, { method: "GET" });
+
+  test("iniciar, pausar, reanudar y detener; la sesión que ya no es, 409", async () => {
+    const me = world.people.member;
+    const taskId = world.work.tasks.portada.id;
+    const started = await call("focus.start", me, { kind: "focus", taskId, minutes: 50 });
+    expect(started.data).toMatchObject({
+      session: { status: "running", plannedMinutes: 50, task: { visible: true, taskId } },
+    });
+    const { id: sessionId } = (started.data as { session: { id: string } }).session;
+    expect((await call("focus.start", me, { kind: "focus" })).error?.data).toMatchObject({
+      code: "CONFLICT",
+      reason: "focus_active",
+    });
+    const other = await call("focus.stop", me, { sessionId: crypto.randomUUID() });
+    expect(other.error?.data).toMatchObject({ code: "CONFLICT", reason: "focus_changed" });
+    expect((await call("focus.pause", me, { sessionId })).status).toBe(200);
+    expect((await read("focus.status", me)).data).toMatchObject({ session: { status: "paused" } });
+    expect((await call("focus.resume", me, { sessionId })).status).toBe(200);
+    expect((await call("focus.stop", me, { sessionId })).data).toMatchObject({ session: null });
+    expect((await read("focus.stats", me, { days: 1 })).data).toMatchObject({ sessions: 1 });
+  });
+
+  test("adv.token.stats-other-user: ni otra cuenta ni una hora caben en la entrada", async () => {
+    const { member: me, owner } = world.people;
+    for (const path of ["focus.stats", "focus.export"]) {
+      expect((await read(path, me, { userId: owner })).status).toBe(400);
+    }
+    const now = "2026-01-01T00:00:00Z";
+    expect((await call("focus.start", me, { kind: "focus", startedAt: now })).status).toBe(400);
+    expect((await call("focus.start", me, { kind: "focus", userId: owner })).status).toBe(400);
+    expect((await call("focus.updateSettings", me, { userId: owner, sound: false })).status).toBe(
+      400,
+    );
+    expect((await call("focus.updateSettings", me, { focusMinutes: 0 })).status).toBe(400);
+    expect((await read("focus.settings", owner)).data).toMatchObject({ sound: true });
+  });
+});

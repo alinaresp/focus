@@ -8,7 +8,7 @@ prd: docs/PRD.md
 
 # Plan F2 — Foco, CLI y MCP
 
-**Fase:** F2 · **Hitos:** 4 · **Estado:** no empezado · **Última actualización:** 2026-12-21
+**Fase:** F2 · **Hitos:** 4 · **Estado:** en curso · **Última actualización:** 2026-12-23
 
 **Fuente normativa:** [PRD](../PRD.md) [§4](../PRD.md#4-fases-de-entrega) (fila F2), [§5.7](../PRD.md#57-tokens-personales), [§6.5](../PRD.md#65-tokens-personales), [§8.1](../PRD.md#81-contenido) (tiempo dedicado), [§10](../PRD.md#10-foco), [§14](../PRD.md#14-cli-y-mcp), [§16](../PRD.md#16-clientes-y-paridad) y [§19.1](../PRD.md#191-criterios-de-éxito) (C2, C3 y C6).
 
@@ -96,7 +96,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(core): ✨ ajustes, estadísticas, CSV y tiempo dedicado de foco`
 
 #### F2-T05 · Foco en la web
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `/foco`, widget en la barra lateral, chip "En foco" en la tarjeta, sonido y notificación del navegador, `/foco/estadisticas` con chart.js y `/ajustes/foco` ([FLUJO §12](../FLUJO.md#12-foco-en-la-web)); sesión compartida en vivo por el canal `user:`. El contador solo muestra el tiempo del servidor corregido por desfase; botón Detener, opción Descartar, propuesta de descanso al terminar y exportación CSV desde las estadísticas. Grupo "Foco de hoy" al final de `/me` ([FLUJO §6](../FLUJO.md#6-mis-tareas), [PRD §7](../PRD.md#7-proyectos-carpetas-y-tableros)), oculto si está vacío.
 - **Tests primero:** `adv.pomodoro.clock-skew-client`, `pomodoro.drift-under-1s`.
 - **Commit:** `feat(web): ✨ pantalla de foco, widget, estadísticas y ajustes`

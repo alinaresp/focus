@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { boardLinks } from "../../components/shell/boards";
+import { FocusToday } from "../../components/focus/focus-today";
 import { MyTasksView } from "../../components/my-tasks/my-tasks-view";
 import { buttonClass } from "../../components/ui/button";
 import { ActivateWorkspace } from "../../components/api/activate-workspace";
@@ -49,6 +50,7 @@ export default async function MyTasksPage() {
         boards={boardLinks(structure)}
         initial={mine}
       />
+      <FocusToday workspaceId={workspaceId} />
     </AppShell>
   );
 }

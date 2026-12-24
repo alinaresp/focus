@@ -4,6 +4,7 @@
 // de solo lectura (get.test.ts). Los listados `tasks.list` y `tasks.mine` nunca: los cubren
 // work.test.ts por HTTP y list.test.ts y mine.test.ts en el núcleo. Los demás no leen tareas o, al
 // escribir, devuelven solo ids y contadores.
+// `focus` cuenta sus minutos sin clave ni título (focus/stats.test.ts y focus/status.test.ts).
 // `tasks.destinations` da un conflicto con una de la papelera (destinations.test.ts).
 // `trash.list` es la vista de papelera, el único listado que la muestra (trash/list.test.ts).
 import { expect, test } from "bun:test";
@@ -14,6 +15,7 @@ const CHECKED = [
   "boards",
   "checklists",
   "columns",
+  "focus",
   "folders",
   "invitations",
   "people",

@@ -83,7 +83,7 @@ Calculado con la fórmula de WCAG el 2026-12-20. Cero pares por debajo del umbra
 ## 3. Tipografía
 
 - **Familias:** Plus Jakarta Sans para todo el texto; JetBrains Mono para claves de tarea, comandos y la terminal en las demostraciones. Se cargan con `next/font` (alojadas por Next, `display: swap`), nunca con `@import` en tiempo de ejecución.
-- **Escala:** 12 · 14 · 16 (cuerpo) · 18 · 22 · 28 · 32 px. Interlineado 1,5 en cuerpo y 1,25 en títulos. Pesos 400, 500, 600 y 700.
+- **Escala:** 12 · 14 · 16 (cuerpo) · 18 · 22 · 28 · 32 px, y 48 px solo para el tiempo que falta en `/foco` (`--text-counter`), que se lee de lejos. Interlineado 1,5 en cuerpo y 1,25 en títulos. Pesos 400, 500, 600 y 700.
 - **Inputs a 16 px** para que iOS no haga zoom al enfocar.
 - Títulos de tarea con `unicode-bidi: isolate` para que un texto de derecha a izquierda no invierta la interfaz.
 

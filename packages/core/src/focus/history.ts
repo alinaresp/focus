@@ -1,12 +1,14 @@
 // Las sesiones de foco completadas de una cuenta en un rango de días (TRD §11): la base de las
 // estadísticas y del CSV. Solo las del actor, en todos sus workspaces; los días son los de la zona
 // horaria de su cuenta y una sesión cuenta en el día en que empezó.
-import { and, eq, gte, isNotNull, lt, type SQL, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lt, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type Actor, authorize } from "../auth/can";
 import { resolveWorkspace } from "../auth/resolve";
 import type { Tx } from "../db/client";
+import { inUuids } from "../db/in-uuids";
 import { pomodoroSessions } from "../db/schema/focus";
+import { tasks } from "../db/schema/work";
 import { Invalid } from "../errors";
 import { readableBy } from "../realtime/readable";
 import { accountCalendar } from "../work/calendar";
@@ -19,9 +21,11 @@ const DEFAULT_RANGE_DAYS = 7;
 
 export interface HistoryInput {
   actor: Actor;
-  /** Primer y último día, incluidos (`2027-01-31`). Por defecto, los últimos siete. */
+  /** Primer y último día, incluidos (`2027-01-31`). */
   from?: string;
   to?: string;
+  /** Cuántos días, si falta alguna de las dos fechas: con ninguna, los últimos hasta hoy. */
+  days?: number;
   workspaceId?: string;
   /** UUID o clave. */
   taskId?: string;
@@ -54,7 +58,10 @@ export async function focusHistory(tx: Tx, input: HistoryInput): Promise<History
   const userId = await focusAccount(tx, actor);
   const { timeZone, today } = await accountCalendar(tx, userId);
   const asked = { from: parseDay(input.from, "from"), to: parseDay(input.to, "to") };
-  const span = { days: DEFAULT_RANGE_DAYS - 1 };
+  const { days: length = DEFAULT_RANGE_DAYS } = input;
+  if (!Number.isInteger(length) || length < 1) throw new Invalid("range_invalid", ["days"]);
+  if (length > MAX_RANGE_DAYS) throw new Invalid("range_too_long", ["days"]);
+  const span = { days: length - 1 };
   const to = asked.to ?? asked.from?.add(span) ?? today;
   const from = asked.from ?? to.subtract(span);
   const days = from.until(to).days + 1;
@@ -111,13 +118,20 @@ export async function dedicatedMs(tx: Tx, taskId: string): Promise<number> {
   return row?.ms ?? 0;
 }
 
-/** Cuáles de esas tareas puede leer hoy el actor. Un token sin `read`, ninguna. */
-export async function readableTasks(
+/** De cuáles de esas tareas se dicen la clave y el título: las que el actor puede leer hoy y no están en
+ * la papelera, que no salen en ningún listado (PRD §8.3). Un token sin `read`, ninguna. */
+export async function namedTasks(
   tx: Tx,
   actor: Actor,
   userId: string,
   taskIds: readonly string[],
 ): Promise<Set<string>> {
   if (actor.via === "token" && !actor.scopes.includes("read")) return new Set();
-  return readableBy(tx, userId, taskIds);
+  const readable = await readableBy(tx, userId, taskIds);
+  if (readable.size === 0) return readable;
+  const rows = await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(inUuids(tasks.id, readable), isNull(tasks.deletedAt)));
+  return new Set(rows.map((row) => row.id));
 }

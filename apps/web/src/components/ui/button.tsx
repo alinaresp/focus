@@ -2,12 +2,14 @@
 // baja de 44 px), radio de control, peso 700 y transición de color de 150 ms.
 import type { ButtonHTMLAttributes, Ref } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "focus" | "destructive";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: "bg-primary text-on-primary hover:bg-primary-hover",
   secondary: "border border-input bg-card text-link hover:bg-muted",
   ghost: "text-link hover:bg-muted",
+  // Solo «Iniciar foco» y «Reanudar» (DESIGN-SYSTEM §6).
+  focus: "bg-focus text-on-focus hover:opacity-90",
   // DESIGN-SYSTEM §6: «Quitar del workspace», «Borrar workspace». Sin color de hover propio.
   destructive: "bg-destructive text-on-destructive hover:opacity-90",
 };

@@ -156,6 +156,7 @@ export async function sessionTask(tx: Tx, taskId: string) {
       parentTaskId: tasks.parentId,
       key: sql<string>`${organization.key} || '-' || ${tasks.number}`,
       title: tasks.title,
+      trashed: sql<boolean>`${tasks.deletedAt} IS NOT NULL`,
     })
     .from(tasks)
     .innerJoin(boards, eq(boards.id, tasks.boardId))

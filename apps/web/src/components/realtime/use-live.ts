@@ -4,15 +4,15 @@
 // señal: los datos, con los permisos de hoy, los da siempre la API o el servidor.
 import type { WorkspaceStructure } from "@foco/core";
 import { type ChannelName, userChannel } from "@foco/core/realtime-protocol";
-import { CancelledError, type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo } from "react";
-import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import type { WorkspaceOption } from "../shell/workspace-switcher";
 import { workspaceChannels } from "./channels";
 import { useChannels } from "./realtime-provider";
 import { createRefresher } from "./refresh";
+import { refreshQueries } from "./refresh-queries";
 
 /** Uno por caché: el tablero y el panel de una tarea reciben el mismo evento y leen una vez. */
 const refreshers = new WeakMap<QueryClient, () => void>();
@@ -24,26 +24,7 @@ export function useRefreshTasks(): () => void {
   return useMemo(() => {
     const known = refreshers.get(queryClient);
     if (known !== undefined) return known;
-    const all = trpc.tasks.pathFilter();
-    const read = () => queryClient.invalidateQueries(all, { throwOnError: true });
-    const refresh = createRefresher(async () => {
-      // Una primera lectura en curso no se reinicia al invalidar, y pudo empezar antes del cambio:
-      // cuando termine se lee otra vez.
-      const early = queryClient
-        .getQueryCache()
-        .findAll({ ...all, fetchStatus: "fetching" })
-        .some((query) => query.state.data === undefined);
-      try {
-        await read();
-        if (early) await read();
-      } catch (error) {
-        // Una respuesta de la API (ya no existe, por ejemplo) no mejora al repetirla, y una lectura
-        // cancelada la sustituye la de quien la canceló. Lo demás es la red o el servidor.
-        if (error instanceof CancelledError) return;
-        const { code } = apiError(error);
-        if (code === undefined || code === "INTERNAL_SERVER_ERROR") throw error;
-      }
-    });
+    const refresh = refreshQueries(queryClient, trpc.tasks.pathFilter());
     refreshers.set(queryClient, refresh);
     return refresh;
   }, [queryClient, trpc]);
@@ -60,7 +41,10 @@ export function useLiveTasks(channels: readonly ChannelName[]): void {
   const refresh = useRefreshTasks();
   const refreshPage = useRefreshPage();
   useChannels(channels, {
-    event: refresh,
+    // De los de foco, solo el que cambia el tiempo dedicado: pausar no toca ninguna tarea.
+    event: ({ type }) => {
+      if (!type.startsWith("pomodoro.") || type === "pomodoro.completed") refresh();
+    },
     resync: refresh,
     // Lo que se veía ya no existe para quien mira: la página y la tarea abierta lo dirán.
     lost: () => {

@@ -2,7 +2,7 @@
 
 Gestor de proyectos y tareas con **Kanban en tiempo real**, **Pomodoro ligado a tareas** y un **CLI y servidor MCP** para operar el tablero desde la terminal o desde un asistente de IA, con claves de tarea dictables como `FOC-42`.
 
-> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)). Todavía no están el Pomodoro, el CLI `foco` ni el servidor MCP (fase 2). El stack y sus decisiones, en el [TRD](docs/TRD.md).
+> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)), y las sesiones de foco con estadísticas (fase 2, en curso). Todavía no están el CLI `foco` ni el servidor MCP. El stack y sus decisiones, en el [TRD](docs/TRD.md).
 
 ## Documentos
 

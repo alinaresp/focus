@@ -42,7 +42,7 @@
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 
-  /* Escala tipográfica: 12 · 14 · 16 (cuerpo) · 18 · 22 · 28 · 32 px. */
+  /* Escala tipográfica: 12 · 14 · 16 (cuerpo) · 18 · 22 · 28 · 32 px, y 48 px solo el contador. */
   --text-*: initial;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.5;
@@ -58,6 +58,8 @@
   --text-2xl--line-height: 1.25;
   --text-3xl: 2rem;
   --text-3xl--line-height: 1.25;
+  --text-counter: 3rem;
+  --text-counter--line-height: 1.25;
 
   /* Espaciado: la unidad de Tailwind es 4 px, así p-1 = --space-1, p-2 = --space-2… */
   --spacing: 4px;

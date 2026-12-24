@@ -13,6 +13,8 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { CategoryIcon } from "../board/category-icon";
+import { useDuration } from "../focus/duration";
+import { FocusOnTask } from "../focus/focus-on-task";
 import { Presence } from "../realtime/presence";
 import { Avatar } from "../settings/avatar";
 import { boardPath, projectPath, taskPath } from "../shell/paths";
@@ -118,6 +120,7 @@ export function TaskView({
 }) {
   const t = useTranslations("task");
   const tBoard = useTranslations("board");
+  const duration = useDuration();
   const problemText = useProblemText();
   const trpc = useTRPC();
   const id = useId();
@@ -274,6 +277,7 @@ export function TaskView({
               {task.title}
             </Heading>
           </EditableLine>
+          {task.trashed || trashing ? null : <FocusOnTask taskId={taskId} />}
         </div>
 
         {task.trashed ? (
@@ -422,6 +426,9 @@ export function TaskView({
             />
           ) : (
             <ScheduleText task={task} />
+          )}
+          {task.dedicatedMs === 0 ? null : (
+            <p className="text-sm">{t("dedicated", { time: duration(task.dedicatedMs) })}</p>
           )}
         </section>
 

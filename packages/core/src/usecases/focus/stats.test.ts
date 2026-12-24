@@ -6,6 +6,7 @@ import { addSession, clearFocus } from "../../../test/focus";
 import { session, token } from "../../../test/invitations";
 import type { Actor } from "../../auth/can";
 import { member, user } from "../../db/schema/auth";
+import { tasks } from "../../db/schema/work";
 import { getTask } from "../tasks/get";
 import { exportFocus } from "./export";
 import { focusStats } from "./stats";
@@ -90,6 +91,11 @@ describe("estadísticas de la cuenta", () => {
     expect(stats.days).toHaveLength(7);
     // Por si la medianoche cae en medio.
     expect(today.until(stats.to).total("days")).toBeLessThanOrEqual(1);
+    const day = await focusStats(db, { actor, days: 1 });
+    expect(day.from).toBe(day.to);
+    for (const days of [0, 1.5, -1, 367]) {
+      await expect(focusStats(db, { actor, days })).rejects.toMatchObject({ name: "Invalid" });
+    }
     expect(await focusStats(db, { actor, from: "2026-01-10" })).toMatchObject({ to: "2026-01-16" });
     expect(await focusStats(db, { actor, to: "2026-01-10" })).toMatchObject({ from: "2026-01-04" });
   });
@@ -174,7 +180,23 @@ describe("adv.pomodoro.stats-hide-lost-access", () => {
       { task: null, ms: 5 * MIN, sessions: 1 },
     ]);
     for (const hidden of [title, key, portada.id, texto.id]) expect(all).not.toContain(hidden);
-    expect(csv.match(/Tarea sin acceso/g)).toHaveLength(2);
+    expect(csv.match(/Tarea no disponible/g)).toHaveLength(2);
+  });
+
+  test("trash.hidden-everywhere: en la papelera, igual; al restaurarla vuelve", async () => {
+    const me = world.people.member;
+    const { portada } = world.work.tasks;
+    await addSession(db, me, { at: "2026-01-05T10:00:00Z", minutes: 25, taskId: portada.id });
+    const { title, key } = await getTask(db, { actor: session(me), taskId: portada.id });
+    const deleted = (at: string | null) =>
+      db.update(tasks).set({ deletedAt: at }).where(eq(tasks.id, portada.id));
+    await deleted("2026-01-06T00:00:00Z");
+    const { stats, csv, all } = await secret(session(me));
+    expect(stats.tasks).toEqual([{ task: { visible: false }, ms: 25 * MIN, sessions: 1 }]);
+    expect(csv).toContain("Tarea no disponible");
+    for (const hidden of [title, key, portada.id]) expect(all).not.toContain(hidden);
+    await deleted(null);
+    expect((await secret(session(me))).csv).toContain(key);
   });
 
   test("un token sin `read` ve minutos y ninguna tarea, ni puede filtrar por una", async () => {

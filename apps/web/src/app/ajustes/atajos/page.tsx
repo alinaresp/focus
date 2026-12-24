@@ -4,9 +4,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { ShortcutSettings } from "../../../components/settings/shortcut-settings";
-import { AppShell } from "../../../components/shell/app-shell";
-import { loadFromApi } from "../../../server/api";
-import { loadShell } from "../../../server/shell";
+import { AccountFrame, accountHome } from "../../../components/shell/account-frame";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("shortcuts");
@@ -14,25 +12,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ShortcutsPage() {
-  const home = await loadFromApi((api) => api.workspaces.home());
+  const { slug } = await accountHome();
   const t = await getTranslations("shortcuts");
-  const content = (
-    <>
+  return (
+    <AccountFrame slug={slug}>
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
       <ShortcutSettings />
-    </>
-  );
-  if (home.to !== "workspace") {
-    return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 p-4 md:p-8">
-        {content}
-      </main>
-    );
-  }
-  const { structure, workspaces, wsUrl } = await loadShell(home.workspace.slug);
-  return (
-    <AppShell structure={structure} workspaces={workspaces} wsUrl={wsUrl}>
-      {content}
-    </AppShell>
+    </AccountFrame>
   );
 }

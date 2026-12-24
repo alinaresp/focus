@@ -1,10 +1,10 @@
 "use client";
 
-// Navegación inferior en móvil (DESIGN-SYSTEM §5): Tablero, Lista y Yo; Foco llega en F2 y Buscar en
+// Navegación inferior en móvil (DESIGN-SYSTEM §5): Tablero, Lista, Foco y Yo; Buscar llega en
 // F3. Tablero y Lista llevan al tablero abierto o, fuera de uno, al último que se abrió. Va al final de
 // la página y se queda pegada abajo: nada queda detrás de ella. La de un guest es otra (F3-T02).
 import type { WorkspaceStructure } from "@foco/core";
-import { CircleUserRound, Columns3, List } from "lucide-react";
+import { CircleUserRound, Columns3, List, Timer } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -54,6 +54,16 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
             </li>
           </>
         )}
+        <li className="flex-1">
+          <Link
+            href="/foco"
+            className={itemClass}
+            aria-current={pathname === "/foco" ? "page" : undefined}
+          >
+            <Timer aria-hidden="true" className="size-5" />
+            {t("focus")}
+          </Link>
+        </li>
         <li className="flex-1">
           <HomeLink className={itemClass} aria-current={pathname === "/me" ? "page" : undefined}>
             <CircleUserRound aria-hidden="true" className="size-5" />

@@ -1,3 +1,5 @@
+"use client";
+
 // Tarjeta de tarea (DESIGN-SYSTEM §6): clave, título (hasta 3 líneas) y metadatos en orden fijo:
 // vencimiento, prioridad, checklist, subtareas y asignados. Los huecos de metadatos y avatares
 // están siempre reservados, así un cambio en vivo no desplaza nada (CLS < 0,1). El título es texto
@@ -6,6 +8,7 @@ import type { TaskCard as Card } from "@foco/core";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FocusChip, useFocusOn } from "../focus/focus-chip";
 import { taskPath } from "../shell/paths";
 import { Assignees, type CardPerson, DueChip, PriorityLabel, Progress } from "./task-meta";
 
@@ -32,16 +35,21 @@ export function TaskCardView({
   parentTitle?: string | null;
 }) {
   const t = useTranslations("board");
+  const focus = useFocusOn(card.id);
   return (
     <article
       className={`bg-card hover:border-primary relative flex flex-col gap-2 rounded-surface p-3 ${
         dragging ? "border-primary border-2 opacity-90" : "border-border border"
-      } ${draggable ? "pointer-coarse:select-none [-webkit-touch-callout:none]" : ""}`}
+      } ${focus === null ? "" : "border-l-focus border-l-[3px]"} ${draggable ? "pointer-coarse:select-none [-webkit-touch-callout:none]" : ""}`}
     >
       <div className="-my-2 -mr-2 flex min-h-11 items-center justify-between gap-2">
-        <p className="text-muted-foreground font-mono text-xs tabular-nums" data-user-content>
-          {card.key}
-        </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="text-muted-foreground font-mono text-xs tabular-nums" data-user-content>
+            {card.key}
+          </p>
+          {/* Junto a la clave, en una fila de alto fijo: al empezar o terminar no desplaza nada. */}
+          {focus === null ? null : <FocusChip state={focus} />}
+        </div>
         {/* Por encima del enlace, que ocupa toda la tarjeta. */}
         {actions === null ? null : <div className="relative z-10">{actions}</div>}
       </div>

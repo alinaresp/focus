@@ -1,12 +1,12 @@
 // Estadísticas de foco de la cuenta en todos sus workspaces (PRD §10): tiempo por día y por tarea.
-// Los minutos cuentan siempre; las tareas que el actor ya no puede leer se juntan en una sola fila sin
-// clave ni título (adv.pomodoro.stats-hide-lost-access). Nunca acepta otra cuenta.
+// Los minutos cuentan siempre; las tareas que el actor ya no puede leer y las que están en la papelera se
+// juntan en una sola fila sin clave ni título (adv.pomodoro.stats-hide-lost-access). Nunca acepta otra cuenta.
 import { eq, sql } from "drizzle-orm";
 import { inUuids } from "../../db/in-uuids";
 import { organization } from "../../db/schema/auth";
 import { pomodoroSessions } from "../../db/schema/focus";
 import { tasks } from "../../db/schema/work";
-import { closedMs, focusHistory, type HistoryInput, readableTasks } from "../../focus/history";
+import { closedMs, focusHistory, type HistoryInput, namedTasks } from "../../focus/history";
 import type { FocusTask } from "../../focus/state";
 import { readUseCase } from "../define";
 
@@ -51,7 +51,7 @@ export const focusStats = readUseCase(
     }));
     const byTask = new Map<string | null, FocusTotal>();
     const ids = [...new Set(rows.flatMap((row) => (row.taskId === null ? [] : [row.taskId])))];
-    const readable = await readableTasks(tx, input.actor, userId, ids);
+    const readable = await namedTasks(tx, input.actor, userId, ids);
     const total = { ms: 0, sessions: 0 };
     for (const row of rows) {
       const key = row.taskId === null || readable.has(row.taskId) ? row.taskId : "hidden";

@@ -6,13 +6,13 @@ import { pomodoroSessions } from "../../db/schema/focus";
 import { tasks } from "../../db/schema/work";
 import { Invalid } from "../../errors";
 import { csvRow, textCell } from "../../focus/csv";
-import { closedMs, focusHistory, type HistoryInput, readableTasks } from "../../focus/history";
+import { closedMs, focusHistory, type HistoryInput, namedTasks } from "../../focus/history";
 import { readUseCase } from "../define";
 
 /** Más de cien sesiones al día durante un año: no es un uso real. */
 const MAX_ROWS = 40_000;
 const HEADER = ["fecha", "inicio", "minutos", "segundos", "workspace", "tarea", "título"];
-const HIDDEN = "Tarea sin acceso";
+const HIDDEN = "Tarea no disponible";
 
 export const exportFocus = readUseCase(
   "focus.export",
@@ -36,7 +36,7 @@ export const exportFocus = readUseCase(
       .limit(MAX_ROWS + 1);
     if (rows.length > MAX_ROWS) throw new Invalid("range_too_long", ["from", "to"]);
     const ids = new Set(rows.flatMap((row) => (row.taskId === null ? [] : [row.taskId])));
-    const readable = await readableTasks(tx, input.actor, userId, [...ids]);
+    const readable = await namedTasks(tx, input.actor, userId, [...ids]);
 
     let csv = csvRow(HEADER);
     for (const row of rows) {
