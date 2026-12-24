@@ -29,15 +29,12 @@ import {
   workspaceIdOf,
 } from "../refs";
 import { openSession, type Outputs, type Session } from "../session";
+import { editable, getTask, noTask, REF, sessionFor, type Task } from "../task-ref";
 import { TRUNCATED } from "./structure";
 
-type Task = Outputs["tasks"]["get"];
 type Known = Pick<Task["options"], "people" | "tags">;
 
-const noTask = (ref: string) => `No existe la tarea ${plain(ref)} o no tienes acceso.`;
-const REF = "clave (FOC-42) o id";
 const collect = (value: string, before: string[]) => [...before, value];
-const keyOf = (ref: string) => /^([A-Za-z]{2,5})-\d+$/.exec(ref.trim())?.[1]?.toUpperCase();
 
 interface Row {
   taskId: string;
@@ -105,32 +102,6 @@ async function mine(session: Session, workspaceId: string, due: DueChoice | unde
 export function taskCommands(program: Command, io: Io, asJson: () => boolean): void {
   const print = (value: unknown, text: () => string) => io.out(asJson() ? json(value) : text());
   const task = program.command("task").description("Tareas: ver, crear, mover y organizar");
-
-  const sessionFor = async (ref: string) => {
-    const session = await openSession(io);
-    const key = keyOf(ref);
-    // Un id se busca sin decir workspace: el activo puede ser otro, o haber dejado de existir.
-    return session.within(key ?? null);
-  };
-  const get = (session: Session, ref: string) =>
-    session.read((api) => api.tasks.get.query({ taskId: ref }), noTask(ref));
-
-  /** La tarea para cambiarla, con la sesión en su workspace aunque se nombrara por su id. Las
-   * opciones de quien no puede escribir vienen vacías: se dice por qué en vez de que no existe lo que
-   * buscaba. */
-  async function editable(ref: string) {
-    const opened = await sessionFor(ref);
-    const found = await get(opened, ref);
-    const session = opened.within(keyOf(found.key) ?? null);
-    if (!found.allowed.write) {
-      const { token } = await session.current();
-      if (!token.scopes.includes("write")) throw fromReason("scope_missing", "write");
-      if (found.trashed) throw fromReason("task_trashed");
-      if (found.archived) throw fromReason("project_archived");
-      throw fromReason("forbidden");
-    }
-    return { session, found };
-  }
 
   task
     .command("list")
@@ -237,7 +208,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .description("Muestra una tarea entera")
     .argument("<tarea>", REF)
     .action(async (ref: string) => {
-      const { options: _, ...found } = await get(await sessionFor(ref), ref);
+      const { options: _, ...found } = await getTask(await sessionFor(io, ref), ref);
       print(found, () => described(found));
     });
 
@@ -290,7 +261,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
               "board_with_parent",
             );
           }
-          const parent = await editable(options.parent);
+          const parent = await editable(io, options.parent);
           ({ session } = parent);
           if (parent.found.place === null) throw fromReason("forbidden");
           ({ boardId } = parent.found.place.board);
@@ -345,7 +316,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     if (Object.keys(changes).length === 0) {
       throw new CliError(EXIT.usage, "Di qué cambia: --title, --due…", "no_changes");
     }
-    const session = await sessionFor(ref);
+    const session = await sessionFor(io, ref);
     const { changed } = await session.write(
       (api) => api.tasks.update.mutate({ taskId: ref, changes }),
       noTask(ref),
@@ -359,7 +330,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .argument("<tarea>", REF)
     .requiredOption("--to <columna>", "columna de destino")
     .action(async (ref: string, options: { to: string }) => {
-      const { session, found } = await editable(ref);
+      const { session, found } = await editable(io, ref);
       const column = columnBy(found.options.columns, options.to, ({ columnId }) => columnId);
       await session.write((api) =>
         api.tasks.move.mutate({ taskId: found.taskId, columnId: column.columnId }),
@@ -372,7 +343,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .description("Mueve una tarea a la primera columna de hechas de su tablero")
     .argument("<tarea>", REF)
     .action(async (ref: string) => {
-      const { session, found } = await editable(ref);
+      const { session, found } = await editable(io, ref);
       if (found.column?.category === "done") {
         print({ key: found.key, column: found.column.name }, () => NOTHING);
         return;
@@ -398,7 +369,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .requiredOption("--board <tablero>", "tablero de destino")
     .option("--column <columna>", "columna; por defecto, la equivalente a la suya")
     .action(async (ref: string, options: { board: string; column?: string }) => {
-      const { session, found } = await editable(ref);
+      const { session, found } = await editable(io, ref);
       if (found.parent !== null) throw fromReason("subtask_follows_parent");
       const { projects } = await session.read((api) =>
         api.tasks.destinations.query({ taskId: found.taskId }),
@@ -443,7 +414,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
       .argument("<tarea>", REF)
       .argument("<@persona>", "su nombre de usuario")
       .action(async (ref: string, handle: string) => {
-        const { session, found } = await editable(ref);
+        const { session, found } = await editable(io, ref);
         const person = personBy(name === "assign" ? found.options.people : found.assignees, handle);
         const { changed } = await session.write((api) =>
           api.tasks.setAssignees.mutate({
@@ -474,14 +445,14 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
       if (options.add.length + options.remove.length === 0) {
         throw new CliError(EXIT.usage, "Di qué tag, con --add o --remove.", "no_changes");
       }
-      const { session, found } = await editable(ref);
+      const { session, found } = await editable(io, ref);
       const { taskId } = found;
       const gone = options.remove.map((name) => tagBy(found.tags, name));
       await addTags(session, taskId, found.options.tags, options.add);
       for (const { tagId } of gone) {
         await session.write((api) => api.tasks.removeTag.mutate({ taskId, tagId }));
       }
-      const tags = (await get(session, ref)).tags.map((tag) => tag.name);
+      const tags = (await getTask(session, ref)).tags.map((tag) => tag.name);
       print(
         { key: found.key, tags },
         () => `✔ ${found.key}: ${tags.length === 0 ? "sin tags" : tags.map(plain).join(", ")}\n`,
@@ -493,7 +464,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .description("Envía una tarea, con sus subtareas, a la papelera")
     .argument("<tarea>", REF)
     .action(async (ref: string) => {
-      const session = await sessionFor(ref);
+      const session = await sessionFor(io, ref);
       const { subtasks } = await session.write(
         (api) => api.tasks.trash.mutate({ taskId: ref }),
         noTask(ref),
@@ -509,7 +480,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .description("Saca una tarea de la papelera")
     .argument("<tarea>", REF)
     .action(async (ref: string) => {
-      const session = await sessionFor(ref);
+      const session = await sessionFor(io, ref);
       const { subtasks } = await session.write(
         (api) => api.tasks.restore.mutate({ taskId: ref }),
         noTask(ref),

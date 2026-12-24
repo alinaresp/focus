@@ -407,8 +407,10 @@ FOC-47   Revisar textos de la portada         Review        hoy
 
 $ foco pomodoro start --task FOC-42 --wait
 ● Foco · FOC-42 Configurar despliegue en Coolify
-  ███████████████░░░░░░░░░░  15:12 de 25:00   [p] pausar  [s] detener
-✔ Foco completado (25 min). ¿Descanso de 5 min? (S/n)
+  ████████████████░░░░░░░░░ 15:12 de 25:00
+  [p] pausar [s] detener [q] salir sin detener
+✔ Foco completado (25 min).
+? ¿Descanso de 5 min? (Sí / No)
 ```
 
 ```mermaid
@@ -419,7 +421,8 @@ sequenceDiagram
   T->>S: pomodoro.start (token, X-Foco-Workspace)
   S-->>W: evento por user:<id> → la web muestra la sesión
   Note over S: job pomodoro.complete al llegar a 0
-  S-->>T: evento completado → campana + notificación del sistema
+  T->>S: pregunta por la sesión cada pocos segundos
+  S-->>T: completada → campana + notificación del sistema
   S-->>W: evento completado → sonido + propuesta de descanso
 ```
 

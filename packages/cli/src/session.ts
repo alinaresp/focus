@@ -6,7 +6,7 @@ import { workspaceKey } from "@foco/core/workspace-forms";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import type { inferRouterOutputs } from "@trpc/server";
 import { loadCredentials } from "./credentials";
-import { CliError, EXIT, fromApi } from "./errors";
+import { CliError, EXIT, fromApi, fromReason } from "./errors";
 import type { Io } from "./io";
 
 const TOKEN = /^foco_pat_[\w-]{43}$/;
@@ -112,14 +112,17 @@ export function clientFor(io: Io, { url, token, workspace }: Connection) {
         url: `${url}/api/trpc`,
         // Una redirección llevaría el token a otro sitio.
         // El tipo de tRPC describe otra versión de `ReadableStream`; la respuesta es la misma.
-        fetch: (input, init) =>
-          io.fetch(
+        fetch: (input, init) => {
+          const { signal, ...rest } = init as RequestInit;
+          const timeout = AbortSignal.timeout(TIMEOUT_MS);
+          return io.fetch(
             new Request(String(input), {
-              ...(init as RequestInit),
+              ...rest,
               redirect: "error",
-              signal: AbortSignal.timeout(TIMEOUT_MS),
+              signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
             }),
-          ) as Promise<never>,
+          ) as Promise<never>;
+        },
         headers: {
           authorization: `Bearer ${token}`,
           "x-foco-client": "cli",
@@ -161,6 +164,8 @@ export interface Session {
   workspace: string | null;
   read<T>(send: Send<T>, missing?: string): Promise<T>;
   write<T>(send: Send<T>, missing?: string): Promise<T>;
+  /** Con `alsoRead`, lo que además nombra una tarea y exige `read`. */
+  focus<T>(send: Send<T>, about?: { missing?: string; alsoRead?: true }): Promise<T>;
   current(): Promise<Outputs["tokens"]["current"]>;
   /** Lo mismo en otro workspace: una clave de tarea ya dice cuál es el suyo (PRD §5.6). */
   within(key: string | null): Session;
@@ -174,14 +179,31 @@ const sessionOn = (io: Io, connected: Connection): Session => {
         scope,
         ...(missing === undefined ? {} : { missing }),
       });
+  /** El foco es de la cuenta: no depende de que el workspace activo siga valiendo. */
+  const account = { ...connected, workspace: null };
+  const current = () =>
+    call({ io, connection: connected }, (api) => api.tokens.current.query(), {
+      missing: `No existe el workspace ${connected.workspace ?? ""} o no tienes acceso.`,
+    });
   return {
     workspace: connected.workspace,
     read: asking("read"),
     write: asking("write"),
-    current: () =>
-      call({ io, connection: connected }, (api) => api.tokens.current.query(), {
-        missing: `No existe el workspace ${connected.workspace ?? ""} o no tienes acceso.`,
-      }),
+    focus: async (send, { missing, alsoRead } = {}) => {
+      try {
+        return await call({ io, connection: account }, send, {
+          scope: "pomodoro",
+          ...(missing === undefined ? {} : { missing }),
+        });
+      } catch (error) {
+        if (alsoRead !== true || !(error instanceof CliError)) throw error;
+        if (error.reason !== "scope_missing") throw error;
+        // La API no dice cuál falta: si `pomodoro` está, es el otro.
+        const { scopes } = (await sessionOn(io, account).current()).token;
+        throw fromReason("scope_missing", scopes.includes("pomodoro") ? "read" : "pomodoro");
+      }
+    },
+    current,
     within: (workspace) => sessionOn(io, { ...connected, workspace }),
   };
 };

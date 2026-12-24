@@ -1,6 +1,8 @@
 // El CLI entero como una función: argumentos y entorno dentro, código de salida fuera (TRD §10).
 import { Command, CommanderError, Help } from "commander";
 import { authCommands } from "./commands/auth";
+import { checklistCommands } from "./commands/checklist";
+import { pomodoroCommands } from "./commands/pomodoro";
 import { structureCommands } from "./commands/structure";
 import { taskCommands } from "./commands/task";
 import { workspaceCommands } from "./commands/workspace";
@@ -65,6 +67,8 @@ export async function run(argv: readonly string[], raw: Io, version = "0.0.0"): 
   workspaceCommands(program, io, asJson);
   structureCommands(program, io, asJson);
   taskCommands(program, io, asJson);
+  checklistCommands(program, io, asJson);
+  pomodoroCommands(program, io, asJson);
   localize(program, io, asJson);
 
   try {

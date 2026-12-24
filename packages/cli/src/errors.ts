@@ -48,6 +48,15 @@ const REASONS: Record<string, string> = {
   start_after_due: "La tarea empezaría después de vencer.",
   name_invalid: "El nombre no vale: está vacío, es demasiado largo o lleva caracteres de control.",
   tag_exists: "Ya hay un tag con ese nombre.",
+  focus_active: "Ya hay una sesión en marcha: mírala con «foco pomodoro status».",
+  focus_finished: "La sesión ya había llegado a su fin: está completada.",
+  focus_changed: "Esa sesión ya había terminado y hay otra en marcha.",
+  no_focus_session: "No hay ninguna sesión en marcha.",
+  date_invalid: "Las fechas se escriben 2027-01-31.",
+  range_invalid: "El primer día va antes que el último.",
+  range_too_long: "Como mucho, un año.",
+  too_many_checklists: "La tarea ya tiene todas las checklists que caben.",
+  too_many_items: "La checklist ya tiene todos los ítems que caben.",
   no_changes: "No hay nada que cambiar.",
 };
 

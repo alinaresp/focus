@@ -67,7 +67,10 @@ test("trash.hidden-everywhere: con la tarea en la papelera la sesión sigue, sin
   await trashTask(db, { actor, taskId: portada.id });
   const state = await focusStatus(db, { actor });
   expect(state.session).toMatchObject({ status: "running", task: { visible: false } });
-  expect(JSON.stringify(state)).not.toContain(title);
+  // Tampoco al acabar.
+  const stopped = await stopFocus(db, { actor });
+  expect(stopped.ended?.task).toEqual({ visible: false });
+  expect(JSON.stringify([state, stopped])).not.toContain(title);
 });
 
 test("`ended` distingue llegar a cero de detenerla antes o descartarla, y cuánto hace", async () => {
@@ -89,4 +92,5 @@ test("`ended` distingue llegar a cero de detenerla antes o descartarla, y cuánt
   const late = await run(28, stopFocus);
   expect(late?.finished).toBe(true);
   expect(Math.round(late!.agoMs / 60_000)).toBe(3);
+  expect(late).toMatchObject({ ms: 25 * 60_000, task: null });
 });

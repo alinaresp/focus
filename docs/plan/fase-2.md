@@ -155,7 +155,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(cli): ✨ comandos de proyectos, tableros y tareas por clave`
 
 #### F2-T12 · Checklists y foco en el CLI
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `checklist`, `pomodoro start|pause|resume|stop [--discard]|status|stats|settings`; `--wait` con cuenta atrás en Ink, campana y notificación del sistema con el módulo propio (`notify-send`, `osascript`, PowerShell). El aviso no empaqueta binarios externos.
 - **Tests primero:** `adv.pomodoro.concurrent-start` (web y CLI a la vez), `adv.token.pomodoro-start-with-task-needs-read` (salida 4).
 - **Commit:** `feat(cli): ✨ gestionar checklists y sesiones de foco con aviso`
@@ -221,6 +221,10 @@ prd: docs/PRD.md
 | H9 | pg-boss descarta (no reemplaza) jobs con el mismo `singletonKey` ([TRD §16](../TRD.md#16-hipótesis-por-verificar)). El diseño de [TRD §11](../TRD.md#11-foco) ya no usa `singletonKey`: un job por tramo con `timer_generation`. | Test contra Postgres real que encola dos jobs con el mismo `singletonKey` y comprueba cuál sobrevive; `pomodoro.autocomplete.survives-pause-resume` cubre el diseño elegido. El resultado se anota en TRD §16. **Resuelto:** confirmada; la clave lleva la generación, así que nunca hace falta reemplazar un job. | F2-T03 |
 | 1 | Revisión de F0-T06: los eventos `pomodoro.*` deben llevar siempre `actor_id` (la cuenta dueña de la sesión, también con `actor_client = 'system'`), o el worker no sabe a qué canal `user:` entregarlos. | `CHECK` en `events` y caso en los tests del esquema de foco. **Resuelto** (`events_focus_actor_present`). | F2-T01 |
 | 2 | Revisión de F0-T06: un `pomodoro.*` con `task_id` debe llevar `workspace_id`; si no, sobrevive al borrado del workspace de la tarea. | `CHECK` en `events` (la excepción de `workspace_id` nulo, solo sin tarea) y caso en los tests. **Resuelto** (`events_account_scope`, que tampoco admite proyecto ni tablero). | F2-T01 |
+| 3 | Revisión de F2-T12 (P2): `--wait` y `status --watch` siguen cualquier descanso que encuentren tras el foco; si un corte de red tapa el final del foco y otro cliente empieza un descanso distinto, esperan a ese. | Test con dos descansos y sin conexión entre medias: solo se sigue el que continúa al foco mirado (TRD D81). | F2-T13 |
+| 4 | Revisión de F2-T12 (P2): una lectura de `focus.status` que ya viajaba puede llegar después de pausar o reanudar con un `serverNow` posterior y deshacer en pantalla el cambio. | Test que entrega la lectura vieja después de la pausa: se descarta. | F2-T13 |
+| 5 | Revisión de F2-T12 (P3): con el sonido desactivado, el aviso de Windows puede sonar igual. | Caso en `notify.test.ts`: sin sonido, el aviso se pide en silencio. | F2-T13 |
+| 6 | Revisión de F2-T12 (P3): `stats --csv` pierde los `CR` de los finales de línea al pasar por la limpieza de la salida. | Test que compara los finales de línea del CSV del CLI con los de `focus.export`. | F2-T13 |
 
 ---
 

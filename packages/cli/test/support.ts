@@ -5,16 +5,19 @@ import { createLogger, createToken, type Scope } from "@foco/core";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createTestDb } from "../../core/test/db";
+import { createTestDb, type TestDb } from "../../core/test/db";
 import { createWorld, type World } from "../../core/test/fixtures/world";
 import { session } from "../../core/test/invitations";
 import type { Io } from "../src/io";
+import type { Notice } from "../src/notify";
 import { run } from "../src/run";
+import { fakeScreen } from "./screen";
 
 export const URL_FOCO = "https://foco.test";
 
-export async function setUp() {
-  const db = await createTestDb();
+/** `db`: otra que no sea PGlite, para lo que necesita varias conexiones. */
+export async function setUp(options: { db?: TestDb } = {}) {
+  const db = options.db ?? (await createTestDb());
   const world = await createWorld(db);
   const handler = createApiHandler({
     services: {
@@ -41,7 +44,13 @@ export async function setUp() {
 
   /** Un equipo: su configuración y lo que ha salido por su pantalla. */
   function machine(options: Partial<Io> & { stdin?: string } = {}) {
-    const seen = { out: "", err: "", requests: [] as Request[] };
+    const seen = {
+      out: "",
+      err: "",
+      requests: [] as Request[],
+      bells: 0,
+      notices: [] as Notice[],
+    };
     const io: Io = {
       env: {},
       outTty: true,
@@ -52,6 +61,14 @@ export async function setUp() {
       readStdin: async () => options.stdin ?? "",
       askSecret: async () => null,
       askText: async () => null,
+      confirm: async () => false,
+      now: () => performance.now(),
+      // Las esperas de verdad son de segundos.
+      sleep: () => Bun.sleep(5),
+      screen: fakeScreen().screen,
+      onInterrupt: () => () => {},
+      bell: () => void (seen.bells += 1),
+      notify: async (notice) => void seen.notices.push(notice),
       configDir: join(root, crypto.randomUUID()),
       fetch: async (request) => {
         seen.requests.push(request.clone());
