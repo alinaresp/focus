@@ -3,6 +3,8 @@
 // mientras un cambio propio está pintado y aún viaja, o se arrastra una tarjeta, se espera: lo leído
 // sería anterior a él y lo desharía en pantalla por un momento.
 
+import { apiError } from "../api/errors";
+
 /** Junta la ráfaga de eventos de una misma acción. */
 export const GATHER_MS = 100;
 /** Tras una lectura que falló. */
@@ -53,4 +55,30 @@ export function createRefresher(read: () => Promise<unknown>): () => void {
     asked = true;
     if (!busy) schedule(GATHER_MS);
   };
+}
+
+/** Lo que se veía ya no está a su alcance: la página lo dirá al volver a pedirse. */
+const NO_ACCESS = new Set(["NOT_FOUND", "FORBIDDEN", "UNAUTHORIZED"]);
+
+/**
+ * Pide la página entera si lo que se ve cambió. Una comprobación que no llegó a responder no dice que
+ * haya cambiado: se repite más tarde. Pedir ahí la página sería peor: Safari corta lo que está en
+ * camino al salir de ella, la petición de la página también fallaría y Next, al fallar, vuelve a
+ * cargar la dirección actual, con lo que deshace la navegación de la persona.
+ */
+export async function refreshIfChanged(
+  changed: () => Promise<boolean>,
+  refresh: () => void,
+  /** Abortada cuando lo que se comparaba ya no está en pantalla: ni se pide nada ni se repite. */
+  signal: AbortSignal,
+): Promise<void> {
+  if (signal.aborted) return;
+  try {
+    const isOther = await changed();
+    if (isOther && !signal.aborted) refresh();
+  } catch (error) {
+    if (signal.aborted) return;
+    if (NO_ACCESS.has(apiError(error).code ?? "")) refresh();
+    else setTimeout(() => void refreshIfChanged(changed, refresh, signal), RETRY_MS);
+  }
 }

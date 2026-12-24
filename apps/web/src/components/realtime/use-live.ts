@@ -6,12 +6,12 @@ import type { WorkspaceStructure } from "@foco/core";
 import { type ChannelName, userChannel } from "@foco/core/realtime-protocol";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTRPC } from "../api/trpc";
 import type { WorkspaceOption } from "../shell/workspace-switcher";
 import { workspaceChannels } from "./channels";
 import { useChannels } from "./realtime-provider";
-import { createRefresher } from "./refresh";
+import { createRefresher, refreshIfChanged } from "./refresh";
 import { refreshQueries } from "./refresh-queries";
 
 /** Uno por caché: el tablero y el panel de una tarea reciben el mismo evento y leen una vez. */
@@ -74,19 +74,18 @@ export function useLiveShell(
   const shown = summary(structure, workspaces);
   /** Lo que se ve es de cuando se pidió la página: algo pudo cambiar antes de empezar a escuchar. Se
    * miran solo la estructura y los workspaces, y la página entera se pide si son otros. */
-  const check = async () => {
-    try {
-      const now = await Promise.all([
-        queryClient.fetchQuery({
-          ...trpc.workspaces.structure.queryOptions({ slug }),
-          staleTime: 0,
-        }),
-        queryClient.fetchQuery({ ...trpc.workspaces.list.queryOptions(), staleTime: 0 }),
-      ]);
-      if (summary(...now) !== shown) refresh();
-    } catch {
-      refresh();
-    }
+  const checking = useRef<AbortController | null>(null);
+  // Al pasar a otro workspace o salir, lo pendiente era sobre el anterior.
+  useEffect(() => () => checking.current?.abort(), [slug]);
+  const changed = async () => {
+    const now = await Promise.all([
+      queryClient.fetchQuery({
+        ...trpc.workspaces.structure.queryOptions({ slug }),
+        staleTime: 0,
+      }),
+      queryClient.fetchQuery({ ...trpc.workspaces.list.queryOptions(), staleTime: 0 }),
+    ]);
+    return summary(...now) !== shown;
   };
   useChannels([userChannel(structure.userId), ...workspaceChannels(structure, project)], {
     event: (event) => {
@@ -95,8 +94,11 @@ export function useLiveShell(
       if (event.type.startsWith("tag.")) refreshTasks();
     },
     resync: (first) => {
-      if (first) void check();
-      else refresh();
+      if (first) {
+        checking.current?.abort();
+        checking.current = new AbortController();
+        void refreshIfChanged(changed, refresh, checking.current.signal);
+      } else refresh();
     },
     lost: refresh,
   });
