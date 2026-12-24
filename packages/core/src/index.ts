@@ -137,11 +137,23 @@ export { pauseFocus } from "./usecases/focus/pause";
 export { resumeFocus } from "./usecases/focus/resume";
 export { stopFocus } from "./usecases/focus/stop";
 export { completeFocus } from "./usecases/focus/complete";
+export { getFocusSettings } from "./usecases/focus/settings";
+export { updateFocusSettings } from "./usecases/focus/update-settings";
+export { focusStats } from "./usecases/focus/stats";
+export type { FocusStats, FocusTotal } from "./usecases/focus/stats";
+export { exportFocus } from "./usecases/focus/export";
+export type { FocusSettings } from "./focus/settings";
 export { overdueFocus } from "./usecases/focus/overdue";
 export { discardFocus } from "./usecases/focus/discard";
 export type { FocusSession, FocusState, FocusTask } from "./focus/state";
-export { MAX_SESSION_MINUTES, sessionKind, sessionMinutes } from "./focus/values";
-export type { SessionKind } from "./focus/values";
+export {
+  focusSettingsChange,
+  MAX_LONG_BREAK_EVERY,
+  MAX_SESSION_MINUTES,
+  sessionKind,
+  sessionMinutes,
+} from "./focus/values";
+export type { FocusSettingsChange, SessionKind } from "./focus/values";
 export { COLUMN_CATEGORIES, columnCategory, TASK_PRIORITIES, taskPriority } from "./work/values";
 export type { ColumnCategory, TaskPriority } from "./work/values";
 export { DUE_GROUPS, taskListQuery, TASK_SORTS } from "./schemas/task-list";

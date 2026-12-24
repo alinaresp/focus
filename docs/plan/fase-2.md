@@ -90,7 +90,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(worker): 🧵 autocompletar sesiones de foco con jobs reprogramables`
 
 #### F2-T04 · Ajustes, estadísticas, CSV y tiempo dedicado
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** ajustes con límites, estadísticas de la cuenta en todos sus workspaces (días en la zona de la cuenta), tareas sin acceso ocultas, CSV con fórmulas neutralizadas y tiempo dedicado por tarea. Una tarea sin acceso aparece como "Tarea sin acceso" y sus minutos se conservan.
 - **Tests primero:** `adv.pomodoro.settings-tampering`, `adv.token.stats-other-user`, `adv.pomodoro.stats-hide-lost-access`, `adv.csv.formula-injection`.
 - **Commit:** `feat(core): ✨ ajustes, estadísticas, CSV y tiempo dedicado de foco`
@@ -129,7 +129,7 @@ prd: docs/PRD.md
 
 #### F2-T09 · WebSocket con token
 - [ ] Hecha
-- **Hace:** mensaje `auth` como primer mensaje para sockets sin cookie, con plazo de 5 s; canal `user:` con scope `read` o `pomodoro`.
+- **Hace:** mensaje `auth` como primer mensaje para sockets sin cookie, con plazo de 5 s; canal `user:` con scope `read` o `pomodoro`. Los eventos de foco van sin su tarea a un token sin `read` (la redacción por acceso ya está desde F2-T04; aquí se le añaden los scopes del socket).
 - **Tests primero:** `ws.token-auth-first-message`, `ws.user-channel-not-spoofable` (con token), `ws.token-pomodoro-scope-no-notifications`.
 - **Commit:** `feat(worker): 🛂 autenticar sockets del CLI con token`
 

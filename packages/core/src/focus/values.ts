@@ -17,6 +17,18 @@ export const sessionMinutes = z.number().int().min(1).max(MAX_SESSION_MINUTES);
 /** Focos entre descansos largos. */
 export const MAX_LONG_BREAK_EVERY = 12;
 
+/** Un cambio de ajustes: los campos que llegan; ninguno más, y nunca de quién son. */
+export const focusSettingsChange = z.strictObject({
+  focusMinutes: sessionMinutes.optional(),
+  shortBreakMinutes: sessionMinutes.optional(),
+  longBreakMinutes: sessionMinutes.optional(),
+  longBreakEvery: z.number().int().min(1).max(MAX_LONG_BREAK_EVERY).optional(),
+  autoStartBreak: z.boolean().optional(),
+  autoStartFocus: z.boolean().optional(),
+  sound: z.boolean().optional(),
+});
+export type FocusSettingsChange = z.infer<typeof focusSettingsChange>;
+
 /** Los ajustes de una cuenta que no los ha cambiado (PRD §10). */
 export const FOCUS_DEFAULTS = {
   focusMinutes: 25,

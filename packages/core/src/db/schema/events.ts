@@ -46,6 +46,10 @@ export const events = pgTable(
     index("events_task_seq_idx").on(table.taskId, table.seq),
     // La puesta al día al reconectar lee los de un workspace desde un instante (TRD §8).
     index("events_workspace_created_idx").on(table.workspaceId, table.createdAt),
+    // Los de foco de una cuenta, en todos sus workspaces, al reconectar por `user:<id>`.
+    index("events_focus_actor_created_idx")
+      .on(table.actorId, table.createdAt)
+      .where(sql`${table.type} LIKE 'pomodoro.%'`),
     check("events_actor_client_valid", sql`${table.actorClient} IN (${inList(ACTOR_CLIENTS)})`),
     check(
       "events_actor_present",

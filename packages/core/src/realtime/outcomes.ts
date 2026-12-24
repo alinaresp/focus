@@ -9,12 +9,13 @@
 //   (DP-06), y a la cuenta cuyo rol cambió, `member.own_role_changed`; las altas y bajas llegan a todos, pero sin el rol a quien no gestiona personas (PRD
 //   §6.3.4).
 // - Un guest no recibe los ids de los contenedores que no puede leer, como en `tasks.get` (D56).
-// - `user:<id>`: `workspace.deleted` llega a cada exmiembro proyectado, sin la lista de miembros.
+// - `user:<id>`: `workspace.deleted` llega a cada exmiembro proyectado, sin la lista de miembros; y los
+//   de foco de la cuenta, sin su tarea si hoy no puede leerla (adv.pomodoro.stats-hide-lost-access).
 import { roleAllows } from "../auth/can";
 import { loadReadAccess } from "../auth/read-access";
 import type { Tx } from "../db/client";
 import type { StoredEvent } from "../events/outbox";
-import { changesSubtasks, eventChannels } from "./channels";
+import { changesSubtasks, eventChannels, isFocusEvent } from "./channels";
 import {
   boardChannel,
   parseChannel,
@@ -22,6 +23,7 @@ import {
   type RealtimeEvent,
   taskChannel,
 } from "./protocol";
+import { readableBy } from "./readable";
 import { resolveChannels } from "./resolve";
 import { wireEvent } from "./wire";
 
@@ -61,8 +63,26 @@ function involved(event: StoredEvent) {
   };
 }
 
+/** Un evento de foco por el canal de su cuenta. Sin acceso a la tarea queda solo el temporizador. Su
+ * proyecto y su tablero no van nunca: aquí no hacen falta y un guest puede no verlos (D56). */
+function focusEvent(event: StoredEvent, readable: ReadonlySet<string>): RealtimeEvent {
+  const wire = { ...wireEvent(event), projectId: null, boardId: null };
+  if (event.taskId === null || readable.has(event.taskId)) return wire;
+  return {
+    ...wire,
+    workspaceId: null,
+    taskId: null,
+    payload: { ...event.payload, task: { visible: false } },
+  };
+}
+
 /** `user:<id>`: solo su dueño, y solo lo que le toca. */
-function forAccount(event: StoredEvent, accountId: string, userIds: readonly string[]) {
+function forAccount(
+  event: StoredEvent,
+  accountId: string,
+  userIds: readonly string[],
+  readable: ReadonlySet<string>,
+) {
   const outcomes = new Map<string, Outcome>();
   for (const userId of userIds) {
     const own = userId === accountId;
@@ -78,6 +98,8 @@ function forAccount(event: StoredEvent, accountId: string, userIds: readonly str
           key: event.payload.key,
         },
       });
+    } else if (own && isFocusEvent(event) && event.actorId === userId) {
+      outcomes.set(userId, { kind: "event", event: focusEvent(event, readable) });
     } else {
       outcomes.set(userId, own ? { kind: "skip" } : { kind: "lost" });
     }
@@ -93,7 +115,11 @@ export async function decideOutcomes(
   const channel = parseChannel(input.channel);
   if (channel === null || input.userIds.length === 0) return input.events.map(() => new Map());
   if (channel.kind === "user") {
-    return input.events.map((event) => forAccount(event, channel.id, input.userIds));
+    const taskIds = input.events.flatMap((event) =>
+      isFocusEvent(event) && event.taskId !== null ? [event.taskId] : [],
+    );
+    const readable = await readableBy(tx, channel.id, taskIds);
+    return input.events.map((event) => forAccount(event, channel.id, input.userIds, readable));
   }
 
   const names = input.events.flatMap((event) => {

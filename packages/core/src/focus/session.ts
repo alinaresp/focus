@@ -66,6 +66,11 @@ export async function activeSession(
   return { ...row, pauses };
 }
 
+/** El turno de la cuenta: sus cambios de foco van de uno en uno. */
+export async function focusTurn(tx: Tx, userId: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`foco.focus:${userId}`}))`);
+}
+
 /**
  * La sesión activa, para cambiarla o empezar otra. Los cambios de foco de una cuenta van de uno en
  * uno: así quien esperó ve la sesión y el ciclo que dejó el anterior. Después se bloquean su
@@ -73,7 +78,7 @@ export async function activeSession(
  * (TRD D43): al revés, los dos se esperarían en círculo.
  */
 export async function lockActiveSession(tx: Tx, userId: string): Promise<StoredSession | null> {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`foco.focus:${userId}`}))`);
+  await focusTurn(tx, userId);
   const seen = await activeSession(tx, { userId });
   if (seen !== null && seen.workspaceId !== null) {
     await tx

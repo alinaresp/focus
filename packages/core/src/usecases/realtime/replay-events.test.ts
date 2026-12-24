@@ -235,3 +235,56 @@ test("realtime.workspace-deleted-replayed-on-reconnect: también si el `since` s
   // Solo el dueño del canal.
   expect(await replay("admin", me, first)).toEqual({ kind: "lost" });
 });
+
+test("adv.pomodoro.stats-hide-lost-access: al reconectar, los de foco de la cuenta, sin lo que ya no ve", async () => {
+  const me = world.people.guestView;
+  const focus = (
+    ago: number,
+    actorId: string,
+    task: { id: string; projectId: string; boardId: string } | null,
+  ) =>
+    put(ago, {
+      type: "pomodoro.started",
+      actorId,
+      workspaceId: task === null ? null : world.workspaces.foc,
+      projectId: task?.projectId ?? null,
+      boardId: task?.boardId ?? null,
+      taskId: task?.id ?? null,
+      payload: {
+        sessionId: crypto.randomUUID(),
+        kind: "focus",
+        plannedMinutes: 25,
+        cycleIndex: 1,
+        elapsedMs: 0,
+        task: task === null ? null : { key: "FOC-9", title: "Secreto" },
+      },
+    });
+  const shared = {
+    id: tasks().portada.id,
+    projectId: world.resources.project,
+    boardId: boards().tablero.boardId,
+  };
+  const hidden = {
+    id: tasks().nomina.id,
+    projectId: SPARE_RESOURCES.focProject,
+    boardId: boards().interno.boardId,
+  };
+  const since = await focus(60, me, null);
+  const seen = await focus(20, me, shared);
+  const lost = await focus(15, me, hidden);
+  const foreign = await focus(10, world.people.member, shared);
+  // El de otra cuenta no es de este canal, ni como último recibido.
+  expect(await replay("guestView", `user:${me}`, foreign)).toEqual(RESYNC);
+  const found = await replay("guestView", `user:${me}`, since);
+  expect([ids(found), found]).toMatchObject([
+    [seen, lost],
+    {
+      resync: false,
+      events: [
+        { taskId: shared.id, payload: { task: { title: "Secreto" } } },
+        { taskId: null, workspaceId: null, payload: { task: { visible: false } } },
+      ],
+    },
+  ]);
+  expect(JSON.stringify(found)).not.toContain(hidden.id);
+});

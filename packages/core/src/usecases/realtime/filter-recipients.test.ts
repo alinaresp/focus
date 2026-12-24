@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import type { StoredEvent } from "../../events/outbox";
+import { eventChannels } from "../../realtime/channels";
 import { filterRecipients } from "./filter-recipients";
 
 let db: TestDb;
@@ -385,5 +386,71 @@ describe("canal de la cuenta", () => {
       userIds: [world.people.member, world.people.outsider],
     });
     expect(kinds(outcomes)).toEqual({ member: "skip", outsider: "lost" });
+  });
+});
+
+describe("adv.pomodoro.stats-hide-lost-access: eventos de foco por el canal de la cuenta", () => {
+  const focus = (userId: string, taskId: string | null): StoredEvent =>
+    ({
+      ...envelope,
+      workspaceId: taskId === null ? null : world.workspaces.foc,
+      projectId: taskId === null ? null : world.resources.project,
+      boardId: taskId === null ? null : world.work.boards.tablero.boardId,
+      taskId,
+      actorId: userId,
+      actorClient: "system",
+      type: "pomodoro.completed",
+      payload: {
+        sessionId: envelope.id,
+        kind: "focus",
+        plannedMinutes: 25,
+        cycleIndex: 1,
+        elapsedMs: 1_500_000,
+        task: taskId === null ? null : { key: "FOC-1", title: "Portada" },
+      },
+    }) as StoredEvent;
+  const own = async (userId: string, event: StoredEvent) => {
+    const outcomes = await filterRecipients(db, {
+      event,
+      channel: `user:${userId}`,
+      userIds: [userId],
+    });
+    const outcome = outcomes.get(userId);
+    return outcome?.kind === "event" ? outcome.event : outcome?.kind;
+  };
+
+  test("a su cuenta, con la tarea si puede leerla; a otra, nada", async () => {
+    const { guestView, member } = world.people;
+    const event = focus(guestView, world.work.tasks.portada.id);
+    expect(eventChannels(event)).toContain(`user:${guestView}`);
+    expect(await own(guestView, event)).toMatchObject({
+      taskId: world.work.tasks.portada.id,
+      projectId: null,
+      boardId: null,
+      payload: { task: { key: "FOC-1", title: "Portada" } },
+    });
+    expect(await own(member, event)).toBe("skip");
+    expect(await own(member, focus(member, null))).toMatchObject({ payload: { task: null } });
+  });
+
+  test("sin acceso a la tarea, solo el temporizador", async () => {
+    // «nómina» está en el proyecto que el guest no ve; quien está fuera no ve ninguna.
+    const cases = [
+      [world.people.guestView, world.work.tasks.nomina.id],
+      [world.people.outsider, world.work.tasks.portada.id],
+    ] as const;
+    for (const [userId, taskId] of cases) {
+      const sent = await own(userId, focus(userId, taskId));
+      expect(sent).toMatchObject({
+        type: "pomodoro.completed",
+        workspaceId: null,
+        taskId: null,
+        payload: { elapsedMs: 1_500_000, task: { visible: false } },
+      });
+      const text = JSON.stringify(sent);
+      for (const hidden of ["FOC-1", "Portada", taskId, world.workspaces.foc]) {
+        expect(text).not.toContain(hidden);
+      }
+    }
   });
 });

@@ -10,9 +10,13 @@ import {
   wsChannel,
 } from "./protocol";
 
+/** Los de foco: siempre llevan la cuenta en `actorId`, aunque los emita el sistema (TRD §5). */
+export const isFocusEvent = (event: Pick<StoredEvent, "type">): boolean =>
+  event.type.startsWith("pomodoro.");
+
 /** Canales que contienen el evento: los de su workspace, proyecto, tablero y tarea; en una
- * transferencia, también los de origen; y, para `workspace.deleted`, el `user:` de cada cuenta que
- * era miembro (el evento ya no tiene workspace). */
+ * transferencia, también los de origen; para `workspace.deleted`, el `user:` de cada cuenta que era
+ * miembro (el evento ya no tiene workspace); y, para los de foco, además el `user:` de su cuenta. */
 export function eventChannels(event: StoredEvent): ChannelName[] {
   if (event.type === "workspace.deleted") return event.payload.memberIds.map(userChannel);
   const channels: ChannelName[] = [];
@@ -24,6 +28,7 @@ export function eventChannels(event: StoredEvent): ChannelName[] {
     channels.push(projectChannel(event.payload.fromProjectId));
     channels.push(boardChannel(event.payload.fromBoardId));
   }
+  if (isFocusEvent(event) && event.actorId !== null) channels.push(userChannel(event.actorId));
   return [...new Set(channels)];
 }
 

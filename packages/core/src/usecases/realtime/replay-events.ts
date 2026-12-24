@@ -35,10 +35,14 @@ export type Replay =
  * de sus subtareas y los de su padre que la cambian. */
 async function within(tx: Tx, name: string, channel: Channel): Promise<SQL | undefined> {
   if (channel.kind === "user") {
-    return and(
-      isNull(events.workspaceId),
-      eq(events.type, "workspace.deleted" satisfies EventType),
-      sql`${events.payload}->'memberIds' ? ${channel.id}`,
+    return or(
+      and(
+        isNull(events.workspaceId),
+        eq(events.type, "workspace.deleted" satisfies EventType),
+        sql`${events.payload}->'memberIds' ? ${channel.id}`,
+      ),
+      // Los de foco de la cuenta, con tarea o sin ella (índice `events_focus_actor_created_idx`).
+      and(eq(events.actorId, channel.id), sql`${events.type} LIKE 'pomodoro.%'`),
     );
   }
   const resource = (await resolveChannels(tx, [name])).get(name);

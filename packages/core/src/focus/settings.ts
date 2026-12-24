@@ -8,7 +8,7 @@ export type FocusSettings = Omit<typeof pomodoroSettings.$inferSelect, "userId">
 
 export async function focusSettings(tx: Tx, userId: string): Promise<FocusSettings> {
   const [row] = await tx.select().from(pomodoroSettings).where(eq(pomodoroSettings.userId, userId));
-  if (row === undefined) return FOCUS_DEFAULTS;
+  if (row === undefined) return { ...FOCUS_DEFAULTS };
   const { userId: _, ...settings } = row;
   return settings;
 }

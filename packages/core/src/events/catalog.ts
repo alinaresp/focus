@@ -3,7 +3,7 @@
 // caso de uso de escritura añade aquí sus tipos.
 import { z } from "zod";
 import { grantLevel, grantResourceType, memberRole } from "../auth/roles";
-import { sessionKind, sessionMinutes } from "../focus/values";
+import { focusSettingsChange, sessionKind, sessionMinutes } from "../focus/values";
 import { columnCategory, taskPriority } from "../work/values";
 
 export const ACTOR_CLIENTS = ["web", "cli", "mcp", "system", "automation"] as const;
@@ -208,6 +208,8 @@ export const eventPayloads = {
   "pomodoro.resumed": focusSession,
   "pomodoro.completed": focusSession,
   "pomodoro.abandoned": focusSession,
+  /** Solo los campos que cambiaron, con su valor nuevo. */
+  "pomodoro.settings_changed": z.strictObject({ changes: focusSettingsChange }),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventType = keyof typeof eventPayloads;

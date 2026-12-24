@@ -1,0 +1,1 @@
+CREATE INDEX "events_focus_actor_created_idx" ON "events" USING btree ("actor_id","created_at") WHERE "events"."type" LIKE 'pomodoro.%';
