@@ -5,13 +5,21 @@ import {
   accessLossAccounts,
   type Db,
   eventChannels,
+  eventForScopes,
   filterRecipients,
   recheckSubscriptions,
   relatedTaskChannels,
   type Outcome,
   type StoredEvent,
 } from "@foco/core";
+import type { RealtimeEvent } from "@foco/core/realtime-protocol";
 import type { Hub, Socket } from "./hub";
+
+/** El único sitio por el que sale un evento: en la forma que dejan los scopes de ese socket. */
+export function sendEvent(hub: Hub, ws: Socket, channel: string, event: RealtimeEvent): void {
+  const seen = eventForScopes(channel, event, ws.data.scopes);
+  if (seen !== null) hub.send(ws, { t: "event", channel, event: seen });
+}
 
 /** Recomprueba las suscripciones de estos sockets y da de baja las que ya no se pueden leer. */
 export async function recheck(ctx: { db: Db; hub: Hub }, sockets: readonly Socket[]) {
@@ -64,8 +72,7 @@ export async function deliver(ctx: DeliveryContext, event: StoredEvent): Promise
       // Pudo darse de baja mientras `core` decidía.
       if (!ws.data.channels.has(channel)) continue;
       const outcome = outcomes.get(ws.data.userId);
-      if (outcome?.kind === "event")
-        ctx.hub.send(ws, { t: "event", channel, event: outcome.event });
+      if (outcome?.kind === "event") sendEvent(ctx.hub, ws, channel, outcome.event);
       else if (outcome?.kind === "lost") ctx.hub.unsubscribe(ws, channel, "lost");
     }
   }

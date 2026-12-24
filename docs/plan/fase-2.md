@@ -121,17 +121,18 @@ prd: docs/PRD.md
 - **Tests primero:** `adv.token.bruteforce-ratelimit`, `adv.token.pomodoro-scope-task-mutation`, `adv.token.admin-via-token`, `adv.token.cross-workspace`, `idor.workspace-header-not-member`, `adv.token.actor-client-spoof`, `adv.token.pomodoro-start-with-task-needs-read`, `can.property-token-never-exceeds-session`, `can.token-cannot-archive-or-delete`.
 - **Commit:** `feat(api): 🛂 autenticación por token con scopes y workspace por cabecera`
 
+#### F2-T09 · WebSocket con token
+- [x] Hecha
+- **Orden:** va antes que F2-T08, que prueba que revocar un token cierra su socket.
+- **Hace:** mensaje `auth` como primer mensaje para sockets sin cookie, con plazo de 5 s; canal `user:` con scope `read` o `pomodoro`. Los eventos de foco van sin su tarea a un token sin `read` (la redacción por acceso ya está desde F2-T04; aquí se le añaden los scopes del socket).
+- **Tests primero:** `ws.token-auth-first-message`, `ws.user-channel-not-spoofable` (con token), `ws.token-pomodoro-scope-no-notifications`.
+- **Commit:** `feat(worker): 🛂 autenticar sockets del CLI con token`
+
 #### F2-T08 · Tokens en la web
 - [ ] Hecha
 - **Hace:** `/ajustes/tokens` con alta (nombre, scopes, caducidad), valor visible una vez y revocación que cierra sus sockets ([FLUJO §13](../FLUJO.md#13-token-personal)). El valor se muestra con botón de copiar.
 - **Tests primero:** `adv.token.revoked-reuse` (E2E con socket abierto), `logs.redact-secrets` (creación de token).
 - **Commit:** `feat(web): ✨ crear y revocar tokens personales desde ajustes`
-
-#### F2-T09 · WebSocket con token
-- [ ] Hecha
-- **Hace:** mensaje `auth` como primer mensaje para sockets sin cookie, con plazo de 5 s; canal `user:` con scope `read` o `pomodoro`. Los eventos de foco van sin su tarea a un token sin `read` (la redacción por acceso ya está desde F2-T04; aquí se le añaden los scopes del socket).
-- **Tests primero:** `ws.token-auth-first-message`, `ws.user-channel-not-spoofable` (con token), `ws.token-pomodoro-scope-no-notifications`.
-- **Commit:** `feat(worker): 🛂 autenticar sockets del CLI con token`
 
 **Listo cuando:** T06–T09 marcadas; los tests de tokens y sockets de las tareas del hito en verde; un token revocado desde `/ajustes/tokens` deja de autenticar y pierde al instante sus sockets abiertos.
 

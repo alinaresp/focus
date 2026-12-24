@@ -1,6 +1,6 @@
 // Suscribirse a un canal (TRD §8): `ws:<id>` exige `workspace.subscribe` (roles, nunca un guest);
 // `project:<id>` y `board:<id>`, `project.read`; `task:<id>`, `task.read`; y `user:<id>`, ser esa
-// cuenta. Cualquier otro caso es `NotFound`: un canal ajeno no existe para quien lo pide
+// cuenta y, con token, el scope `read` o `pomodoro` (qué eventos le llegan, en `realtime/scopes.ts`). Cualquier otro caso es `NotFound`: un canal ajeno no existe para quien lo pide
 // (ws.user-channel-not-spoofable, ws.guest-cannot-sub-workspace-channel).
 import { type Actor, authorize } from "../../auth/can";
 import { resolveWorkspace } from "../../auth/resolve";
@@ -13,9 +13,14 @@ import { readUseCase } from "../define";
 
 async function authorizeChannel(tx: Tx, actor: Actor, { kind, id }: Channel): Promise<void> {
   switch (kind) {
-    case "user":
-      if (actor.via !== "session" || actor.userId !== id) throw new NotFound("channel");
+    case "user": {
+      const hears =
+        actor.via === "session" ||
+        (actor.via === "token" &&
+          (actor.scopes.includes("read") || actor.scopes.includes("pomodoro")));
+      if (!hears || actor.userId !== id) throw new NotFound("channel");
       return;
+    }
     case "ws":
       return authorize(tx, actor, "workspace.subscribe", await resolveWorkspace(tx, id));
     case "project":

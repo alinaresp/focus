@@ -21,6 +21,7 @@ import {
   REPLAY_LIMIT,
 } from "../../realtime/protocol";
 import { resolveChannels } from "../../realtime/resolve";
+import type { Scope } from "../../tokens/values";
 import { readUseCase } from "../define";
 
 /** Tras más tiempo se recarga: así un `since` antiguo no hace leer todo el historial. */
@@ -33,16 +34,24 @@ export type Replay =
 
 /** Los eventos que pasan por el canal; los mismos que `eventChannels` y, por el de una tarea, los
  * de sus subtareas y los de su padre que la cambian. */
-async function within(tx: Tx, name: string, channel: Channel): Promise<SQL | undefined> {
+async function within(
+  tx: Tx,
+  name: string,
+  channel: Channel,
+  scopes: readonly Scope[] | null,
+): Promise<SQL | undefined> {
   if (channel.kind === "user") {
+    // Los de foco de la cuenta, con tarea o sin ella (índice `events_focus_actor_created_idx`).
+    const focus = and(eq(events.actorId, channel.id), sql`${events.type} LIKE 'pomodoro.%'`);
+    // Un token sin `read` no recibe los demás: tampoco cuentan para el tope ni valen de `since`.
+    if (scopes !== null && !scopes.includes("read")) return focus;
     return or(
       and(
         isNull(events.workspaceId),
         eq(events.type, "workspace.deleted" satisfies EventType),
         sql`${events.payload}->'memberIds' ? ${channel.id}`,
       ),
-      // Los de foco de la cuenta, con tarea o sin ella (índice `events_focus_actor_created_idx`).
-      and(eq(events.actorId, channel.id), sql`${events.type} LIKE 'pomodoro.%'`),
+      focus,
     );
   }
   const resource = (await resolveChannels(tx, [name])).get(name);
@@ -78,11 +87,19 @@ export const replayEvents = readUseCase(
   "realtime.replayEvents",
   async (
     tx,
-    input: { userId: string; channel: string; since: string; sinceAt?: string | undefined },
+    input: {
+      userId: string;
+      /** Los del token del socket; `null` en una sesión. */
+      scopes: readonly Scope[] | null;
+      channel: string;
+      since: string;
+      sinceAt?: string | undefined;
+    },
   ): Promise<Replay> => {
     const resync: Replay = { kind: "replay", events: [], resync: true };
     const channel = parseChannel(input.channel);
-    const inChannel = channel === null ? undefined : await within(tx, input.channel, channel);
+    const inChannel =
+      channel === null ? undefined : await within(tx, input.channel, channel, input.scopes);
     if (channel === null || inChannel === undefined) return { kind: "lost" };
 
     const [since] = await tx

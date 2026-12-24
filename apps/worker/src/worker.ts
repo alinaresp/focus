@@ -1,28 +1,37 @@
 // Servidor de tiempo real (TRD §7–§8): WebSocket en `WS_PATH` con la cookie de sesión de Better
-// Auth y `Origin` = `APP_URL`; la conexión LISTEN que despierta al consumidor del outbox y avisa de
-// sesiones revocadas; el barrido cada 30 s (outbox, credenciales y sesiones de foco que llegaron a
-// cero sin que ningún job las cerrara) por si se pierde un aviso; y
-// `GET /health` (base alcanzable) para Coolify (TRD §13, D18).
+// Auth y `Origin` = `APP_URL`, o sin ninguno de los dos y con un token en el primer mensaje; la
+// conexión LISTEN que despierta al consumidor del outbox y avisa de credenciales revocadas; el
+// barrido cada 30 s (outbox, credenciales y sesiones de foco que llegaron a cero sin que ningún job
+// las cerrara) por si se pierde un aviso; y `GET /health` (base alcanzable) para Coolify (TRD §13,
+// D18).
 import {
+  createAttemptLimiter,
   type Auth,
   completeFocus,
   type createLogger,
   type Db,
   drainOutbox,
   errorDiagnostics,
+  forwardedIp,
+  INVALID_TOKEN_RATE_LIMIT,
   type Jobs,
   type Listener,
   listen,
-  liveSessions,
+  liveCredentials,
   overdueFocus,
   pingDb,
   socketSession,
+  verifyToken,
 } from "@foco/core";
-import { CLOSE_CODES, MAX_CLIENT_MESSAGE_BYTES } from "@foco/core/realtime-protocol";
+import {
+  AUTH_TIMEOUT_MS,
+  CLOSE_CODES,
+  MAX_CLIENT_MESSAGE_BYTES,
+} from "@foco/core/realtime-protocol";
 import { deliver, recheck } from "./delivery";
-import { createHub, type Socket, type SocketData } from "./hub";
+import { CLOSE_TRY_AGAIN, createHub, type Socket, type SocketData } from "./hub";
 import { isIdle, newLimits } from "./limits";
-import { handleMessage, receive } from "./messages";
+import { CLOSE_POLICY, handleMessage, receive } from "./messages";
 import { createPresence } from "./presence";
 
 export interface WorkerOptions {
@@ -38,6 +47,8 @@ export interface WorkerOptions {
   listenUrl: string | null;
   /** Barrido de outbox y credenciales; 30 s (TRD §7–§8). */
   sweepMs?: number;
+  /** Plazo de un socket sin cookie para mandar `auth`; 5 s (TRD §8). */
+  authTimeoutMs?: number;
   /** Encola los jobs del evento en la transacción del outbox (`Jobs.enqueueEvent`). La cola la
    * arranca y la para quien crea el worker, después de `stop()`. */
   enqueue: Jobs["enqueueEvent"];
@@ -48,7 +59,7 @@ export interface Worker {
   stop(): Promise<void>;
   /** Una pasada del consumidor del outbox (sin solaparse con otra). */
   drain(): Promise<void>;
-  /** Revalida las sesiones de todos los sockets: cierra con 4001 las revocadas o caducadas. */
+  /** Revalida las credenciales de todos los sockets: cierra con 4001 las revocadas o caducadas. */
   sweepCredentials(): Promise<void>;
   /** Cierra con 4002 los sockets que llevan `IDLE_TIMEOUT_MS` sin `ping` (reloj simulado en los
    * tests). */
@@ -79,12 +90,12 @@ export function startWorker(options: WorkerOptions): Worker {
   const diagnose = (error: unknown) => errorDiagnostics(error, { messages: false });
   const report = (what: string) => (error: unknown) => log.error({ error: diagnose(error) }, what);
 
-  /** Comprueba la caducidad de una sesión; si la base no responde, cierra sus sockets (1011): el
+  /** Comprueba la caducidad de una credencial; si la base no responde, cierra sus sockets (1011): el
    * cliente reconecta y el handshake la revalida, en vez de quedar abierto sin temporizador. */
-  const expiryCheck = (sessionId: string) =>
-    void checkExpiry(sessionId).catch((error: unknown) => {
-      log.error({ error: diagnose(error) }, "no se pudo comprobar la caducidad de una sesión");
-      for (const ws of hub.socketsOfSession(sessionId)) {
+  const expiryCheck = (credentialId: string) =>
+    void checkExpiry(credentialId).catch((error: unknown) => {
+      log.error({ error: diagnose(error) }, "no se pudo comprobar la caducidad de una credencial");
+      for (const ws of hub.socketsOfCredential(credentialId)) {
         hub.remove(ws);
         ws.close(1011, "retry");
       }
@@ -96,34 +107,36 @@ export function startWorker(options: WorkerOptions): Worker {
     epoch: () => generation,
     onError: report("presencia"),
   });
-  const hub = createHub((ws) => expiryCheck(ws.data.sessionId), presence.changed);
+  const hub = createHub((ws) => {
+    if (ws.data.credentialId !== null) expiryCheck(ws.data.credentialId);
+  }, presence.changed);
   const ctx = { db, hub, gateOpen: () => gateOpen(), epoch: () => generation };
 
-  const schedule = (ws: Socket) => {
+  const schedule = (ws: Socket, credentialId: string) => {
     if (ws.data.expiry !== null) clearTimeout(ws.data.expiry);
     const wait = Math.min(Math.max(ws.data.expiresAtMs - Date.now(), 0), MAX_TIMER_MS);
     ws.data.expiry = setTimeout(() => {
       ws.data.expiry = null;
-      expiryCheck(ws.data.sessionId);
+      expiryCheck(credentialId);
     }, wait);
   };
 
-  /** Pone al día la caducidad de esas sesiones con la base, o cierra las que ya no viven. */
-  const refreshSessions = async (sessionIds: readonly string[]) => {
-    // Desde antes de preguntar: la latencia de la consulta no alarga la sesión.
+  /** Pone al día la caducidad de esas credenciales con la base, o cierra las que ya no viven. */
+  const refreshCredentials = async (credentialIds: readonly string[]) => {
+    // Desde antes de preguntar: la latencia de la consulta no alarga nada.
     const asked = Date.now();
-    const live = await liveSessions(db, sessionIds);
-    for (const sessionId of sessionIds) {
-      const remainingMs = live.get(sessionId);
+    const live = await liveCredentials(db, credentialIds);
+    for (const credentialId of credentialIds) {
+      const remainingMs = live.get(credentialId);
       if (remainingMs === undefined) {
-        hub.closeSession(sessionId);
+        hub.closeCredential(credentialId);
         continue;
       }
       // Lo que le queda según la base, contado con el reloj del worker.
       const deadline = asked + remainingMs;
-      for (const ws of hub.socketsOfSession(sessionId)) {
+      for (const ws of hub.socketsOfCredential(credentialId)) {
         ws.data.expiresAtMs = deadline;
-        schedule(ws);
+        schedule(ws, credentialId);
         // Respuestas retenidas por esa caducidad (`subscribed`, `unsubscribed`…), en su orden.
         const held = ws.data.held.splice(0);
         for (const message of held) {
@@ -140,8 +153,8 @@ export function startWorker(options: WorkerOptions): Worker {
       }
     }
   };
-  const checkExpiry = (sessionId: string) => refreshSessions([sessionId]);
-  const sweepCredentials = () => refreshSessions(hub.sessionIds());
+  const checkExpiry = (credentialId: string) => refreshCredentials([credentialId]);
+  const sweepCredentials = () => refreshCredentials(hub.credentialIds());
   const recheckAll = () => recheck(ctx, hub.all());
 
   // Compuerta de entrega (TRD §8): se cierra al arrancar y en cuanto se pierde LISTEN, y se abre
@@ -230,6 +243,77 @@ export function startWorker(options: WorkerOptions): Worker {
     await Promise.all([drain(), closeOverdue().catch(report("sesiones de foco vencidas"))]);
   };
 
+  /** Abre el socket con quien dice ser su handshake, o con nadie si esperará a `auth`. */
+  const accept = (
+    srv: Bun.Server<SocketData>,
+    request: Request,
+    who: Pick<SocketData, "credentialId" | "userId" | "scopes" | "expiresAtMs">,
+  ): Response | undefined => {
+    const upgraded = srv.upgrade(request, {
+      data: {
+        ...who,
+        awaitingAuth: null,
+        ip: forwardedIp(request.headers) ?? srv.requestIP(request)?.address ?? "desconocida",
+        channels: new Set<string>(),
+        viewing: new Set<string>(),
+        expiry: null,
+        queue: Promise.resolve(),
+        missed: false,
+        held: [],
+        limits: newLimits(Date.now()),
+      },
+    });
+    return upgraded ? undefined : new Response(null, { status: 400 });
+  };
+
+  /** Revalida la credencial del socket, ya registrado con ella, y le dice que puede empezar: una
+   * revocación entre que se leyó y se registró no lo encontró en el hub; esta lectura sí la ve. */
+  const admit = async (ws: Socket, credentialId: string) => {
+    try {
+      await refreshCredentials([credentialId]);
+      if (hub.has(ws)) hub.send(ws, { t: "ready" });
+    } catch (error) {
+      log.error({ error: diagnose(error) }, "no se pudo revalidar la credencial del socket");
+      hub.remove(ws);
+      ws.close(1011, "error");
+    }
+  };
+
+  const invalidTokens = createAttemptLimiter(INVALID_TOKEN_RATE_LIMIT);
+
+  /** El mensaje `auth` de un socket sin cookie. Un token que no vale se cierra como uno revocado, sin
+   * decir por qué. */
+  const authenticate = async (ws: Socket, value: string) => {
+    const { ip } = ws.data;
+    // Cada conexión estrena su límite de mensajes: los intentos se cuentan por IP, antes de la base.
+    const settle = await invalidTokens.take(ip);
+    if (settle === null) {
+      hub.remove(ws);
+      ws.close(CLOSE_TRY_AGAIN, "rate");
+      return;
+    }
+    const asked = Date.now();
+    let token: Awaited<ReturnType<typeof verifyToken>> | undefined;
+    try {
+      token = await verifyToken(db, value);
+    } finally {
+      // Tampoco cuenta si lo que falló fue la base.
+      await settle(token === null);
+    }
+    if (!hub.has(ws)) return;
+    if (token === null) {
+      hub.remove(ws);
+      ws.close(CLOSE_CODES.credentialsRevoked, "credentials");
+      return;
+    }
+    ws.data.credentialId = token.tokenId;
+    ws.data.userId = token.userId;
+    ws.data.scopes = token.scopes;
+    ws.data.expiresAtMs = token.remainingMs === null ? Infinity : asked + token.remainingMs;
+    hub.identify(ws);
+    await admit(ws, token.tokenId);
+  };
+
   const server = Bun.serve<SocketData>({
     port: options.port,
     ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
@@ -246,11 +330,21 @@ export function startWorker(options: WorkerOptions): Worker {
       if (upgrade !== "websocket") {
         return new Response(null, { status: 426, headers: { upgrade: "websocket" } });
       }
-      if (request.headers.get("origin") !== options.appUrl) {
-        return new Response(null, { status: 403 });
+      const origin = request.headers.get("origin");
+      if ((request.headers.get("cookie") ?? "") === "") {
+        // Un navegador siempre manda `Origin`, y lo suyo es la cookie. Sin él, el CLI: dirá quién es
+        // en su primer mensaje.
+        if (origin !== null) {
+          return new Response(null, { status: origin === options.appUrl ? 401 : 403 });
+        }
+        return accept(srv, request, {
+          credentialId: null,
+          userId: "",
+          scopes: [],
+          expiresAtMs: Infinity,
+        });
       }
-      // Sin cookie no hay sesión: los tokens (mensaje `auth`) llegan en F2.
-      if ((request.headers.get("cookie") ?? "") === "") return new Response(null, { status: 401 });
+      if (origin !== options.appUrl) return new Response(null, { status: 403 });
       let found;
       try {
         found = await socketSession(options.auth, request.headers);
@@ -259,44 +353,35 @@ export function startWorker(options: WorkerOptions): Worker {
         return new Response(null, { status: 503 });
       }
       if (found === null) return new Response(null, { status: 401 });
-      const upgraded = srv.upgrade(request, {
-        data: {
-          ...found,
-          channels: new Set<string>(),
-          viewing: new Set<string>(),
-          expiry: null,
-          queue: Promise.resolve(),
-          missed: false,
-          held: [],
-          limits: newLimits(Date.now()),
-        },
-      });
-      return upgraded ? undefined : new Response(null, { status: 400 });
+      const { sessionId, userId, expiresAtMs } = found;
+      return accept(srv, request, { credentialId: sessionId, userId, scopes: null, expiresAtMs });
     },
     websocket: {
       data: {} as SocketData,
       maxPayloadLength: MAX_CLIENT_MESSAGE_BYTES,
       open(ws) {
         hub.add(ws);
-        // Se revalida ya registrado: una revocación entre la lectura del handshake y este punto
-        // no encontró el socket en el hub; esta lectura sí la ve. Los mensajes del cliente esperan
-        // a que termine (van en la misma cola).
-        ws.data.queue = refreshSessions([ws.data.sessionId]).then(
-          () => {
-            if (hub.has(ws)) hub.send(ws, { t: "ready" });
-          },
-          (error: unknown) => {
-            log.error({ error: diagnose(error) }, "no se pudo revalidar la sesión del socket");
+        if (ws.data.credentialId === null) {
+          const wait = options.authTimeoutMs ?? AUTH_TIMEOUT_MS;
+          const timer = setTimeout(() => {
             hub.remove(ws);
-            ws.close(1011, "error");
-          },
-        );
+            ws.close(CLOSE_POLICY, "auth");
+          }, wait);
+          ws.data.awaitingAuth = { timer, untilMs: Date.now() + wait };
+          return;
+        }
+        // Los mensajes del cliente esperan a que termine: van en la misma cola.
+        ws.data.queue = admit(ws, ws.data.credentialId);
       },
       message(ws, raw) {
         const message = receive(hub, ws, raw);
         if (message === null) return;
         ws.data.queue = ws.data.queue
-          .then(() => (hub.has(ws) ? handleMessage(ctx, ws, message) : undefined))
+          .then(() => {
+            if (!hub.has(ws)) return undefined;
+            if (message.t === "auth") return authenticate(ws, message.token);
+            return handleMessage(ctx, ws, message);
+          })
           .catch((error: unknown) => {
             log.error({ error: diagnose(error) }, "mensaje del socket");
             ws.close(1011, "error");
@@ -320,7 +405,7 @@ export function startWorker(options: WorkerOptions): Worker {
           },
           onNotification: (channel, payload) => {
             if (channel === "foco_events") void drain().catch(report("consumidor del outbox"));
-            else hub.closeSession(payload);
+            else hub.closeCredential(payload);
           },
           onError: (error) => {
             closeGate();

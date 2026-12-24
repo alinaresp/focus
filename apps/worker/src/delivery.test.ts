@@ -26,8 +26,11 @@ function fakeSocket(userId: string, channel: string) {
   const sent: ServerMessage[] = [];
   const ws = {
     data: {
-      sessionId: crypto.randomUUID(),
+      credentialId: crypto.randomUUID(),
       userId,
+      scopes: null,
+      awaitingAuth: null,
+      ip: "local",
       expiresAtMs: Number.MAX_SAFE_INTEGER,
       channels: new Set([channel]),
       viewing: new Set(),

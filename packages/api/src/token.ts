@@ -4,6 +4,7 @@
 import {
   type Actor,
   bearerValue,
+  forwardedIp,
   Invalid,
   type Scope,
   type SessionLimiter,
@@ -34,10 +35,6 @@ function labelFrom(header: string | null): string | undefined {
   return label === "" ? undefined : label;
 }
 
-/** La IP que pone el proxy, como la lee Better Auth: la primera de `x-forwarded-for`. */
-const ipOf = (headers: Headers) =>
-  headers.get("x-forwarded-for")?.split(",")[0]?.trim().slice(0, 64) || "desconocida";
-
 async function readToken(
   { db }: Pick<Services, "db">,
   headers: Headers,
@@ -47,7 +44,7 @@ async function readToken(
   const verified = value === null ? null : await verifyToken(db, value);
   if (verified === null) {
     // Solo cuentan los que no valen: quien tiene uno bueno no paga los intentos de su vecino de red.
-    await invalidTokens.consume(ipOf(headers));
+    await invalidTokens.consume(forwardedIp(headers) ?? "desconocida");
     throw new PublicError("UNAUTHORIZED", { reason: "token_invalid" }, undefined);
   }
   const client = headers.get("x-foco-client");

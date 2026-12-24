@@ -25,6 +25,7 @@ import {
 } from "./protocol";
 import { readableBy } from "./readable";
 import { resolveChannels } from "./resolve";
+import { withoutFocusTask } from "./scopes";
 import { wireEvent } from "./wire";
 
 export type Outcome =
@@ -67,13 +68,7 @@ function involved(event: StoredEvent) {
  * proyecto y su tablero no van nunca: aquí no hacen falta y un guest puede no verlos (D56). */
 function focusEvent(event: StoredEvent, readable: ReadonlySet<string>): RealtimeEvent {
   const wire = { ...wireEvent(event), projectId: null, boardId: null };
-  if (event.taskId === null || readable.has(event.taskId)) return wire;
-  return {
-    ...wire,
-    workspaceId: null,
-    taskId: null,
-    payload: { ...event.payload, task: { visible: false } },
-  };
+  return event.taskId === null || readable.has(event.taskId) ? wire : withoutFocusTask(wire);
 }
 
 /** `user:<id>`: solo su dueño, y solo lo que le toca. */

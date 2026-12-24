@@ -5,6 +5,7 @@
 import { and, gt, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { session } from "../db/schema/auth";
+import { liveTokens } from "../tokens/verify";
 import type { Auth } from "./better-auth";
 
 export interface SocketSession {
@@ -44,4 +45,13 @@ export async function liveSessions(
     .from(session)
     .where(and(inArray(session.id, [...sessionIds]), gt(session.expiresAt, sql`now()`)));
   return new Map(rows.map((row) => [row.id, Number(row.remainingMs)]));
+}
+
+/** Lo mismo para las credenciales de los sockets, sesiones o tokens: sus ids no se repiten. */
+export async function liveCredentials(
+  db: Db,
+  ids: readonly string[],
+): Promise<Map<string, number>> {
+  const [sessions, tokens] = await Promise.all([liveSessions(db, ids), liveTokens(db, ids)]);
+  return new Map([...sessions, ...tokens]);
 }

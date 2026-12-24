@@ -115,4 +115,23 @@ describe("canal de la cuenta", () => {
       NotFound,
     );
   });
+
+  test("con token: el suyo con `read` o `pomodoro`, y nunca el de otra", async () => {
+    const token = (scopes: readonly ("read" | "write" | "pomodoro")[]) =>
+      ({
+        via: "token",
+        userId: world.people.member,
+        activeWorkspaceId: null,
+        scopes,
+        tokenId: crypto.randomUUID(),
+        client: "cli",
+      }) as const;
+    const own = `user:${world.people.member}`;
+    await sub(token(["read"]), own);
+    await sub(token(["pomodoro"]), own);
+    await expect(sub(token(["write"]), own)).rejects.toBeInstanceOf(NotFound);
+    await expect(
+      sub(token(["read", "write", "pomodoro"]), `user:${world.people.owner}`),
+    ).rejects.toBeInstanceOf(NotFound);
+  });
 });

@@ -1,13 +1,22 @@
-// Sockets abiertos del worker, por canal y por sesión (TRD §8). No usa el pub/sub de Bun: cada
+// Sockets abiertos del worker, por canal y por credencial (TRD §8). No usa el pub/sub de Bun: cada
 // evento se filtra destinatario a destinatario en `core` antes de enviarlo.
 import type { ServerWebSocket } from "bun";
 import { CLOSE_CODES, type ServerMessage } from "@foco/core/realtime-protocol";
+import type { Scope } from "@foco/core";
 import type { SocketLimits } from "./limits";
 
 export interface SocketData {
-  sessionId: string;
+  /** La sesión de su cookie o su token; `null` mientras espera el mensaje `auth`. */
+  credentialId: string | null;
+  /** Vacío mientras espera `auth`. */
   userId: string;
-  /** Caducidad de la sesión (ms desde la época), al día tras cada barrido. */
+  /** Los del token; `null` en una sesión, que no tiene. */
+  scopes: readonly Scope[] | null;
+  /** Plazo para mandar `auth`; mientras corre, no se admite otra cosa. */
+  awaitingAuth: { timer: ReturnType<typeof setTimeout>; untilMs: number } | null;
+  /** De dónde viene, para contar los tokens que no valen. */
+  ip: string;
+  /** Caducidad de la credencial (ms desde la época), al día tras cada barrido. */
   expiresAtMs: number;
   channels: Set<string>;
   /** Canales suscritos que está viendo (presencia). */
@@ -24,11 +33,14 @@ export interface SocketData {
 
 export type Socket = ServerWebSocket<SocketData>;
 
-/** Cierre por un envío descartado (cliente demasiado lento): que vuelva a conectar. */
-const CLOSE_TRY_AGAIN = 1013;
+/** Que vuelva a conectar más tarde: un envío descartado (cliente demasiado lento) o demasiados tokens
+ * que no valen desde su IP. */
+export const CLOSE_TRY_AGAIN = 1013;
 
 export interface Hub {
   add(ws: Socket): void;
+  /** Registra la credencial que acaba de presentar un socket ya añadido. */
+  identify(ws: Socket): void;
   remove(ws: Socket): void;
   has(ws: Socket): boolean;
   subscribe(ws: Socket, channel: string): void;
@@ -39,13 +51,13 @@ export interface Hub {
   subscribers(channel: string): Socket[];
   socketsOf(userIds: readonly string[]): Socket[];
   all(): Socket[];
-  sessionIds(): string[];
-  socketsOfSession(sessionId: string): Socket[];
-  /** Envía si el socket sigue abierto y su sesión no ha caducado. Un cliente tan lento que Bun
+  credentialIds(): string[];
+  socketsOfCredential(credentialId: string): Socket[];
+  /** Envía si el socket sigue abierto y su credencial no ha caducado. Un cliente tan lento que Bun
    * descarta el mensaje se cierra: reconectará y recargará, en vez de quedarse sin él. */
   send(ws: Socket, message: ServerMessage): boolean;
-  /** Cierra con 4001 todos los sockets de una sesión revocada o caducada. */
-  closeSession(sessionId: string): void;
+  /** Cierra con 4001 todos los sockets de una credencial revocada o caducada. */
+  closeCredential(credentialId: string): void;
 }
 
 export function createHub(
@@ -55,7 +67,7 @@ export function createHub(
 ): Hub {
   const sockets = new Set<Socket>();
   const byChannel = new Map<string, Set<Socket>>();
-  const bySession = new Map<string, Set<Socket>>();
+  const byCredential = new Map<string, Set<Socket>>();
 
   const addTo = (map: Map<string, Set<Socket>>, key: string, ws: Socket) => {
     const set = map.get(key) ?? new Set<Socket>();
@@ -71,12 +83,15 @@ export function createHub(
   const hub: Hub = {
     add(ws) {
       sockets.add(ws);
-      addTo(bySession, ws.data.sessionId, ws);
+      hub.identify(ws);
+    },
+    identify(ws) {
+      if (ws.data.credentialId !== null) addTo(byCredential, ws.data.credentialId, ws);
     },
     has: (ws) => sockets.has(ws),
     remove(ws) {
       sockets.delete(ws);
-      removeFrom(bySession, ws.data.sessionId, ws);
+      if (ws.data.credentialId !== null) removeFrom(byCredential, ws.data.credentialId, ws);
       for (const channel of ws.data.channels) removeFrom(byChannel, channel, ws);
       ws.data.channels.clear();
       const viewed = [...ws.data.viewing];
@@ -84,6 +99,8 @@ export function createHub(
       for (const channel of viewed) onViewers(channel);
       if (ws.data.expiry !== null) clearTimeout(ws.data.expiry);
       ws.data.expiry = null;
+      if (ws.data.awaitingAuth !== null) clearTimeout(ws.data.awaitingAuth.timer);
+      ws.data.awaitingAuth = null;
     },
     subscribe(ws, channel) {
       if (!sockets.has(ws)) return;
@@ -112,11 +129,11 @@ export function createHub(
       return [...sockets].filter((ws) => wanted.has(ws.data.userId));
     },
     all: () => [...sockets],
-    sessionIds: () => [...bySession.keys()],
-    socketsOfSession: (sessionId) => [...(bySession.get(sessionId) ?? [])],
+    credentialIds: () => [...byCredential.keys()],
+    socketsOfCredential: (credentialId) => [...(byCredential.get(credentialId) ?? [])],
     send(ws, message) {
       if (!sockets.has(ws)) return false;
-      // Por si el temporizador de caducidad se retrasa: nada sale con la sesión caducada.
+      // Por si el temporizador de caducidad se retrasa: nada sale con la credencial caducada.
       if (Date.now() >= ws.data.expiresAtMs) {
         // Un evento perdido se repara con `resync`; una respuesta se guarda para enviarla tal cual.
         if (message.t === "event") ws.data.missed = true;
@@ -131,8 +148,8 @@ export function createHub(
       }
       return true;
     },
-    closeSession(sessionId) {
-      for (const ws of hub.socketsOfSession(sessionId)) {
+    closeCredential(credentialId) {
+      for (const ws of hub.socketsOfCredential(credentialId)) {
         hub.remove(ws);
         ws.close(CLOSE_CODES.credentialsRevoked, "credentials");
       }

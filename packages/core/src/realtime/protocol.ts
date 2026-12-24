@@ -1,5 +1,5 @@
 // Protocolo del WebSocket (TRD §8), validado con Zod en ambos lados: el worker con `clientMessage`,
-// la web con `serverMessage`. El mensaje `auth` de los tokens llega en F2.
+// la web con `serverMessage`.
 import { z } from "zod";
 
 /** Tamaño máximo de un mensaje de texto del cliente. */
@@ -10,6 +10,8 @@ export const MAX_CHANNELS = 50;
 export const MAX_MESSAGES_PER_SECOND = 20;
 /** Eventos que se reenvían como mucho al reconectar; con más, el cliente recarga el canal. */
 export const REPLAY_LIMIT = 200;
+/** Lo que un socket sin cookie tiene para mandar `auth`. */
+export const AUTH_TIMEOUT_MS = 5_000;
 /** Sin un `ping` en este tiempo, el worker cierra el socket. */
 export const IDLE_TIMEOUT_MS = 60_000;
 
@@ -41,6 +43,8 @@ export const taskChannel = (taskId: string): ChannelName => `task:${taskId}`;
 export const userChannel = (userId: string): ChannelName => `user:${userId}`;
 
 export const clientMessage = z.discriminatedUnion("t", [
+  /** El primer mensaje de un socket sin cookie (el CLI), y solo ese. */
+  z.strictObject({ t: z.literal("auth"), token: z.string().max(200) }),
   z.strictObject({
     t: z.literal("sub"),
     channel: channelName,

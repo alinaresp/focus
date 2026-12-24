@@ -14,7 +14,7 @@ export type PgDb = Awaited<ReturnType<typeof createPgTestDb>>;
 
 const rows = <T>(result: unknown) => (result as { rows: T[] }).rows;
 
-export async function setUp(options: { listen: boolean }) {
+export async function setUp(options: { listen: boolean; authTimeoutMs?: number }) {
   // Holgura para tests que retienen conexiones (un candado abierto, una pasada esperando).
   const db = await createPgTestDb({ max: 10 });
   const t = createTestAuth(db);
@@ -33,6 +33,7 @@ export async function setUp(options: { listen: boolean }) {
     listenUrl: options.listen ? db.url : null,
     // El barrido periódico no interviene: los tests lo llaman (reloj simulado) o prueban el aviso.
     sweepMs: 3_600_000,
+    ...(options.authTimeoutMs === undefined ? {} : { authTimeoutMs: options.authTimeoutMs }),
     enqueue: jobs.enqueueEvent,
   });
   const url = `ws://127.0.0.1:${worker.port}/ws`;
@@ -130,9 +131,10 @@ export interface Client {
   close(): void;
 }
 
-export async function connect(url: string, cookies: string[], origin = APP_URL): Promise<Client> {
+/** Un socket recién abierto, sin esperar a `ready`. Sin cabeceras, como los abre el CLI. */
+export async function open(url: string, headers: Record<string, string> = {}): Promise<Client> {
   // Bun permite cabeceras en el handshake, como las que pone el navegador (cookie y Origin).
-  const ws = new WebSocket(url, { headers: { cookie: cookies.join("; "), origin } });
+  const ws = new WebSocket(url, { headers });
   const messages: ServerMessage[] = [];
   const closed = new Promise<number>((resolve) =>
     ws.addEventListener("close", (e) => resolve(e.code)),
@@ -159,9 +161,15 @@ export async function connect(url: string, cookies: string[], origin = APP_URL):
     },
     close: () => ws.close(),
   };
+  await Promise.race([new Promise((resolve) => ws.addEventListener("open", resolve)), closed]);
+  return client;
+}
+
+export async function connect(url: string, cookies: string[], origin = APP_URL): Promise<Client> {
+  const client = await open(url, { cookie: cookies.join("; "), origin });
   // Un handshake rechazado cierra sin llegar a `ready`.
   const ready = client.waitFor((m) => m.t === "ready");
-  const outcome = await Promise.race([ready, closed.then((code) => code)]);
+  const outcome = await Promise.race([ready, client.closed]);
   if (typeof outcome === "number") throw new Error(`socket cerrado antes de ready (${outcome})`);
   return client;
 }

@@ -45,7 +45,9 @@ test("un ping que llega pasado el plazo cierra el socket en vez de revivirlo", (
     const closed: number[] = [];
     const ws = {
       data: {
-        sessionId: "s",
+        credentialId: "s",
+        awaitingAuth: null,
+        ip: "local",
         channels: new Set(),
         viewing: new Set(),
         expiry: null,
@@ -65,4 +67,27 @@ test("un ping que llega pasado el plazo cierra el socket en vez de revivirlo", (
   expect(receive(hub, punctual.ws, '{"t":"ping"}', 59_999)).toEqual({ t: "ping" });
   expect(receive(hub, punctual.ws, '{"t":"ping"}', 119_998)).toEqual({ t: "ping" });
   expect(punctual.closed).toEqual([]);
+});
+
+test("un `auth` que llega pasado el plazo no vale, aunque el temporizador se retrase", () => {
+  const hub = createHub(() => undefined);
+  const attempt = (nowMs: number) => {
+    const closed: number[] = [];
+    const ws = {
+      data: {
+        credentialId: null,
+        awaitingAuth: { timer: setTimeout(() => undefined, 0), untilMs: 5_000 },
+        ip: "local",
+        channels: new Set(),
+        viewing: new Set(),
+        expiry: null,
+        limits: newLimits(0),
+      },
+      close: (code: number) => closed.push(code),
+    } as unknown as Socket;
+    hub.add(ws);
+    return { message: receive(hub, ws, '{"t":"auth","token":"x"}', nowMs), closed };
+  };
+  expect(attempt(4_999)).toEqual({ message: { t: "auth", token: "x" }, closed: [] });
+  expect(attempt(5_000)).toEqual({ message: null, closed: [1008] });
 });

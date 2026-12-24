@@ -72,7 +72,8 @@ export type { VerifiedToken } from "./tokens/verify";
 export { newTokenInput } from "./tokens/values";
 export type { NewTokenInput, Scope } from "./tokens/values";
 export { workspaceByKey } from "./workspaces/by-key";
-export { liveSessions, socketSession } from "./auth/sessions";
+export { liveCredentials, socketSession } from "./auth/sessions";
+export { eventForScopes } from "./realtime/scopes";
 export type { SocketSession } from "./auth/sessions";
 export { accessLossAccounts, eventChannels } from "./realtime/channels";
 export { createJobs, EVENT_PROCESS, FOCUS_COMPLETE } from "./jobs/queue";
@@ -166,8 +167,10 @@ export type { ColumnCategory, TaskPriority } from "./work/values";
 export { DUE_GROUPS, taskListQuery, TASK_SORTS } from "./schemas/task-list";
 export type { DueGroup, TaskListQuery } from "./schemas/task-list";
 export {
+  createAttemptLimiter,
   createSessionLimiter,
   INVALID_TOKEN_RATE_LIMIT,
   SESSION_RATE_LIMIT,
 } from "./limits/session";
 export type { SessionLimiter } from "./limits/session";
+export { forwardedIp } from "./limits/ip";

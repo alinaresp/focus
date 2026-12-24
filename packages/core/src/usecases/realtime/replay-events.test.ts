@@ -55,7 +55,7 @@ const change = (ago: number, title: string) =>
   });
 
 const replay = (who: keyof World["people"], channel: string, since: string, sinceAt?: string) =>
-  replayEvents(db, { userId: world.people[who], channel, since, sinceAt });
+  replayEvents(db, { userId: world.people[who], scopes: null, channel, since, sinceAt });
 const boardOf = (name: "tablero" | "interno") => `board:${boards()[name].boardId}`;
 const RESYNC: Replay = { kind: "replay", events: [], resync: true };
 const ids = (found: Awaited<ReturnType<typeof replay>>) =>
@@ -287,4 +287,38 @@ test("adv.pomodoro.stats-hide-lost-access: al reconectar, los de foco de la cuen
     },
   ]);
   expect(JSON.stringify(found)).not.toContain(hidden.id);
+});
+
+test("un token sin `read`: lo que no puede recibir no llena el tope ni sirve de `since`", async () => {
+  const me = world.people.outsider;
+  const channel = `user:${me}`;
+  const focus = (ago: number) =>
+    put(ago, {
+      type: "pomodoro.resumed",
+      actorId: me,
+      workspaceId: null,
+      payload: {
+        sessionId: crypto.randomUUID(),
+        kind: "focus",
+        plannedMinutes: 25,
+        cycleIndex: 1,
+        elapsedMs: 0,
+        task: null,
+      },
+    });
+  const since = await focus(60);
+  const hidden = {
+    type: "workspace.deleted" as const,
+    workspaceId: null,
+    payload: { workspaceId: crypto.randomUUID(), key: "DEL", memberIds: [me] },
+  };
+  const gone = await put(50, hidden);
+  for (let i = 0; i < REPLAY_LIMIT; i += 1) await put(40, hidden);
+  const next = await focus(10);
+  const as = (scopes: readonly ("read" | "pomodoro")[], from: string) =>
+    replayEvents(db, { userId: me, scopes, channel, since: from });
+  const found = await as(["pomodoro"], since);
+  expect([ids(found), found]).toMatchObject([[next], { resync: false }]);
+  expect(await as(["pomodoro"], gone)).toEqual(RESYNC);
+  expect(await as(["read"], since)).toEqual(RESYNC);
 });

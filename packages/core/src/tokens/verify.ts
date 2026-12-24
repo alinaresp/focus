@@ -1,7 +1,7 @@
 // De quién es un token que llega en una petición o en un socket (TRD §9). Un valor que no vale da
 // siempre lo mismo, `null`: no se dice si está mal escrito, no existe, caducó o se revocó.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { apiTokens } from "../db/schema/tokens";
 import { type Scope, TOKEN_PREFIX } from "./values";
@@ -82,5 +82,21 @@ export async function verifyToken(db: Db, value: string): Promise<VerifiedToken 
       return used === undefined ? null : tokenOf(used);
     },
     { isolationLevel: "read committed" },
+  );
+}
+
+/** De estos tokens, los que siguen valiendo, con los milisegundos que les quedan según el reloj de la
+ * base (`Infinity` si no caducan), como `liveSessions`. */
+export async function liveTokens(
+  db: Db,
+  tokenIds: readonly string[],
+): Promise<Map<string, number>> {
+  if (tokenIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: apiTokens.id, remainingMs: verified.remainingMs })
+    .from(apiTokens)
+    .where(and(inArray(apiTokens.id, [...tokenIds]), live));
+  return new Map(
+    rows.map((row) => [row.id, row.remainingMs === null ? Infinity : Number(row.remainingMs)]),
   );
 }

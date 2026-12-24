@@ -1,7 +1,13 @@
 // Mensajes del cliente (TRD §8), validados con el protocolo de `core`. Un marco binario, un JSON roto
 // o un mensaje que no es del protocolo cierran el socket. Al llegar (`receive`) se cuentan y se
 // validan; lo que pasa se trata en orden (`handleMessage`).
-import { authorizeSubscription, NotFound, recheckSubscriptions, replayEvents } from "@foco/core";
+import {
+  type Actor,
+  authorizeSubscription,
+  NotFound,
+  recheckSubscriptions,
+  replayEvents,
+} from "@foco/core";
 import {
   type ClientMessage,
   clientMessage,
@@ -9,13 +15,13 @@ import {
   MAX_CHANNELS,
   type ServerMessage,
 } from "@foco/core/realtime-protocol";
-import type { DeliveryContext } from "./delivery";
+import { type DeliveryContext, sendEvent } from "./delivery";
 import type { Hub, Socket } from "./hub";
 import { isIdle, takeMessage } from "./limits";
 import { hasPresence } from "./presence";
 
 const CLOSE_UNSUPPORTED = 1003;
-const CLOSE_POLICY = 1008;
+export const CLOSE_POLICY = 1008;
 
 function parse(raw: string): ClientMessage | null {
   try {
@@ -47,6 +53,15 @@ export function receive(
   if (turn === "close") return close(CLOSE_POLICY, "rate");
   const message = parse(raw);
   if (message === null) return close(CLOSE_POLICY, "invalid");
+  // `auth` es el primer mensaje de un socket sin cookie, y ningún otro.
+  const { awaitingAuth } = ws.data;
+  if ((awaitingAuth !== null) !== (message.t === "auth")) return close(CLOSE_POLICY, "auth");
+  if (awaitingAuth !== null) {
+    // Aunque el temporizador se retrase, fuera de plazo no vale.
+    if (nowMs >= awaitingAuth.untilMs) return close(CLOSE_POLICY, "auth");
+    clearTimeout(awaitingAuth.timer);
+  }
+  ws.data.awaitingAuth = null;
   if (turn === "reject") {
     const refusal: ServerMessage = { t: "error", code: "rate_limited" };
     hub.send(ws, "channel" in message ? { ...refusal, channel: message.channel } : refusal);
@@ -66,21 +81,42 @@ async function catchUp(
 ): Promise<void> {
   for (;;) {
     const epoch = await ctx.gateOpen();
-    const found = await replayEvents(ctx.db, { userId: ws.data.userId, channel, since, sinceAt });
+    const found = await replayEvents(ctx.db, {
+      userId: ws.data.userId,
+      scopes: ws.data.scopes,
+      channel,
+      since,
+      sinceAt,
+    });
     if (ctx.epoch() !== epoch) continue;
     // Una baja procesada entretanto ya lo quitó y avisó.
     if (!ws.data.channels.has(channel)) return;
     if (found.kind === "lost") return ctx.hub.unsubscribe(ws, channel, "lost");
-    for (const event of found.events) ctx.hub.send(ws, { t: "event", channel, event });
+    for (const event of found.events) sendEvent(ctx.hub, ws, channel, event);
     if (found.resync) ctx.hub.send(ws, { t: "resync", channel });
     return;
   }
 }
 
+/** Quién está al otro lado: su sesión, o su token con los scopes que tiene. */
+function actorOf({ userId, credentialId, scopes }: Socket["data"]): Actor {
+  if (scopes === null || credentialId === null) {
+    return { via: "session", userId, activeWorkspaceId: null };
+  }
+  return {
+    via: "token",
+    userId,
+    activeWorkspaceId: null,
+    scopes,
+    tokenId: credentialId,
+    client: "cli",
+  };
+}
+
 export async function handleMessage(
   ctx: DeliveryContext,
   ws: Socket,
-  message: ClientMessage,
+  message: Exclude<ClientMessage, { t: "auth" }>,
 ): Promise<void> {
   switch (message.t) {
     case "presence": {
@@ -107,7 +143,7 @@ export async function handleMessage(
       }
       try {
         await authorizeSubscription(ctx.db, {
-          actor: { via: "session", userId: ws.data.userId, activeWorkspaceId: null },
+          actor: actorOf(ws.data),
           channel,
         });
       } catch (error) {
