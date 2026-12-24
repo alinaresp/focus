@@ -299,6 +299,8 @@ Columna **F**: fase en la que el test debe existir y pasar.
 |---|---|---|---|
 | `repo.no-secrets-in-history` | Secretos de prueba (`foco_pat_…`, claves de API) en archivos, en el historial y en grabaciones | gitleaks los detecta y el hook o la CI fallan | F0 |
 | `repo.commit-msg-rejects-invalid` | Mensajes sin gitmoji, con tipo o ámbito inventados, sin cuerpo, sin pies o con `!` sin `BREAKING CHANGE` | El hook `commit-msg` y la CI los rechazan | F0 |
+| `repo.task-gate` | Commitear una tarea sin comprobaciones, con un P1 de Codex, con Codex caído o con el código cambiado después de revisarlo; subir la rama con tareas pendientes, con un secreto o sin `develop` en el remoto; un agente del workflow que falla o debilita los tests | `scripts/task.sh` se niega y no commitea ni sube nada; el workflow se detiene | F2 |
+| `repo.agent-guard` | Un agente intenta commitear, subir, saltarse un hook, escribir siendo de solo lectura o cambiar su propia puerta | El hook lo bloquea; el trabajo normal y la sesión del autor pasan | F2 |
 | `infra.dev-container-non-root` | Crear archivos y procesos en el contenedor `dev` | Todo con uid 1000; nada queda con dueño root en el repo | F0 |
 | `infra.images-non-root` | Inspeccionar las imágenes de web, worker y migrate | Usuario sin privilegios, sin herramientas de compilación ni `.env` dentro | F0 |
 | `lint.a11y-violations-fail` | Componente de prueba con `onClick` en un `div`, imagen sin `alt` y hook condicional | `bun lint` falla con salida 1 | F0 |

@@ -3,6 +3,7 @@
 .git
 # En cualquier carpeta: Next copia a standalone los .env de apps/web.
 **/.env*
+.claude
 .spikes
 .reviews
 .data

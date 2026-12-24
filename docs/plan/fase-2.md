@@ -64,7 +64,7 @@ prd: docs/PRD.md
 |---|---|---|
 | 1 · Foco | T01–T05 | `fase-2/hito-1` |
 | 2 · Tokens y API para clientes | T06–T09 | `fase-2/hito-2` |
-| 3 · Binario `foco` | T10–T14 | `fase-2/hito-3` |
+| 3 · Binario `foco` | T10–T14 (con T12b) | `fase-2/hito-3` |
 | 4 · Servidor MCP y cierre | T15–T19 | `fase-2/hito-4` |
 
 ### Hito 1 · Foco
@@ -160,6 +160,12 @@ prd: docs/PRD.md
 - **Tests primero:** `adv.pomodoro.concurrent-start` (web y CLI a la vez), `adv.token.pomodoro-start-with-task-needs-read` (salida 4).
 - **Commit:** `feat(cli): ✨ gestionar checklists y sesiones de foco con aviso`
 
+#### F2-T12b · Orquestar el ciclo de una tarea
+- [x] Hecha
+- **Hace:** workflow `/foco-hito` de Claude Code con los agentes `Explore` (Haiku) y `coder` (Sonnet), y `scripts/task.sh` como puerta de comprobaciones, revisión, commit y PR; skill `/orquestar`, vigilador de agentes y cerebro de lecciones ([README del plan](./README.md#con-el-workflow), TRD D82). Push y PR solo con el permiso del autor, dado en su terminal.
+- **Tests primero:** `repo.task-gate`, `repo.agent-guard`.
+- **Commit:** `chore(repo): 🧑‍💻 orquestar las tareas del plan con dos agentes`
+
 #### F2-T13 · Tablero en vivo en la terminal
 - [ ] Hecha
 - **Hace:** `foco board watch` con Ink sobre el WebSocket autenticado por token, reconexión y salida con `q`. Las columnas se redibujan con cada evento y la reconexión se pone al día.
@@ -225,6 +231,14 @@ prd: docs/PRD.md
 | 4 | Revisión de F2-T12 (P2): una lectura de `focus.status` que ya viajaba puede llegar después de pausar o reanudar con un `serverNow` posterior y deshacer en pantalla el cambio. | Test que entrega la lectura vieja después de la pausa: se descarta. | F2-T13 |
 | 5 | Revisión de F2-T12 (P3): con el sonido desactivado, el aviso de Windows puede sonar igual. | Caso en `notify.test.ts`: sin sonido, el aviso se pide en silencio. | F2-T13 |
 | 6 | Revisión de F2-T12 (P3): `stats --csv` pierde los `CR` de los finales de línea al pasar por la limpieza de la salida. | Test que compara los finales de línea del CSV del CLI con los de `focus.export`. | F2-T13 |
+| 7 | Revisión de F2-T12b (P2): la puerta solo exige los E2E si cambia `apps/web`; un cambio en `packages/` que la web muestra depende de que el agente los ejecute. La CI los corre siempre antes de fusionar. | Medir cuánto tardan y decidir si `packages/api` y `packages/core` también los exigen, con su caso en `scripts/task.test.sh`. | F2-T17 |
+| 8 | Revisión de F2-T12b (P2): la imagen `dev` no lleva `jq`, así que la CI solo prueba que el vigilador falla cerrado; sus demás casos corren en el equipo. | Añadir `jq` a la imagen (con su fila en TRD §4) y que `repo.agent-guard` corra entero en la CI. | F2-T14 |
+| 9 | Revisión de F2-T12b (P2): el vigilador protege cualquier `.reviews/run/`, también si es una carpeta por encima del repo; en una copia que esté dentro de ella bloquea el trabajo normal. | Caso en `scripts/agent-guard.test.sh` desde una copia bajo `.reviews/run/`. | F2-T14 |
+| 10 | Revisión de F2-T12b (P2): `check` no ejecuta un test cuyo nombre lleve tildes, porque git escribe esa ruta entre comillas. | Caso en `scripts/task.test.sh` con `sesión.test.ts`; leer las rutas con `-z`. | F2-T14 |
+| 11 | Revisión de F2-T12b (P2): un import nuevo en un test que ya existía se da por bueno sin que lo mire otro agente, y puede cambiar sus mocks. | Caso en `scripts/task.test.sh`: solo un import añadido sale con 10. | F2-T14 |
+| 12 | Revisión de F2-T12b (P2): `check` y `e2e` corren sobre la carpeta viva; un cambio que se deshace antes de acabar no se detecta. | Ejecutarlos sobre una copia congelada, como la revisión, o aceptar el límite en TRD D82. | F2-T17 |
+| 13 | Revisión de F2-T12b (P2): si algo cambia el índice justo entre la última comparación y el commit, se avisa después de commitear. | Commitear con un índice propio y comprobarlo tras el formateador. | F2-T17 |
+| 14 | Revisión de F2-T12b (P2): `pre-push` corre sobre la carpeta viva, no sobre el commit fijado que se sube. | Caso en `scripts/task.test.sh`: cambiar de rama durante `pre-push` detiene la subida. | F2-T14 |
 
 ---
 

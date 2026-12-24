@@ -1,6 +1,8 @@
 # Spikes desechables y revisiones de Codex: nunca van al repo.
 .spikes/
 .reviews/
+# Permisos de Claude Code de cada persona; los agentes y el workflow sí van al repo.
+.claude/settings.local.json
 # Clon de la prueba de la CI (scripts/ci.test.sh).
 .ci-test/
 
