@@ -102,16 +102,30 @@ describe("foco board watch", () => {
     await w.create("Antes del corte");
     await w.upToDate(1_000);
     const first = w.connection();
-    const seen = first.received.flatMap((m) => (m.t === "event" ? [m.event] : []));
-    const last = seen.at(-1)!;
-    expect(last).toBeDefined();
     const channel = first.sent.find((m) => m.t === "sub")!;
+    const { rows } = (await s.db.execute(
+      `SELECT id FROM events WHERE board_id = '${channel.channel.slice("board:".length)}' ORDER BY id DESC LIMIT 1`,
+    )) as { rows: { id: string }[] };
+    const received = () =>
+      first.received.flatMap((m) =>
+        m.t === "event" && m.event.id === rows[0]!.id ? [m.event] : [],
+      );
+    // La tarea pudo verse por la relectura del arranque: hasta que llega su evento y se lee lo que
+    // pide, una lectura en camino traería también lo creado durante el corte.
+    await until(() => received().length > 0, "el último evento");
+    await Bun.sleep(300);
+    await until(() => w.me.quiet(300), "el final de las lecturas");
+    const last = received()[0]!;
 
     s.cut();
-    await w.create("Durante el corte");
-    await Bun.sleep(300);
-    expect(w.frame()).not.toContain("Durante el corte");
-    s.restore();
+    try {
+      await w.create("Durante el corte");
+      await Bun.sleep(300);
+      expect(w.frame()).not.toContain("Durante el corte");
+    } finally {
+      // Si falla, los tests siguientes no heredan el corte.
+      s.restore();
+    }
     await w.upToDate(15_000);
     expect(w.frame()).toContain("Durante el corte");
 

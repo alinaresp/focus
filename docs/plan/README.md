@@ -84,7 +84,7 @@ Se detiene y lo cuenta, sin commitear, si hay una duda de producto, la tarea nec
 
 Lo que un agente diga no basta: los pasos 4, 5 y 7 pasan por `scripts/task.sh`, que guarda sobre qué contenido pasaron las comprobaciones y Codex y no commitea otro. Sirve igual sin el workflow; `check` reparte los tests en paralelo y `stop` para lo que siga corriendo.
 
-- **Vigilador** (`scripts/agent-guard.sh`, hook en `.claude/settings.json`): mira cada orden de los dos agentes antes de ejecutarla y bloquea los atajos (commit o push directos, saltarse hooks, herramientas en el equipo, cambiar la propia puerta). No usa ningún modelo y de la sesión principal solo bloquea darse permiso para el PR. Necesita `jq` en el equipo.
+- **Vigilador** (`scripts/agent-guard.sh`, hook en `.claude/settings.json`): mira cada orden de los dos agentes antes de ejecutarla y bloquea los atajos (commit o push directos, saltarse hooks, herramientas en el equipo, cambiar la propia puerta). No usa ningún modelo y de la sesión principal solo bloquea darse permiso para el PR. Necesita `jq` en el equipo; la imagen `dev` ya lo lleva.
 - **Cerebro** ([lecciones.md](./lecciones.md)): lo que ya costó una ronda. `Explore` lo lee en cada tarea y pasa solo lo que aplica; al commitear se añade, si acaso, una lección.
 
 ## Formato de un plan

@@ -116,6 +116,9 @@ mark
 cp "$repo/packages/core/a.test.ts" "$repo/packages/core/c.spec.ts"
 expect "un .spec.ts también se ejecuta" 0 "comprobaciones en verde" check F2-T13
 grep -q "c.spec.ts" "$repo/calls" || { echo "FALLO: no ejecuta c.spec.ts" >&2; fails=1; }
+touch "$repo/packages/core/sesión.test.ts"
+expect "y uno con tilde en el nombre" 0 "comprobaciones en verde" check F2-T13
+grep -q "sesión.test.ts" "$repo/calls" || { echo "FALLO: no ejecuta sesión.test.ts" >&2; fails=1; }
 expect "y no deja commitear" 1 "falta la revisión" commit F2-T13
 printf '%s\n' '- [P2] Menor — a.ts:1' '- [P2] Menor — a.ts:1' > "$repo/fake-review"
 echo 1 > "$repo/fake-codex"
@@ -173,6 +176,9 @@ echo codigo2 >> "$repo/nuevo.ts"
 printf '\ntest("otro", () => {\n  expect(1).toBe(1);\n});\n' >> "$repo/packages/core/b.test.ts"
 expect "añadir casos no es debilitar" 0 "solo hay casos nuevos" tests-changed F2-T13
 cp "$repo/packages/core/b.test.ts" "$work/b"
+sed -i '1i import "./otros-mocks";' "$repo/packages/core/b.test.ts"
+expect "un import nuevo puede cambiar los tests que ya había" 10 "+import" tests-changed F2-T13
+cp "$work/b" "$repo/packages/core/b.test.ts"
 printf 'test.skip("x", () => {\n});\n' >> "$repo/packages/core/b.test.ts"
 expect "salvo que salten el test" 10 "+test.skip" tests-changed F2-T13
 cp "$work/b" "$repo/packages/core/b.test.ts"
@@ -213,6 +219,12 @@ echo 1 > "$repo/fake-check"
 expect "si falla una comprobación previa, no se sube" 1 "no se sube" pr fase-2/hito-3
 [ -z "$(git -C "$work/remoto.git" for-each-ref refs/heads/fase-2)" ] || { echo "FALLO: ha subido la rama" >&2; fails=1; }
 rm "$repo/fake-check"
+# Mientras corre pre-push, alguien cambia de rama: lo que pasó el control no es lo que se sube.
+cp "$repo/bin/docker" "$work/docker"
+sed -i '2i case "$*" in *pre-push*) git switch -qc otra; git commit -q --allow-empty -m otro ;; esac' "$repo/bin/docker"
+expect "si la carpeta cambia durante pre-push, no se sube" 1 "cambió" pr fase-2/hito-3
+[ -z "$(git -C "$work/remoto.git" for-each-ref refs/heads/fase-2)" ] || { echo "FALLO: ha subido la rama" >&2; fails=1; }
+cp "$work/docker" "$repo/bin/docker"; git -C "$repo" switch -q fase-2/hito-3
 expect "el permiso es de una rama, no de la activa" 1 "autorizada" pr fase-2/hito-4
 expect "con todo cerrado sube solo su rama y abre el PR" 0 "PR abierto" pr fase-2/hito-3
 refs="$(git -C "$work/remoto.git" for-each-ref --format='%(refname)' | tr '\n' ' ')"

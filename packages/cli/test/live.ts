@@ -108,8 +108,22 @@ export async function setUpLive() {
   async function at(who: Parameters<typeof s.issue>[0], options: Partial<Io> = {}) {
     const issued = await s.issue(who);
     const env = { FOCO_URL: url, FOCO_TOKEN: issued.value, FOCO_WORKSPACE: "FOC" };
+    /** Sus peticiones en marcha y cuándo acabó la última. */
+    let asking = 0;
+    let askedAt = 0;
+    const fetch: Io["fetch"] = async (request) => {
+      asking += 1;
+      try {
+        return await s.handler(request);
+      } finally {
+        asking -= 1;
+        askedAt = performance.now();
+      }
+    };
     return {
-      ...s.machine({ env, sleep: processIo().sleep, ...options }),
+      ...s.machine({ env, sleep: processIo().sleep, fetch, ...options }),
+      /** No pregunta nada a la API desde hace `ms`. */
+      quiet: (ms: number) => asking === 0 && performance.now() - askedAt > ms,
       env,
       value: issued.value,
       tokenId: issued.token.tokenId,

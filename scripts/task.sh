@@ -131,8 +131,9 @@ do_check() {
   # resto, aparte. Más procesos saturan el equipo y hacen fallar los tests que miden tiempos.
   # Los mismos nombres que descubre `bun test`.
   local tests='[._](test|spec)\.[cm]?[jt]sx?$'
-  mapfile -t core < <(git ls-files -co --exclude-standard -- packages/core | grep -E "$tests")
-  mapfile -t rest < <(git ls-files -co --exclude-standard -- . ':!packages/core' | grep -E "$tests")
+  # Con -z: sin él, git escribe entre comillas una ruta con tildes.
+  mapfile -d '' -t core < <(git ls-files -z -co --exclude-standard -- packages/core | grep -zE "$tests")
+  mapfile -d '' -t rest < <(git ls-files -z -co --exclude-standard -- . ':!packages/core' | grep -zE "$tests")
   local -a heavy=() light=() present=()
   local file
   for file in "${rest[@]}"; do
@@ -244,10 +245,13 @@ do_pr() {
   # Los hooks usan el Bun del contenedor, que no tiene la sesión de GitHub: pre-push corre allí y el
   # push, desde el equipo, no lo repite.
   dc bunx lefthook run pre-push || die "no se sube: falla pre-push"
+  # pre-push corre sobre la carpeta: solo vale si sigue siendo el commit que se sube.
+  [ "$(git rev-parse HEAD)" = "$sha" ] && [ "$(git branch --show-current)" = "$branch" ] && [ -z "$(git status --porcelain)" ] \
+    || die "no se sube: la carpeta cambió durante las comprobaciones"
   # El permiso vale una vez, y pudo retirarse mientras tanto.
   permitted || die "el permiso del autor ya no está"
   rm -f "$run/pr-allowed"
-  # El commit que se validó, aunque entretanto la rama activa sea otra o haya avanzado.
+  # El commit que se validó, aunque la rama avance justo ahora.
   LEFTHOOK=0 git push -q origin "$sha:refs/heads/$branch"
   git branch -q --set-upstream-to="origin/$branch" "$branch"
   url="$(open_pr)"
@@ -309,18 +313,18 @@ case "$action" in
     now="$(tree tests)"
     [ "$now" != "$(cat "$run/red.$task")" ] || { echo "tests intactos"; exit 0; }
     changes="$(git diff --no-renames "$(cat "$run/red.$task")" "$now")"
-    # Solo se da por bueno lo que se reconoce como casos nuevos: archivos nuevos, imports y bloques que
-    # empiezan en test( y se cierran, sin nada que los salte. Una línea suelta dentro de un test la mira alguien.
+    # Solo se da por bueno lo que se reconoce como casos nuevos: archivos nuevos y bloques que
+    # empiezan en test( y se cierran, sin nada que los salte. Un import (puede cambiar los mocks de los demás)
+    # o una línea suelta dentro de un test los mira alguien.
     if git diff --no-renames -U0 "$(cat "$run/red.$task")" "$now" | awk '
-      function close_hunk() { if (lines && !fresh && !imports && !(opens && shuts)) bad = 1; lines = 0 }
+      function close_hunk() { if (lines && !fresh && !(opens && shuts)) bad = 1; lines = 0 }
       /^diff / { close_hunk(); fresh = 0; body = 0; next }
       !body && /^new file/ { fresh = 1 }
       !body && /^(deleted file|old mode)/ { bad = 1 }
-      /^@@/ { close_hunk(); body = 1; imports = 1; next }
+      /^@@/ { close_hunk(); body = 1; next }
       body && /^-/ { bad = 1 }
       body && /^\+[ \t]*[^ \t]/ {
         if (!lines++) opens = /^\+[ \t]*(test|it|describe)(\.each)?\(/
-        if (!/^\+import /) imports = 0
         shuts = /^\+[ \t]*\}\);$/
       }
       END { close_hunk(); exit bad }' && ! grep -qE '^\+.*(\b(skip|todo|only|skipIf|todoIf|failing)\b|^\+\s*return;)' <<< "$changes"; then

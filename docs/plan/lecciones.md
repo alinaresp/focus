@@ -9,3 +9,5 @@
 - **Codex:** no puede ejecutar los tests (no ve Docker): su «no se pudieron ejecutar» no es un hallazgo. Escribe su respuesta dos veces.
 - **Codex:** `osascript -e` pasa los argumentos a `on run argv` sin necesidad de `-`; el hallazgo que pide añadirlo es falso.
 - **CLI:** una lectura de estado que ya viajaba puede llegar después de un cambio local; ordena por lo que se pidió, no solo por `serverNow` (F2-T12).
+- **Commits:** `commit-msg` rechaza el pie `Co-Authored-By` y las líneas del cuerpo de más de 100 caracteres; no los pongas en `.git/<tarea>.msg` (F2-T12b, F2-T13).
+- **Tests en vivo:** antes de cortar una conexión, espera al último evento y a que acabe la lectura que provoca; y deshaz el corte en `finally`, o un fallo arrastra a los tests siguientes (F2-T13).

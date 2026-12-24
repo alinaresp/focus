@@ -172,6 +172,12 @@ prd: docs/PRD.md
 - **Tests primero:** `ws.token-auth-first-message` (desde el binario), `adv.cli.terminal-escapes` (eventos en vivo).
 - **Commit:** `feat(cli): ✨ foco board watch con el tablero en vivo`
 
+#### F2-T13b · Cerrar los huecos de la puerta y del vigilador
+- [x] Hecha
+- **Hace:** las filas 8 a 11 y 14 de §4: `jq` en la imagen `dev`, el vigilador solo protege su propio repo, `check` encuentra los tests con tildes, un import nuevo en un test pasa por otro agente y no se sube nada si la carpeta cambia durante `pre-push`. El vigilador deja de bloquear lecturas y llamadas normales a la puerta, vistas al hacer F2-T13. El test de `board watch` sin conexión deja de fallar según el momento (7 de 45 al variar cuándo llega el evento). La hace la sesión principal: los agentes no cambian su puerta.
+- **Tests primero:** `repo.task-gate`, `repo.agent-guard`.
+- **Commit:** `fix(repo): 🐛 cerrar los huecos de la puerta y del vigilador`
+
 #### F2-T14 · Binarios AOT por sistema operativo
 - [ ] Hecha
 - **Hace:** `bun run cli:build` y job de CI en matriz Linux, macOS y Windows con `bun build --compile --aot` (S1), adjuntando los binarios a cada release. Un job por sistema operativo, porque el AOT no compila para otro.
@@ -232,16 +238,19 @@ prd: docs/PRD.md
 | 5 | Revisión de F2-T12 (P3): con el sonido desactivado, el aviso de Windows puede sonar igual. | Caso en `notify.test.ts`: sin sonido, el aviso se pide en silencio. **Resuelto** (`silent`). | F2-T13 |
 | 6 | Revisión de F2-T12 (P3): `stats --csv` pierde los `CR` de los finales de línea al pasar por la limpieza de la salida. | Test que compara los finales de línea del CSV del CLI con los de `focus.export`. **Resuelto.** | F2-T13 |
 | 7 | Revisión de F2-T12b (P2): la puerta solo exige los E2E si cambia `apps/web`; un cambio en `packages/` que la web muestra depende de que el agente los ejecute. La CI los corre siempre antes de fusionar. | Medir cuánto tardan y decidir si `packages/api` y `packages/core` también los exigen, con su caso en `scripts/task.test.sh`. | F2-T17 |
-| 8 | Revisión de F2-T12b (P2): la imagen `dev` no lleva `jq`, así que la CI solo prueba que el vigilador falla cerrado; sus demás casos corren en el equipo. | Añadir `jq` a la imagen (con su fila en TRD §4) y que `repo.agent-guard` corra entero en la CI. | F2-T14 |
-| 9 | Revisión de F2-T12b (P2): el vigilador protege cualquier `.reviews/run/`, también si es una carpeta por encima del repo; en una copia que esté dentro de ella bloquea el trabajo normal. | Caso en `scripts/agent-guard.test.sh` desde una copia bajo `.reviews/run/`. | F2-T14 |
-| 10 | Revisión de F2-T12b (P2): `check` no ejecuta un test cuyo nombre lleve tildes, porque git escribe esa ruta entre comillas. | Caso en `scripts/task.test.sh` con `sesión.test.ts`; leer las rutas con `-z`. | F2-T14 |
-| 11 | Revisión de F2-T12b (P2): un import nuevo en un test que ya existía se da por bueno sin que lo mire otro agente, y puede cambiar sus mocks. | Caso en `scripts/task.test.sh`: solo un import añadido sale con 10. | F2-T14 |
+| 8 | Revisión de F2-T12b (P2): la imagen `dev` no lleva `jq`, así que la CI solo prueba que el vigilador falla cerrado; sus demás casos corren en el equipo. | Añadir `jq` a la imagen (con su fila en TRD §4) y que `repo.agent-guard` corra entero en la CI. **Resuelto.** | F2-T13b |
+| 9 | Revisión de F2-T12b (P2): el vigilador protege cualquier `.reviews/run/`, también si es una carpeta por encima del repo; en una copia que esté dentro de ella bloquea el trabajo normal. | Caso en `scripts/agent-guard.test.sh` desde una copia bajo `.reviews/run/`. **Resuelto.** | F2-T13b |
+| 10 | Revisión de F2-T12b (P2): `check` no ejecuta un test cuyo nombre lleve tildes, porque git escribe esa ruta entre comillas. | Caso en `scripts/task.test.sh` con `sesión.test.ts`; leer las rutas con `-z`. **Resuelto.** | F2-T13b |
+| 11 | Revisión de F2-T12b (P2): un import nuevo en un test que ya existía se da por bueno sin que lo mire otro agente, y puede cambiar sus mocks. | Caso en `scripts/task.test.sh`: solo un import añadido sale con 10. **Resuelto.** | F2-T13b |
 | 12 | Revisión de F2-T12b (P2): `check` y `e2e` corren sobre la carpeta viva; un cambio que se deshace antes de acabar no se detecta. | Ejecutarlos sobre una copia congelada, como la revisión, o aceptar el límite en TRD D82. | F2-T17 |
 | 13 | Revisión de F2-T12b (P2): si algo cambia el índice justo entre la última comparación y el commit, se avisa después de commitear. | Commitear con un índice propio y comprobarlo tras el formateador. | F2-T17 |
-| 14 | Revisión de F2-T12b (P2): `pre-push` corre sobre la carpeta viva, no sobre el commit fijado que se sube. | Caso en `scripts/task.test.sh`: cambiar de rama durante `pre-push` detiene la subida. | F2-T14 |
+| 14 | Revisión de F2-T12b (P2): `pre-push` corre sobre la carpeta viva, no sobre el commit fijado que se sube. | Caso en `scripts/task.test.sh`: cambiar de rama durante `pre-push` detiene la subida. **Resuelto.** | F2-T13b |
 | 15 | Revisión de F2-T13 (P2): `board watch` da el tablero por al día con `subscribed` aunque la relectura que pidió un `resync` no haya terminado; si `tasks.list` sigue fallando con el socket sano, se ve lo viejo sin aviso (TRD D83). | Caso en `board-watch.test.ts`: `resync` con `tasks.list` fallando; no se quita «Sin conexión» ni se dibuja como al día hasta leer. | F2-T14 |
 | 16 | Revisión de F2-T13 (P2): la respuesta tardía de una pausa o reanudación puede pisar un estado más nuevo que ya trajo una lectura posterior (otro cliente reanudó). | Caso en `pomodoro.test.ts`: retener la respuesta de la pausa, reanudar desde otro cliente y leer; al llegar la respuesta, sigue reanudado. | F2-T14 |
 | 17 | Revisión de F2-T13 (P3): al renombrar el tablero o su proyecto, la cabecera de `board watch` conserva el nombre del arranque. | Caso en `board-watch.test.ts`: renombrar el tablero mientras se mira y comprobar la cabecera. | F2-T14 |
+| 18 | Revisión de F2-T13b (P2): un cambio que se hace y se deshace mientras corre `pre-push` no se detecta. | Con la fila 12: `pre-push` sobre una copia del commit que se sube, o aceptar el límite en TRD D82. | F2-T17 |
+| 19 | Revisión de F2-T13b (P2): en una copia dentro de `.reviews/run/`, el vigilador aún bloquea las órdenes de Bash que escriben con ruta absoluta. | Caso de Bash en `scripts/agent-guard.test.sh` desde esa copia. | F2-T17 |
+| 20 | Revisión de F2-T13b (P2): el test de `board watch` sin conexión espera 300 ms sin lecturas, no la lectura que provoca el evento; con mucha carga podría volver a fallar. | Esperar a una lectura que empiece después de recibir el evento. | F2-T17 |
 
 ---
 

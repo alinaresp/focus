@@ -160,6 +160,7 @@ Versiones verificadas en npm el 2026-12-20 desde el contenedor de desarrollo. **
 | E2E | Playwright + `@axe-core/playwright` + Lighthouse CI (`@lhci/cli`) | 1.66.x / 4.14.x / 0.18.x | Cypress | Emulación táctil y accesibilidad. |
 | Hooks de git | lefthook | 2.3.x | husky | `bun lint --staged` y `bun fmt --staged`. |
 | Secretos | gitleaks (binario verificado en la imagen `dev`, que usan los hooks y la CI) | 8.30.x | — | Detecta `foco_pat_` en commits y grabaciones. |
+| Vigilador de agentes | jq (paquete de Debian en la imagen `dev`; en el equipo, el del sistema) | 1.6 o posterior | `grep` sobre el JSON (se rompe con comillas escapadas); un script de Bun (arranca un contenedor en cada orden) | Lee la orden que recibe el hook (D82); en la imagen, para que la CI ejecute todos sus tests. |
 | Logs | pino | 10.4.x | winston | JSON estructurado; funciona en Bun. |
 | Errores | Sentry (opcional) | 11.28.x | — | Se activa con `SENTRY_DSN`. |
 | Despliegue | Coolify en el VPS, Docker Compose desde GitHub | — | Railway, Fly | Fijo por decisión del autor. |

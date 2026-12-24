@@ -10,26 +10,27 @@ block() { echo "Vigilador: $*" >&2; exit 2; }
 if ! command -v jq > /dev/null; then
   case "$input" in *'"agent_type"'*) block "falta jq en el equipo; avisa al autor" ;; *) exit 0 ;; esac
 fi
-field() { jq -r "$1 // empty" <<< "$input"; }
+repo="$(cd "$(dirname "$0")/.." && pwd -P)"
+# Todo en una lectura: el hook corre en cada orden. @sh entrecomilla cada valor.
+eval "$(jq -r '@sh "tool=\(.tool_name // "") agent=\(.agent_type // "") command=\(.tool_input.command // "" | tostring) file=\(.tool_input.file_path // .tool_input.notebook_path // "" | tostring)"' <<< "$input" \
+  || echo 'block "no entiendo la orden"')"
+[ -z "$file" ] || file="$(realpath -m -- "$file")"
 
 # El permiso para subir lo da el autor en su terminal, nunca un agente: tampoco la sesión principal.
-if [ "$(field .tool_name)" = Bash ] && field .tool_input.command | grep -E 'allow-pr|pr-allowed' > /dev/null; then
+if [ "$tool" = Bash ] && grep -E 'allow-pr|pr-allowed' <<< "$command" > /dev/null; then
   block "el permiso del PR solo lo da el autor, en su terminal: scripts/task.sh allow-pr <rama>"
 fi
-case "$(field .tool_name)" in
+case "$tool" in
   Edit | Write | NotebookEdit)
-    case "$(realpath -m -- "$(field '.tool_input.file_path // .tool_input.notebook_path')")" in
-      */.reviews/run/*) block "lo que hay en .reviews/run solo lo escribe scripts/task.sh" ;;
+    case "$file" in
+      "$repo"/.reviews/run/*) block "lo que hay en .reviews/run solo lo escribe scripts/task.sh" ;;
     esac
     ;;
 esac
-agent="$(field .agent_type)" || exit 0
 case "$agent" in Explore | coder) ;; *) exit 0 ;; esac
-repo="$(cd "$(dirname "$0")/.." && pwd -P)"
 
-case "$(field .tool_name)" in
+case "$tool" in
   Bash)
-    command="$(field .tool_input.command)"
     has() { grep -qE -- "$1" <<< "$command"; }
     start='(^|[;&|(`]|\b(then|do|else)) *'
     has "\\bgit( +-[^ ]+( +[^ -][^ ]*)?)* +(add|rm|mv|apply|am|update-index|read-tree|commit|push|reset|clean|stash|rebase|merge|checkout|switch|restore|update-ref|config|tag|cherry-pick|revert)\\b" \
@@ -43,17 +44,19 @@ case "$(field .tool_name)" in
       block "eso corre en el contenedor: docker compose -f compose.dev.yml exec -T dev …"
     fi
     has 'docker +compose.* down\b|docker +(volume|system) +(rm|prune)' && block "no se borra el entorno del autor"
+    # Descartar la salida o llamar a un paso de la puerta no la cambia.
+    command="$(sed -E 's#[0-9&]*> *(/dev/null|&[0-9])##g
+      s#(^|[;&|] *)(bash +)?scripts/task\.sh +(status|red|tests-changed|check|e2e|review|commit|pr|ci|stop)\b#\1#g' <<< "$command")"
     has '(>|\btee\b|\bsed +-i|\brm\b|\bmv\b|\bcp\b).*(scripts/(task|agent-guard)|\.claude/|\.reviews/run|lefthook\.yml|\.gitleaks\.toml)' \
       && block "los agentes no cambian su propia puerta"
     if [ "$agent" = Explore ]; then
       has "${start}(rm|mv|cp|tee|touch|mkdir|truncate|dd|chmod|ln|sed +-i)\\b" && block "Explore es de solo lectura"
-      has '[^0-9&=-]>{1,2} *[A-Za-z./~$"]' && ! has '> */dev/null' && block "Explore es de solo lectura"
+      has '[^0-9&=-]>{1,2} *[A-Za-z./~$"]' && block "Explore es de solo lectura"
     fi
     ;;
   Edit | Write | NotebookEdit)
     [ "$agent" = Explore ] && block "Explore es de solo lectura"
-    path="$(realpath -m -- "$(field '.tool_input.file_path // .tool_input.notebook_path')")"
-    case "$path" in
+    case "$file" in
       "$repo"/.reviews/pr-*.md | "$repo"/.git/F*.msg) ;;
       "$repo"/scripts/task.sh | "$repo"/scripts/agent-guard.sh | "$repo"/.claude/* | "$repo"/.reviews/* | "$repo"/.git/* \
         | "$repo"/lefthook.yml | "$repo"/.gitleaks.toml) block "los agentes no cambian su propia puerta" ;;
