@@ -285,6 +285,45 @@ chmod -R u+w "$r"; rm -rf "$r"
 r="$(new_repo)"; rm -rf "$r/.git"; echo "gitdir: /no/existe" > "$r/.git"
 expect "git roto" git-error "$r"
 
+# Artefactos de una release (F2-T14): `check-secrets.sh <carpeta>` analiza lo que se va a adjuntar.
+# gitleaks puede saltarse un ejecutable por su cabecera: un token dentro de uno debe detectarse igual.
+binary() {   # binary <archivo> <cabecera> [texto escondido]
+  { printf "$2"; head -c 4096 /dev/zero; printf '%s' "${3:-}"; head -c 4096 /dev/zero; } > "$1"
+}
+artifacts() {   # artifacts <nombre> <pass|leak|refused> <carpeta>
+  local name="$1" want="$2" dir="$3" r out rc=0 got="otro fallo"
+  r="$(new_repo)"
+  out="$(bash "$r/scripts/check-secrets.sh" "$dir" 2>&1)" || rc=$?
+  if grep -E "leaks found: [1-9]" <<< "$out" > /dev/null; then
+    [ "$rc" -eq 0 ] || got=leak
+  elif [ "$rc" -eq 0 ]; then
+    got=pass
+  else
+    got=refused
+  fi
+  if [ "$got" = "$want" ]; then
+    echo "ok: $name"
+  else
+    echo "FALLO: $name (se esperaba $want y dio $got)" >&2
+    printf '%s\n' "$out" | tail -n 5 >&2
+    fails=$((fails + 1))
+  fi
+  rm -rf "$r"
+}
+for format in 'ELF:\x7fELF\x02\x01\x01' 'Mach-O:\xcf\xfa\xed\xfe' 'PE:MZ\x90\x00'; do
+  a="$(mktemp -d)"; binary "$a/foco" "${format#*:}" "$(new_token)"
+  artifacts "token escondido en un artefacto ${format%%:*}" leak "$a"
+  rm -rf "$a"
+  a="$(mktemp -d)"; binary "$a/foco" "${format#*:}"
+  artifacts "artefacto ${format%%:*} limpio" pass "$a"
+  rm -rf "$a"
+done
+# Sin artefactos no se ha analizado nada: no vale como limpio.
+a="$(mktemp -d)"
+artifacts "carpeta de artefactos vacía" refused "$a"
+artifacts "carpeta de artefactos que no existe" refused "$a/no-esta"
+rm -rf "$a"
+
 wait
 for n in $(seq "$cases"); do
   cat "$results/$n"

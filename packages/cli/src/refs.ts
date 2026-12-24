@@ -84,14 +84,15 @@ export async function workspaceIdOf(session: Session): Promise<string> {
 }
 
 /** El workspace activo con su estructura. */
-export async function structureOf(session: Session): Promise<Structure> {
+export async function structureOf(session: Session, signal?: AbortSignal): Promise<Structure> {
   const key = session.workspace;
   if (key === null) throw noWorkspace();
   const missing = `No existe el workspace ${key} o no tienes acceso.`;
-  const list = await session.read((api) => api.workspaces.list.query(), missing);
+  const options = signal ? { signal } : {};
+  const list = await session.read((api) => api.workspaces.list.query(undefined, options), missing);
   const slug = list.find((workspace) => workspace.key === key)?.slug;
   if (slug === undefined) throw new CliError(EXIT.notFound, missing, "not_found");
-  return session.read((api) => api.workspaces.structure.query({ slug }), missing);
+  return session.read((api) => api.workspaces.structure.query({ slug }, options), missing);
 }
 
 export const boardsOf = (structure: Structure): Board[] =>

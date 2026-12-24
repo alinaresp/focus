@@ -179,9 +179,10 @@ prd: docs/PRD.md
 - **Commit:** `fix(repo): 🐛 cerrar los huecos de la puerta y del vigilador`
 
 #### F2-T14 · Binarios AOT por sistema operativo
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `bun run cli:build` y job de CI en matriz Linux, macOS y Windows con `bun build --compile --aot` (S1), adjuntando los binarios a cada release. Un job por sistema operativo, porque el AOT no compila para otro.
 - **Tests primero:** `adv.cli.token-never-in-output` (contra cada binario compilado), `repo.no-secrets-in-history` (artefactos).
+- **Sin comprobar:** los runners de macOS y Windows y el adjuntado a una release no se pueden probar en local; se ven en la primera subida, que hace el autor. En local solo se ha compilado y probado el binario de Linux.
 - **Commit:** `ci(cli): 👷 compilar foco con AOT en Linux, macOS y Windows`
 
 **Listo cuando:** T10–T14 marcadas; los tests de las tareas del hito en verde, también contra los binarios compilados; la CI produce el binario de Linux, macOS y Windows.
@@ -245,12 +246,15 @@ prd: docs/PRD.md
 | 12 | Revisión de F2-T12b (P2): `check` y `e2e` corren sobre la carpeta viva; un cambio que se deshace antes de acabar no se detecta. | Ejecutarlos sobre una copia congelada, como la revisión, o aceptar el límite en TRD D82. | F2-T17 |
 | 13 | Revisión de F2-T12b (P2): si algo cambia el índice justo entre la última comparación y el commit, se avisa después de commitear. | Commitear con un índice propio y comprobarlo tras el formateador. | F2-T17 |
 | 14 | Revisión de F2-T12b (P2): `pre-push` corre sobre la carpeta viva, no sobre el commit fijado que se sube. | Caso en `scripts/task.test.sh`: cambiar de rama durante `pre-push` detiene la subida. **Resuelto.** | F2-T13b |
-| 15 | Revisión de F2-T13 (P2): `board watch` da el tablero por al día con `subscribed` aunque la relectura que pidió un `resync` no haya terminado; si `tasks.list` sigue fallando con el socket sano, se ve lo viejo sin aviso (TRD D83). | Caso en `board-watch.test.ts`: `resync` con `tasks.list` fallando; no se quita «Sin conexión» ni se dibuja como al día hasta leer. | F2-T14 |
-| 16 | Revisión de F2-T13 (P2): la respuesta tardía de una pausa o reanudación puede pisar un estado más nuevo que ya trajo una lectura posterior (otro cliente reanudó). | Caso en `pomodoro.test.ts`: retener la respuesta de la pausa, reanudar desde otro cliente y leer; al llegar la respuesta, sigue reanudado. | F2-T14 |
-| 17 | Revisión de F2-T13 (P3): al renombrar el tablero o su proyecto, la cabecera de `board watch` conserva el nombre del arranque. | Caso en `board-watch.test.ts`: renombrar el tablero mientras se mira y comprobar la cabecera. | F2-T14 |
+| 15 | Revisión de F2-T13 (P2): `board watch` da el tablero por al día con `subscribed` aunque la relectura que pidió un `resync` no haya terminado; si `tasks.list` sigue fallando con el socket sano, se ve lo viejo sin aviso (TRD D83). | Caso en `board-watch.test.ts`: `resync` con `tasks.list` fallando; no se quita «Sin conexión» ni se dibuja como al día hasta leer. **Resuelto.** | F2-T14 |
+| 16 | Revisión de F2-T13 (P2): la respuesta tardía de una pausa o reanudación puede pisar un estado más nuevo que ya trajo una lectura posterior (otro cliente reanudó). | Caso en `pomodoro.test.ts`: retener la respuesta de la pausa, reanudar desde otro cliente y leer; al llegar la respuesta, sigue reanudado. **Resuelto.** | F2-T14 |
+| 17 | Revisión de F2-T13 (P3): al renombrar el tablero o su proyecto, la cabecera de `board watch` conserva el nombre del arranque. | Caso en `board-watch.test.ts`: renombrar el tablero mientras se mira y comprobar la cabecera. **Resuelto** para el tablero; el proyecto, en la fila 21. | F2-T14 |
 | 18 | Revisión de F2-T13b (P2): un cambio que se hace y se deshace mientras corre `pre-push` no se detecta. | Con la fila 12: `pre-push` sobre una copia del commit que se sube, o aceptar el límite en TRD D82. | F2-T17 |
 | 19 | Revisión de F2-T13b (P2): en una copia dentro de `.reviews/run/`, el vigilador aún bloquea las órdenes de Bash que escriben con ruta absoluta. | Caso de Bash en `scripts/agent-guard.test.sh` desde esa copia. | F2-T17 |
 | 20 | Revisión de F2-T13b (P2): el test de `board watch` sin conexión espera 300 ms sin lecturas, no la lectura que provoca el evento; con mucha carga podría volver a fallar. | Esperar a una lectura que empiece después de recibir el evento. | F2-T17 |
+| 21 | Revisión de F2-T14 (P3): `board watch` no se entera de que se renombra el proyecto si no cambia nada más: `project.renamed` va al canal del proyecto y solo escucha el del tablero. | Caso en `board-watch.test.ts`: renombrar solo el proyecto y comprobar la cabecera. | F2-T17 |
+| 22 | Revisión de F2-T14 (P2): el análisis del texto de un artefacto solo conserva ASCII de un byte; un secreto en UTF-16LE dentro de un ejecutable (Windows) no se detectaría antes de subirlo (TRD D84). | Caso en `scripts/check-secrets.test.sh`: un PE con un token en UTF-16LE se detecta; extraer y analizar también las cadenas anchas. | F2-T17 |
+| 23 | Revisión de F2-T14 (P2): cada relectura de `board watch` hace tres llamadas (`workspaces.list`, `workspaces.structure`, `tasks.list`); con unas cuatro relecturas por segundo agota en unos 50 s la cuota de 600 por minuto del token (TRD §9) y muestra «Sin conexión» con el socket sano. | Caso en `board-watch.test.ts`: contar las llamadas de una ráfaga de eventos; traer los nombres de la cabecera con la lectura del tablero o releerlos aparte de los eventos de tarea. | F2-T17 |
 
 ---
 

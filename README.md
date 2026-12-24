@@ -142,7 +142,9 @@ Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WOR
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada PR y en cada push a `develop` y `main`. Tiene un job por comprobación: `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets` (historial completo), `e2e`, `images` (con la restauración de ida y vuelta) y, en los PR, `commits` (el mensaje de cada commit del PR). Cada job llama a `scripts/ci.sh` sobre el mismo contenedor `dev` que en local.
 
-Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una regla para `develop` y otra para `main` con **Require status checks to pass**, **Require branches to be up to date before merging** (un PR se prueba contra la base actual, no contra la que tenía) y esos nueve checks marcados como obligatorios.
+Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una regla para `develop` y otra para `main` con **Require status checks to pass**, **Require branches to be up to date before merging** (un PR se prueba contra la base actual, no contra la que tenía) y esos nueve checks y los tres `binario (…)` marcados como obligatorios.
+
+[`.github/workflows/binaries.yml`](.github/workflows/binaries.yml) compila `foco` y prueba el binario en Linux, macOS y Windows, sin el contenedor `dev` ([TRD D84](docs/TRD.md#15-decisiones)), en cada PR y al publicar una release, a la que adjunta los tres después de buscar secretos en ellos.
 
 ## Despliegue en Coolify
 

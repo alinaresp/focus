@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { completeFocus, discardFocus, pauseFocus, startFocus, stopFocus } from "@foco/core";
+import {
+  completeFocus,
+  discardFocus,
+  pauseFocus,
+  resumeFocus,
+  startFocus,
+  stopFocus,
+} from "@foco/core";
 import { addSession, clearFocus, passMinutes, sessionsOf } from "../../core/test/focus";
 import { session } from "../../core/test/invitations";
 import { createPgTestDb } from "../../core/test/pg";
@@ -519,6 +526,57 @@ describe("hallazgos de F2-T12", () => {
     press("q");
     expect((await done).code).toBe(1);
     expect(await sessionsOf(s.db, me)).toMatchObject([{ status: "paused" }]);
+  });
+
+  test("la respuesta tardía de una pausa no pisa la reanudación que ya trajo una lectura", async () => {
+    const { screen, text, press } = fakeScreen();
+    const { io } = await s.loggedIn("member");
+    const held = Promise.withResolvers<void>();
+    let paused = false;
+    let delivered = false;
+    let frozen = false;
+    const { foco } = s.machine({
+      configDir: io.configDir,
+      screen,
+      fetch: async (request) => {
+        if (request.url.includes("focus.pause")) {
+          const response = await io.fetch(request);
+          const body = await response.text();
+          paused = true;
+          await held.promise;
+          delivered = true;
+          return new Response(body, response);
+        }
+        if (frozen && request.url.includes("focus.status")) {
+          // Ninguna lectura posterior corrige la pantalla.
+          return new Promise<Response>((_, reject) => {
+            const abort = () => reject(new DOMException("abortada", "AbortError"));
+            if (request.signal.aborted) abort();
+            else request.signal.addEventListener("abort", abort);
+          });
+        }
+        return io.fetch(request);
+      },
+    });
+    const drawnLast = (word: string, other: string) =>
+      text().lastIndexOf(`[p] ${word}`) > text().lastIndexOf(`[p] ${other}`);
+    const done = foco("pomodoro", "start", "--wait");
+    await until(() => text().includes("[p] pausar"));
+    press("p");
+    // La pausa ya está hecha y se ve por las lecturas, con su respuesta sin llegar.
+    await until(() => paused && drawnLast("reanudar", "pausar"));
+    // Otro cliente reanuda, y una lectura lo trae.
+    await resumeFocus(s.db, web());
+    await until(() => drawnLast("pausar", "reanudar"));
+    frozen = true;
+    await Bun.sleep(50);
+    held.resolve();
+    await until(() => delivered);
+    await Bun.sleep(400);
+    expect(drawnLast("pausar", "reanudar")).toBe(true);
+    press("q");
+    expect((await done).code).toBe(1);
+    expect(await sessionsOf(s.db, me)).toMatchObject([{ status: "running" }]);
   });
 
   test("stats --csv conserva los finales de línea de focus.export, sin dejar pasar controles", async () => {

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # repo.no-secrets-in-history: gitleaks detecta secretos plantados y el repo está limpio.
-# Uso (dentro del contenedor dev): bash scripts/check-secrets.sh
+# Uso (dentro del contenedor dev): bash scripts/check-secrets.sh            el repo y su historial
+#                                  bash scripts/check-secrets.sh <carpeta>  los artefactos de una release
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd -P)"   # ruta física, la misma que da realpath
@@ -40,7 +41,7 @@ scan() {
   shift 2
   gitleaks "$mode" "$dir" "$@" "${gl_opts[@]}" --exit-code 1
   [ "$mode" = "dir" ] || return 0
-  flat="$(mktemp -d -p "$work")"; mkdir "$flat/bare" "$flat/ext"
+  flat="$(mktemp -d "$work/flat.XXXXXX")"; mkdir "$flat/bare" "$flat/ext"
   find "$dir" -type f -print0 > "$flat.list"   # a un archivo: un fallo de find corta el script
   while IFS= read -r -d '' f; do
     n=$((n + 1)); ext=""
@@ -81,6 +82,28 @@ expect_leak() {
 # Un token suelto, como aparecería en una grabación de terminal, sin asignación alrededor.
 expect_leak foco-personal-token "\$ foco auth login  ->  $token"
 expect_leak aws-access-token "aws_access_key_id = $aws_id"
+
+# Con una carpeta se analiza lo que se va a adjuntar a una release, y nada más.
+if [ $# -gt 0 ]; then
+  [ -d "$1" ] || { echo "FALLO: no existe la carpeta de artefactos $1" >&2; exit 1; }
+  mkdir -p "$work/text"
+  find "$1" -type f -print0 > "$work/artifacts"
+  n=0
+  # gitleaks se salta los ejecutables por su cabecera: de cada archivo se analiza además su texto.
+  while IFS= read -r -d '' f; do
+    n=$((n + 1))
+    # La línea vacía del principio: un texto que empiece por «MZ» también se tomaría por ejecutable.
+    { echo && LC_ALL=C tr -c '\11\12\40-\176' '\n' < "$f"; } > "$work/text/$n.txt" \
+      || { echo "FALLO: no se puede leer el artefacto $f" >&2; exit 1; }
+  done < "$work/artifacts"
+  [ "$n" -gt 0 ] || { echo "FALLO: no hay artefactos en $1" >&2; exit 1; }
+  phase "artefactos"
+  scan dir "$1"
+  phase "texto de los artefactos"
+  scan dir "$work/text"
+  echo "ok: sin secretos en los artefactos"
+  exit 0
+fi
 
 # Se copia aparte solo lo que git ve, para que lo ignorado (.spikes/, node_modules/) no cuente
 # y el config no necesite exclusiones, que también se aplicarían al historial.

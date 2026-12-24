@@ -15,6 +15,7 @@
     "db:seed": "bun run --filter @foco/core db:seed",
     "db:auth-schema": "bun run --filter @foco/core db:auth-schema",
     "build": "bun run --filter '@foco/web' build",
+    "cli:build": "bun build --compile --aot --no-compile-autoload-dotenv --no-compile-autoload-bunfig --external react-devtools-core packages/cli/src/main.ts --outfile dist/foco",
     "check-contrast": "bun scripts/check-contrast.ts",
     "test:e2e": "bun scripts/e2e.ts"
   },

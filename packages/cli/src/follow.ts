@@ -37,6 +37,10 @@ export interface Follower {
   leave(): void;
 }
 
+/** Entre estados manda la hora del servidor, entera: trae microsegundos, que `Date.parse` pierde. */
+const olderThan = (state: FocusState, seen: FocusState) =>
+  Temporal.Instant.compare(state.serverNow, seen.serverNow) < 0;
+
 export function follow(io: Io, session: Session, first: FocusState): Follower {
   const followed = first.session;
   if (followed === null) throw new Error("no hay sesión que seguir");
@@ -92,9 +96,7 @@ export function follow(io: Io, session: Session, first: FocusState): Follower {
         const sent = version;
         const state = await session.focus((api) => api.focus.status.query(undefined, { signal }));
         failures = 0;
-        // Entre lecturas manda la hora del servidor.
-        const older = Date.parse(state.serverNow) < Date.parse(view.state.serverNow);
-        if (sent === version && !older) take(state);
+        if (sent === version && !olderThan(state, view.state)) take(state);
       } catch (error) {
         // Al dejar de mirar se corta también lo que estaba preguntando.
         if (closing.signal.aborted) return;
@@ -118,7 +120,9 @@ export function follow(io: Io, session: Session, first: FocusState): Follower {
       if (order < applied) return;
       applied = order;
       show({ problem: null });
-      take(state);
+      // Una lectura posterior pudo traer ya lo que otro cliente hizo después: la sesión no vuelve atrás.
+      // Que ha terminado sí se atiende siempre.
+      if (!olderThan(state, view.state) || state.session?.id !== id) take(state);
     } catch (error) {
       if (!(error instanceof CliError)) throw error;
       if ([EXIT.unauthenticated, EXIT.forbidden].some((code) => code === error.exitCode)) {

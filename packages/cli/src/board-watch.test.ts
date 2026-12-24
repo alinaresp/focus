@@ -1,8 +1,9 @@
 // `foco board watch` (F2-T13, FLUJO §14, TRD §8): la API, el worker y el socket de verdad.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { removeMember, revokeToken } from "@foco/core";
+import { removeMember, renameBoard, renameProject, revokeToken } from "@foco/core";
 import { fileURLToPath } from "node:url";
 import { session } from "../../core/test/invitations";
+import { compiledBinary } from "../test/binary";
 import { setUpLive } from "../test/live";
 import { fakeScreen } from "../test/screen";
 
@@ -266,4 +267,145 @@ describe("adv.cli.terminal-escapes", () => {
       await w.quit();
     }
   }, 30_000);
+});
+
+describe("foco board watch al día", () => {
+  test("tras un `resync`, sigue sin conexión hasta que consigue leer el tablero", async () => {
+    let failing = false;
+    let failed = 0;
+    const other = await s.at("member");
+    const terminal = fakeScreen(200);
+    const me = await s.at("member", {
+      screen: terminal.screen,
+      fetch: async (request) => {
+        if (failing && request.url.includes("tasks.list")) {
+          failed += 1;
+          throw new TypeError("sin red");
+        }
+        return s.handler(request);
+      },
+    });
+    const connected = s.connections.length;
+    const done = me.foco("board", "watch", "Tablero");
+    /** Lo último dibujado, desde la cabecera. */
+    const frame = () => {
+      const text = terminal.text();
+      return text.slice(Math.max(0, text.lastIndexOf(" / Tablero")));
+    };
+    await until(() => frame().includes("[q] salir"), "el tablero");
+    try {
+      failing = true;
+      s.cut();
+      await until(() => frame().includes("Sin conexión"), `el aviso en:\n${frame()}`);
+      const made = await other.foco("task", "create", "--title", "Sin leer", "--board", "Tablero");
+      expect(made.code).toBe(0);
+      s.restore();
+      // Sin ningún evento recibido no hay desde dónde pedir: el worker contesta con `resync`.
+      const second = () => s.connections.slice(connected + 1).at(-1);
+      await until(
+        () => second()?.received.some(({ t }) => t === "subscribed") === true && failed > 0,
+        "la nueva suscripción y su lectura fallida",
+        15_000,
+      );
+      expect(second()!.received.map(({ t }) => t)).toContain("resync");
+      await Bun.sleep(500);
+      expect(frame()).toContain("Sin conexión");
+      expect(frame()).not.toContain("Sin leer");
+
+      failing = false;
+      await until(
+        () => frame().includes("Sin leer") && !frame().includes("Sin conexión"),
+        `el tablero al día en:\n${frame()}`,
+        20_000,
+      );
+    } finally {
+      failing = false;
+      s.restore();
+      terminal.press("q");
+      expect(await within(done)).toMatchObject({ code: 0 });
+    }
+  }, 60_000);
+
+  test("la cabecera sigue al tablero y a su proyecto cuando cambian de nombre", async () => {
+    const w = await watching();
+    await w.upToDate(5_000);
+    const { rows } = (await s.db.execute(
+      `SELECT b.id AS board, p.id AS project, p.name FROM boards b
+       JOIN projects p ON p.id = b.project_id JOIN organization o ON o.id = b.workspace_id
+       WHERE o.key = 'FOC' AND b.name = 'Tablero'`,
+    )) as { rows: { board: string; project: string; name: string }[] };
+    const { board, project, name } = rows[0]!;
+    const actor = session(s.world.people.owner);
+    /** La última cabecera dibujada es esta. */
+    const headed = (header: string) => {
+      const drawn = w.terminal.text();
+      const last = drawn.slice(drawn.lastIndexOf(" / ") - header.indexOf(" / "));
+      return last.startsWith(header);
+    };
+    expect(headed(`${name} / Tablero`)).toBe(true);
+    try {
+      await renameBoard(s.db, { actor, boardId: board, name: "Rebautizado" });
+      await until(
+        () => headed(`${name} / Rebautizado`),
+        `la cabecera con el tablero nuevo en:\n${w.terminal.text().slice(-600)}`,
+        2_000,
+      );
+      // El cambio de nombre del proyecto no llega al canal del tablero: vale con la lectura que
+      // provoca el siguiente evento.
+      await renameProject(s.db, { actor, projectId: project, name: "Otro proyecto" });
+      await w.create("Después de renombrar");
+      await until(
+        () => headed("Otro proyecto / Rebautizado"),
+        `la cabecera con el proyecto nuevo en:\n${w.terminal.text().slice(-600)}`,
+        5_000,
+      );
+    } finally {
+      await w.quit();
+      await renameBoard(s.db, { actor, boardId: board, name: "Tablero" });
+      await renameProject(s.db, { actor, projectId: project, name });
+    }
+  }, 30_000);
+});
+
+describe("ws.token-auth-first-message", () => {
+  test("desde el binario compilado: dibuja el tablero, con `auth` primero y el token solo ahí", async () => {
+    const compiled = await compiledBinary();
+    const me = await s.at("member");
+    const connected = s.connections.length;
+    let screen = "";
+    const decoder = new TextDecoder();
+    const binary = Bun.spawn([compiled, "board", "watch", "Tablero"], {
+      // Solo lo necesario, y sin Bun en el PATH.
+      env: {
+        ...me.env,
+        PATH: "",
+        HOME: me.io.configDir,
+        XDG_CONFIG_HOME: me.io.configDir,
+        TERM: "xterm-256color",
+      },
+      terminal: {
+        cols: 200,
+        rows: 40,
+        data: (_, data) => void (screen += decoder.decode(data, { stream: true })),
+      },
+    });
+    try {
+      let exited = false;
+      void binary.exited.then(() => (exited = true));
+      await until(
+        () => exited || Bun.stripANSI(screen).includes("Portada"),
+        `el tablero en:\n${screen}`,
+        15_000,
+      );
+      expect(Bun.stripANSI(screen)).toContain("Portada");
+      expect(s.connections[connected]!.sent[0]).toEqual({ t: "auth", token: me.value });
+      binary.terminal!.write("q");
+      expect(await within(binary.exited)).toBe(0);
+      expect(screen).not.toContain(me.value);
+    } finally {
+      binary.kill();
+      await binary.exited;
+      binary.terminal!.close();
+    }
+  }, 180_000);
 });

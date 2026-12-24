@@ -9,7 +9,7 @@ import { passing } from "./errors";
 import { dueText } from "./fields";
 import type { Io } from "./io";
 import { plain } from "./output";
-import type { Board } from "./refs";
+import { type Board, boardsOf, structureOf } from "./refs";
 import type { Session } from "./session";
 
 /** Los eventos seguidos se juntan en una lectura. */
@@ -84,9 +84,19 @@ export async function watchBoard(io: Io, session: Session, found: Board): Promis
   const leave = () => close(resolve);
   const fail = (error: unknown) => close(() => reject(error as Error));
 
+  // El tablero está al día si hay conexión y se ha leído después de lo último que la puso en duda: una
+  // suscripción o una lectura fallida (TRD D83).
+  let connected = true;
+  /** Cambios avisados; los que ya recoge lo dibujado; y los que hay que recoger para darlo por bueno. */
+  let changes = 0;
+  let drawn = 0;
+  let needed = 0;
+  const offline = () => !connected || drawn < needed;
+
   let stale = false;
   let reading = false;
   async function refresh(): Promise<void> {
+    changes += 1;
     stale = true;
     if (reading) return;
     reading = true;
@@ -95,12 +105,20 @@ export async function watchBoard(io: Io, session: Session, found: Board): Promis
       await io.sleep(wait, signal);
       if (signal.aborted) return;
       stale = false;
+      const sent = changes;
       try {
-        show({ board: await boardContent(session, found, signal) });
+        // Los nombres de la cabecera también cambian: se vuelven a leer con el tablero.
+        const boards = boardsOf(await structureOf(session, signal));
+        const named = boards.find(({ boardId }) => boardId === found.boardId) ?? found;
+        const board = await boardContent(session, named, signal);
+        drawn = sent;
+        show({ board, offline: offline() });
         wait = GATHER_MS;
       } catch (error) {
         if (!passing(error)) return fail(error);
         stale = true;
+        needed = changes;
+        show({ offline: offline() });
         wait = Math.min(MAX_RETRY_MS, Math.max(1_000, wait * 2));
       }
     }
@@ -116,7 +134,10 @@ export async function watchBoard(io: Io, session: Session, found: Board): Promis
     {
       changed: () => void refresh(),
       online: (yes) => {
-        show({ offline: !yes });
+        connected = yes;
+        // Con una lectura en camino (la de un `resync`), suscrito no es todavía al día.
+        if (yes && reading) needed = changes;
+        show({ offline: offline() });
         linked.resolve();
       },
     },
