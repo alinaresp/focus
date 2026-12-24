@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setUp, URL_FOCO } from "../test/support";
 import { loadCredentials } from "./credentials";
 import { masked } from "./io";
-import { guarded, json, plain, table } from "./output";
+import { block, guarded, json, plain, table } from "./output";
 import { withoutTokens } from "./tokens";
 
 let s: Awaited<ReturnType<typeof setUp>>;
@@ -122,6 +122,9 @@ describe("adv.cli.args-injection", () => {
     ]);
     const help = await foco("workspace", "--help");
     expect([help.code, help.err]).toEqual([0, ""]);
+    const options = await foco("task", "create", "--help");
+    expect(options.out).toContain("prioridad: none, low, medium, high,");
+    expect(options.out).not.toMatch(/choices|default/);
     expect(help.out).not.toMatch(/Usage|Options|Commands|display help|\[options\]|\[command\]/);
   });
 });
@@ -243,6 +246,18 @@ test("los textos de otros no mandan en la terminal", () => {
   const token = `foco_pat_${"b".repeat(43)}`;
   expect(withoutTokens(`a ${token}.`)).toBe("a foco_pat_bbbb….");
   const { io, seen } = s.machine();
+  // Partido por un color en cualquier punto, tampoco: ni al quitarlo ni al escaparlo.
+  for (let at = 1; at < token.length; at += 1) {
+    const split = `${token.slice(0, at)}\u001b[31m${token.slice(at)}`;
+    for (const shown of [withoutTokens(split), plain(split), block(split), json({ split })]) {
+      expect(shown).toContain("foco_pat_bbbb…");
+      expect(shown).not.toContain("bbbbb");
+    }
+    seen.err = "";
+    guarded(io).err(split);
+    expect(seen.err).toBe("foco_pat_bbbb…");
+  }
+  seen.err = "";
   guarded(io).out(token);
   guarded(io).err(token);
   expect([seen.out, seen.err]).toEqual(["foco_pat_bbbb…", "foco_pat_bbbb…"]);

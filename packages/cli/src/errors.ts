@@ -23,10 +23,61 @@ export class CliError extends Error {
   }
 }
 
+const FIELDS: Record<string, string> = {
+  title: "el título (de 1 a 200 caracteres)",
+  descriptionMd: "la descripción (hasta 20 000 caracteres)",
+  priority: "la prioridad",
+  startDate: "la fecha de inicio",
+  startTime: "la hora de inicio",
+  dueDate: "la fecha de vencimiento",
+  dueTime: "la hora de vencimiento",
+  estimateMinutes: "la estimación (minutos, de 0 a 60 000)",
+};
+
+/** Lo que impide un cambio, por el código que da la API. */
+const REASONS: Record<string, string> = {
+  project_archived: "El proyecto está archivado: solo se puede leer.",
+  task_trashed: "La tarea está en la papelera: restáurala antes.",
+  parent_trashed: "Su tarea padre está en la papelera: restaura esa y volverá con ella.",
+  column_required: "Ese tablero no tiene una columna equivalente: elige una con --column.",
+  same_board: "La tarea ya está en ese tablero.",
+  subtask_follows_parent: "Una subtarea va con su padre: transfiere la tarea padre.",
+  parent_is_subtask: "Una subtarea no puede tener subtareas.",
+  start_time_needs_date: "Una hora de inicio necesita su fecha.",
+  due_time_needs_date: "Una hora de vencimiento necesita su fecha.",
+  start_after_due: "La tarea empezaría después de vencer.",
+  name_invalid: "El nombre no vale: está vacío, es demasiado largo o lleva caracteres de control.",
+  tag_exists: "Ya hay un tag con ese nombre.",
+  no_changes: "No hay nada que cambiar.",
+};
+
+function explained(data: PublicData): string | undefined {
+  if (typeof data.reason !== "string") return undefined;
+  if (data.reason === "task_invalid" && Array.isArray(data.fields)) {
+    const named = [...new Set(data.fields.map((field) => FIELDS[String(field)] ?? "un dato"))];
+    return `No vale ${named.join(" ni ")}.`;
+  }
+  return REASONS[data.reason];
+}
+
 interface PublicData {
   code?: unknown;
   reason?: unknown;
+  fields?: unknown;
   retryAfterSeconds?: unknown;
+}
+
+/** Un «no se puede» que el CLI ya sabe sin intentarlo, dicho igual que si lo dijera la API. */
+export function fromReason(reason: string, scope?: string): CliError {
+  const known = REASONS[reason];
+  if (known !== undefined) return new CliError(EXIT.unexpected, known, reason);
+  return new CliError(
+    EXIT.forbidden,
+    reason === "scope_missing" && scope !== undefined
+      ? `Tu token no tiene el scope ${scope}.`
+      : "No tienes permiso para hacer esto.",
+    reason,
+  );
 }
 
 /** Un error de la API. `scope` es el que pedía el comando y `missing`, qué decir si algo no existe. */
@@ -54,9 +105,7 @@ export function fromApi(
         "token_invalid",
       );
     case "FORBIDDEN":
-      return reason === "scope_missing" && context.scope !== undefined
-        ? new CliError(EXIT.forbidden, `Tu token no tiene el scope ${context.scope}.`, reason)
-        : new CliError(EXIT.forbidden, "No tienes permiso para hacer esto.", reason ?? "forbidden");
+      return fromReason(reason ?? "forbidden", context.scope);
     case "NOT_FOUND":
       return new CliError(
         EXIT.notFound,
@@ -64,7 +113,11 @@ export function fromApi(
         "not_found",
       );
     case "BAD_REQUEST":
-      return new CliError(EXIT.usage, "Los datos no son válidos.", reason ?? "invalid");
+      return new CliError(
+        EXIT.usage,
+        explained(data) ?? "Los datos no son válidos.",
+        reason ?? "invalid",
+      );
     case "TOO_MANY_REQUESTS": {
       const wait =
         typeof data.retryAfterSeconds === "number" ? ` Espera ${data.retryAfterSeconds} s.` : "";
@@ -73,7 +126,7 @@ export function fromApi(
     case "CONFLICT":
       return new CliError(
         EXIT.unexpected,
-        "No se ha podido guardar: algo ha cambiado. Inténtalo otra vez.",
+        explained(data) ?? "No se ha podido guardar: algo ha cambiado. Inténtalo otra vez.",
         reason ?? "conflict",
       );
     case undefined:
@@ -96,6 +149,7 @@ export function fromApi(
 /** Los errores de uso de commander, en español; citan lo que se escribió, como hace él. */
 export function fromCommander(error: CommanderError): CliError {
   const cited = /'([^']*)'/.exec(error.message)?.[1];
+  const choices = /Allowed choices are ([^.]*)\./.exec(error.message)?.[1];
   const of = cited === undefined ? "" : ` «${cited}»`;
   const message = {
     "commander.help": "Falta el comando.",
@@ -105,7 +159,8 @@ export function fromCommander(error: CommanderError): CliError {
     "commander.optionMissingArgument": `Falta el valor de la opción${of}.`,
     "commander.missingMandatoryOptionValue": `Falta la opción${of}.`,
     "commander.excessArguments": "Sobran argumentos.",
-    "commander.invalidArgument": `El valor${of} no vale.`,
+    "commander.conflictingOption": "Esas opciones no van juntas.",
+    "commander.invalidArgument": `No vale el valor de${of}.${choices === undefined ? "" : ` Puede ser: ${choices}.`}`,
   }[error.code];
   return new CliError(
     EXIT.usage,

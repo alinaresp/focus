@@ -1,8 +1,10 @@
 // Con qué servidor, token y workspace habla cada comando: las variables `FOCO_*` mandan sobre lo
 // guardado (TRD §10).
 import type { AppRouter } from "@foco/api";
+import type { Scope } from "@foco/core/token-forms";
 import { workspaceKey } from "@foco/core/workspace-forms";
 import { createTRPCClient, httpLink } from "@trpc/client";
+import type { inferRouterOutputs } from "@trpc/server";
 import { loadCredentials } from "./credentials";
 import { CliError, EXIT, fromApi } from "./errors";
 import type { Io } from "./io";
@@ -128,12 +130,13 @@ export function clientFor(io: Io, { url, token, workspace }: Connection) {
   });
 }
 export type Client = ReturnType<typeof clientFor>;
+export type Outputs = inferRouterOutputs<AppRouter>;
 
 /** Una llamada a la API con sus errores ya traducidos. */
 export async function call<T>(
   target: { io: Io; connection: Connection },
   send: (client: Client) => Promise<T>,
-  context: { scope?: string; missing?: string } = {},
+  context: { scope?: Scope; missing?: string } = {},
 ): Promise<T> {
   let answered = false;
   const io: Io = {
@@ -150,3 +153,37 @@ export async function call<T>(
     throw fromApi(error, { url: target.connection.url, answered, ...context });
   }
 }
+
+type Send<T> = (client: Client) => Promise<T>;
+
+/** La sesión de un comando: sus llamadas, cada una con el scope que pide y qué decir si no existe. */
+export interface Session {
+  workspace: string | null;
+  read<T>(send: Send<T>, missing?: string): Promise<T>;
+  write<T>(send: Send<T>, missing?: string): Promise<T>;
+  current(): Promise<Outputs["tokens"]["current"]>;
+  /** Lo mismo en otro workspace: una clave de tarea ya dice cuál es el suyo (PRD §5.6). */
+  within(key: string | null): Session;
+}
+
+const sessionOn = (io: Io, connected: Connection): Session => {
+  const asking =
+    (scope: Scope) =>
+    <T>(send: Send<T>, missing?: string) =>
+      call({ io, connection: connected }, send, {
+        scope,
+        ...(missing === undefined ? {} : { missing }),
+      });
+  return {
+    workspace: connected.workspace,
+    read: asking("read"),
+    write: asking("write"),
+    current: () =>
+      call({ io, connection: connected }, (api) => api.tokens.current.query(), {
+        missing: `No existe el workspace ${connected.workspace ?? ""} o no tienes acceso.`,
+      }),
+    within: (workspace) => sessionOn(io, { ...connected, workspace }),
+  };
+};
+
+export const openSession = async (io: Io): Promise<Session> => sessionOn(io, await connection(io));

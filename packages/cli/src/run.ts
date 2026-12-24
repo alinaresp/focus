@@ -1,6 +1,8 @@
 // El CLI entero como una función: argumentos y entorno dentro, código de salida fuera (TRD §10).
 import { Command, CommanderError, Help } from "commander";
 import { authCommands } from "./commands/auth";
+import { structureCommands } from "./commands/structure";
+import { taskCommands } from "./commands/task";
 import { workspaceCommands } from "./commands/workspace";
 import { CliError, EXIT, fromCommander } from "./errors";
 import type { Io } from "./io";
@@ -27,6 +29,8 @@ function localize(command: Command, io: Io, asJson: () => boolean): void {
       showGlobalOptions: true,
       styleTitle: (title) => TITLES[title] ?? title,
       commandUsage: (cmd) => translated(help.commandUsage(cmd)),
+      optionDescription: ({ description, argChoices }) =>
+        argChoices === undefined ? description : `${description}: ${argChoices.join(", ")}`,
       subcommandTerm: (cmd) => translated(help.subcommandTerm(cmd)),
     })
     .configureOutput({
@@ -59,6 +63,8 @@ export async function run(argv: readonly string[], raw: Io, version = "0.0.0"): 
     !io.outTty || (parsed ? program.opts<{ json?: boolean }>().json === true : typed);
   authCommands(program, io, asJson);
   workspaceCommands(program, io, asJson);
+  structureCommands(program, io, asJson);
+  taskCommands(program, io, asJson);
   localize(program, io, asJson);
 
   try {

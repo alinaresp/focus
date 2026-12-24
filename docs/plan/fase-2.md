@@ -149,7 +149,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(cli): ✨ binario foco con login, workspaces y códigos de salida`
 
 #### F2-T11 · Comandos de proyectos, tableros y tareas
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `project`, `folder`, `board list|show`, `task list|show|create|update|move|transfer|assign|unassign|done|tag|trash|restore` con clave o UUID; textos de terceros sin secuencias de control.
 - **Tests primero:** `adv.token.read-scope-writes-cli`, `adv.cli.terminal-escapes`.
 - **Commit:** `feat(cli): ✨ comandos de proyectos, tableros y tareas por clave`

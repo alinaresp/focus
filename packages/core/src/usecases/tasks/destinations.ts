@@ -15,6 +15,7 @@ import type { TaskColumn } from "./get";
 
 export interface TaskDestination {
   boardId: string;
+  slug: string;
   name: string;
   columns: TaskColumn[];
   /** La columna de la misma categoría; `null`, hay que elegirla. */
@@ -62,7 +63,12 @@ export const taskDestinations = readUseCase(
     }
 
     const found = await tx
-      .select({ boardId: boards.id, projectId: boards.projectId, name: boards.name })
+      .select({
+        boardId: boards.id,
+        projectId: boards.projectId,
+        slug: boards.slug,
+        name: boards.name,
+      })
       .from(boards)
       .where(
         and(
@@ -96,6 +102,7 @@ export const taskDestinations = readUseCase(
               .map(({ boardId: _, ...column }) => column);
             return {
               boardId: board.boardId,
+              slug: board.slug,
               name: board.name,
               columns: list,
               columnId: list.find((column) => column.category === category)?.columnId ?? null,

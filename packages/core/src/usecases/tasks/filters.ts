@@ -13,6 +13,8 @@ import { readUseCase } from "../define";
 
 export interface TaskFilterOptions {
   people: TaskPerson[];
+  /** De ellas, quienes leen el proyecto: a las que se puede asignar una tarea nueva. */
+  readerIds: string[];
   tags: { tagId: string; name: string }[];
 }
 
@@ -22,7 +24,8 @@ export const taskFilters = readUseCase(
     const board = await resolveBoard(tx, input.boardId);
     const project = await resolveProject(tx, board.projectId);
     await authorize(tx, input.actor, "project.read", project);
-    const people = new Map((await readersOf(tx, project)).map((p) => [p.userId, p]));
+    const readers = await readersOf(tx, project);
+    const people = new Map(readers.map((p) => [p.userId, p]));
     const assigned = await tx
       .selectDistinct(personFields)
       .from(taskAssignees)
@@ -32,6 +35,7 @@ export const taskFilters = readUseCase(
     for (const person of assigned) people.set(person.userId, person);
     return {
       people: [...people.values()],
+      readerIds: readers.map(({ userId }) => userId),
       tags: await visibleTags(tx, input.actor, project.workspaceId),
     };
   },

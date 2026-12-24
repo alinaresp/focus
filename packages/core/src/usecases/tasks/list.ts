@@ -98,6 +98,9 @@ export const listTasks = readUseCase(
     if (query.categories !== undefined && query.categories.length > 0) {
       filters.push(inArray(columns.category, query.categories));
     }
+    if (query.columnIds !== undefined && query.columnIds.length > 0) {
+      filters.push(inArray(tasks.columnId, query.columnIds));
+    }
     if (query.due !== undefined && query.due.length > 0) {
       filters.push(or(...query.due.map((group) => dueSql(group, calendar))));
     }

@@ -100,6 +100,7 @@ describe("listar tareas de un tablero", () => {
     expect(await titles({ tagIds: [ids["tag"]!] })).toEqual(["Charlie"]);
     expect(await titles({ priorities: ["high", "urgent"] })).toEqual(["Bravo", "Charlie"]);
     expect(await titles({ categories: ["done"] })).toEqual(["Delta"]);
+    expect(await titles({ columnIds: [board.columns.active] })).toEqual(["Charlie"]);
     expect(await titles({ due: ["overdue", "today"] })).toEqual(["Bravo", "alfa"]);
     expect(await titles({ due: ["week"] })).toEqual(["Charlie"]);
     expect(await titles({ due: ["none"] })).toEqual(["Delta"]);

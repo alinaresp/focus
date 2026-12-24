@@ -9,10 +9,15 @@ import type { Scope } from "./values";
 
 export interface CurrentToken {
   account: { handle: string; name: string };
+  /** El de `X-Foco-Workspace`, si vino. */
+  workspaceId: string | null;
   token: { name: string; prefix: string; scopes: Scope[]; expiresAt: string | null };
 }
 
-export async function currentToken(db: Db, input: { tokenId: string }): Promise<CurrentToken> {
+export async function currentToken(
+  db: Db,
+  input: { tokenId: string; workspaceId: string | null },
+): Promise<CurrentToken> {
   const [row] = await db
     .select({
       handle: user.handle,
@@ -28,6 +33,7 @@ export async function currentToken(db: Db, input: { tokenId: string }): Promise<
   if (row === undefined) throw new NotFound("token");
   return {
     account: { handle: row.handle, name: row.accountName },
+    workspaceId: input.workspaceId,
     token: {
       name: row.name,
       prefix: row.prefix,

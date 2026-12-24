@@ -8,7 +8,10 @@ import { id } from "./inputs";
 export const tokensRouter = router({
   /** De quién es el token de la petición. Con `X-Foco-Workspace`, además, si puede usarlo. */
   current: tokenProcedure.query(({ ctx }) =>
-    currentToken(ctx.services.db, { tokenId: ctx.actor.tokenId }),
+    currentToken(ctx.services.db, {
+      tokenId: ctx.actor.tokenId,
+      workspaceId: ctx.actor.activeWorkspaceId,
+    }),
   ),
   list: freshSessionProcedure.query(({ ctx }) => listTokens(ctx.services.db, { actor: ctx.actor })),
   /** La única respuesta que lleva el valor. */

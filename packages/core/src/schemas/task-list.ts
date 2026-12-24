@@ -22,6 +22,7 @@ export const taskListQuery = z.strictObject({
   tagIds: z.array(z.uuid()).max(50).optional(),
   priorities: z.array(taskPriority).max(TASK_PRIORITIES.length).optional(),
   categories: z.array(columnCategory).max(4).optional(),
+  columnIds: z.array(z.uuid()).max(50).optional(),
   due: z.array(z.enum(DUE_GROUPS)).max(DUE_GROUPS.length).optional(),
   /** La vista de tablero no las quiere (son parte de su padre); la lista puede mostrarlas. */
   includeSubtasks: z.boolean().optional(),
