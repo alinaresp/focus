@@ -119,7 +119,10 @@ describe("repo.commit-msg-rejects-invalid", () => {
     });
   }
   test("acepta los commits ya hechos en el repo", () => {
-    const log = Bun.spawnSync(["git", "log", "--format=%B%x00"], { cwd: import.meta.dir });
+    // En un PR, GitHub prueba sobre una fusión que crea él. Las de la rama las rechaza scripts/ci.sh commits.
+    const log = Bun.spawnSync(["git", "log", "--no-merges", "--format=%B%x00"], {
+      cwd: import.meta.dir,
+    });
     const messages = log.stdout
       .toString()
       .split("\0")

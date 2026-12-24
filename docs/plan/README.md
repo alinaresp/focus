@@ -78,6 +78,7 @@ Se ejecuta completo para cada tarea. Todos los comandos corren en el contenedor 
 | `/foco-hito` | La siguiente tarea pendiente del hito, hasta su commit local |
 | `/foco-hito {"todas":true}` | Todas las pendientes del hito, en orden |
 | `/foco-hito {"todas":true,"tope":200000}` | Lo mismo, y se detiene si una tarea pasa de esos tokens de salida |
+| `/foco-hito {"nota":"…"}` | Además, da a los agentes esa indicación: por ejemplo, una decisión técnica ya tomada |
 | `/foco-hito {"pr":true}` | Lo anterior y, con el hito cerrado, sube su rama, abre el PR a `develop` y espera a la CI. No fusiona. Antes, el autor ejecuta en su terminal `scripts/task.sh allow-pr <rama>`; vale una vez y ningún agente puede hacerlo |
 
 Se detiene y lo cuenta, sin commitear, si hay una duda de producto, la tarea necesita al autor, los tests no fallan por la razón esperada o se han debilitado, las comprobaciones siguen en rojo, Codex no está disponible quedan P0 o P1 tras cuatro rondas o Codex repite los mismos dos veces seguidas. Al acabar da los tokens de salida de cada tarea.

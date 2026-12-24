@@ -12,5 +12,8 @@
 apps/web/cache
 coverage
 dist
+# Los E2E montan el repo; aquí `next build` comprobaría sus tipos, e importan `scripts/`, que no se copia.
+apps/web/e2e
+apps/web/playwright.config.ts
 playwright-report
 test-results

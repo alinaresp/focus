@@ -27,7 +27,7 @@ const obj = (properties) => ({ type: 'object', properties, required: Object.keys
 const READ = obj({
   exitCode: { type: 'integer', description: 'código de salida de la última orden pedida; 0 si no había orden' },
   text: { type: 'string', description: 'la respuesta o la salida pedida' },
-  authorOnly: { type: 'string', description: 'vacío, salvo que la tarea no pueda hacerse sin el autor: qué hace falta' },
+  authorOnly: { type: 'string', description: 'vacío, salvo que la tarea necesite algo que solo el autor puede dar (una cuenta, una clave, un dispositivo, un permiso): qué. Una decisión técnica no lo es: ponla en text con tu recomendación' },
   productDoubt: { type: 'string', description: 'vacío, salvo una duda de producto que los documentos no resuelvan: la pregunta y la cita' },
 })
 const WORK = obj({
@@ -42,16 +42,21 @@ const WAIT = 'Si sale con 75, repite la misma orden hasta que acabe.'
 const explore = (label, prompt, phase) => agent(prompt, { agentType: 'Explore', label, schema: READ, phase })
 const code = (label, prompt, phase) => agent(prompt, { agentType: 'coder', label, schema: WORK, phase })
 
+// Lo que quien lanza el workflow quiere que sepan los agentes: por ejemplo, una decisión ya tomada.
+const note = typeof input.nota === 'string' && input.nota.trim() ? `\n\nIndicaciones de quien lanza la tarea:\n${input.nota}` : ''
+
 const done = []
 const stop = (task, why, detail) => {
   log(`Detenido${task ? ` en ${task}` : ''}: ${why}`)
   return { result: 'detenido', task, why, detail, done }
 }
+/** Hay algo escrito: a veces un agente deja unas comillas o un guion en un campo vacío. */
+const said = (text) => /[\p{L}\p{N}?]/u.test(text ?? '')
 /** Por qué no se puede seguir con lo que devolvió un agente, o null. */
 const blocked = (reply, what) => {
   if (!reply) return [`${what}: el agente no terminó`, undefined]
-  if (reply.productDoubt) return ['duda de producto', reply.productDoubt]
-  if (reply.authorOnly) return ['necesita al autor', reply.authorOnly]
+  if (said(reply.productDoubt)) return ['duda de producto', reply.productDoubt]
+  if (said(reply.authorOnly)) return ['necesita al autor', reply.authorOnly]
   if (reply.outcome === 'failed') return [what, reply.summary]
   return null
 }
@@ -84,10 +89,10 @@ for (const task of tasks) {
 
   const brief = await explore(`leer ${task}`, `Prepara la tarea ${task} del plan (docs/plan/) para quien la va a programar, que no volverá a explorar.
 Lee su ficha completa, las filas de §4 de su plan que la nombran, docs/plan/lecciones.md, las secciones del PRD, TRD y FLUJO que cita, la fila de TESTING-ADVERSARIAL de cada id que lista y el código que tocará.
-text, en 120 líneas o menos: qué hay que construir; reglas aplicables con su cita; archivos y funciones relevantes con ruta:línea; tests parecidos que sirvan de modelo y cómo se ejecutan; los ids adversariales y la cabecera de commit, al pie de la letra; las lecciones que le aplican.`, 'Leer')
+text, en 120 líneas o menos: qué hay que construir; reglas aplicables con su cita; archivos y funciones relevantes con ruta:línea; tests parecidos que sirvan de modelo y cómo se ejecutan; los ids adversariales y la cabecera de commit, al pie de la letra; las lecciones que le aplican.${note}`, 'Leer')
   let halt = blocked(brief, 'no se pudo leer la tarea')
   if (halt) return stop(task, ...halt)
-  const context = `Tarea ${task}. Contexto que reunió otro agente (compruébalo solo si algo no cuadra):\n${brief.text}`
+  const context = `Tarea ${task}. Contexto que reunió otro agente (compruébalo solo si algo no cuadra):\n${brief.text}${note}`
 
   const red = await code(`rojo ${task}`, `${context}
 
@@ -148,7 +153,7 @@ ${review.text}`, 'Codex')
   const commit = await code(`commit ${task}`, `Tarea ${task}, pasos 6 y 7 del ciclo. No cambies código: obligaría a otra ronda.
 1. En su plan: marca \`- [x] Hecha\` y anota en §4 cada P2 y P3 pendiente de la última revisión, con cómo se verifica y la tarea que lo resuelve.
 2. Si algo costó una ronda o un rodeo y no se deduce del código ni de la especificación, añade una lección a docs/plan/lecciones.md (como mucho dos; lo normal es ninguna).
-3. Escribe .git/${task}.msg con el formato de ESTANDARES §9: la cabecera que propone la tarea, un cuerpo con lo que de verdad se hizo y los pies Tests, Revisión y Refs. Rondas de Codex: ${rounds}. Al final, la línea de coautoría que indiquen tus instrucciones para los commits, si la hay.
+3. Escribe .git/${task}.msg con el formato de ESTANDARES §9: la cabecera que propone la tarea, un cuerpo con lo que de verdad se hizo y los pies Tests, Revisión y Refs. Rondas de Codex: ${rounds}. Sin línea de coautoría: el hook commit-msg la rechaza.
 4. Ejecuta \`scripts/task.sh commit ${task}\`. Si rechaza el mensaje, corrígelo y repite. Si dice que faltan comprobaciones o revisión, no lo rodees: outcome es failed.
 ref: el sha. Lo que se hizo (contrástalo con \`git diff --stat HEAD\`): ${work.summary}
 La tarea:

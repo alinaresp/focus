@@ -185,6 +185,12 @@ prd: docs/PRD.md
 - **Sin comprobar:** los runners de macOS y Windows y el adjuntado a una release no se pueden probar en local; se ven en la primera subida, que hace el autor. En local solo se ha compilado y probado el binario de Linux.
 - **Commit:** `ci(cli): 👷 compilar foco con AOT en Linux, macOS y Windows`
 
+#### F2-T14b · Arreglar la CI y la imagen web tras la primera subida
+- [x] Hecha
+- **Hace:** lo que descubrió la primera CI en GitHub: `scripts/ci.sh` no arranca con el `tr` de GNU y la imagen web de producción no se construye, porque `next build` comprueba los tipos de los E2E y uno importa `scripts/`, que no se copia. El test de los mensajes de commit ya no rechaza la fusión que GitHub crea para probar cada PR. En `/foco-hito`: una decisión técnica no detiene la tarea, un campo con `""` cuenta como vacío y `nota` lleva una indicación de quien lo lanza. La hace la sesión principal.
+- **Tests primero:** `repo.task-gate` (`scripts/foco-hito.test.ts`), `scripts/ci.test.ts`, `infra.images-non-root` (`scripts/check-images.sh` en un clon limpio).
+- **Commit:** `ci(ci): 💚 arrancar en los runners y construir la imagen web`
+
 **Listo cuando:** T10–T14 marcadas; los tests de las tareas del hito en verde, también contra los binarios compilados; la CI produce el binario de Linux, macOS y Windows.
 
 ---

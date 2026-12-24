@@ -11,3 +11,4 @@
 - **CLI:** una lectura de estado que ya viajaba puede llegar después de un cambio local; ordena por lo que se pidió, no solo por `serverNow` (F2-T12).
 - **Commits:** `commit-msg` rechaza el pie `Co-Authored-By` y las líneas del cuerpo de más de 100 caracteres; no los pongas en `.git/<tarea>.msg` (F2-T12b, F2-T13).
 - **Tests en vivo:** antes de cortar una conexión, espera al último evento y a que acabe la lectura que provoca; y deshaz el corte en `finally`, o un fallo arrastra a los tests siguientes (F2-T13).
+- **CI en GitHub:** los scripts que corren en el equipo (`scripts/ci.sh`, `check-images.sh`) usan allí las herramientas de GNU, y un PR se prueba sobre una fusión que crea GitHub, no sobre la rama (F2-T14b).

@@ -13,7 +13,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 # Proyecto de compose propio: en el equipo no recrea el `dev` de desarrollo (con sus puertos).
-export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(basename "$PWD" | tr -c 'a-z0-9_-\n' '-')-ci}"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(basename "$PWD" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9_\n-' '-')-ci}"
 compose=(docker compose -f compose.dev.yml -f docker/compose.ci.yml)
 dc() { "${compose[@]}" exec -T dev "$@"; }
 

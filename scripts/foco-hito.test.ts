@@ -13,7 +13,7 @@ async function run(
   replies: Record<string, Reply | Reply[]> = {},
   tasks = ["F2-T13", "F2-T14"],
 ) {
-  const calls: Options[] = [];
+  const calls: (Options & { prompt: string })[] = [];
   const pending = [...tasks];
   const read = { exitCode: 0, text: "", authorOnly: "", productDoubt: "" };
   const work = { outcome: "ok", summary: "", testChanges: "", productDoubt: "", ref: "" };
@@ -33,8 +33,8 @@ async function run(
   };
   let spent = 0;
   const budget = { spent: () => spent };
-  const agent = async (_prompt: string, options: Options) => {
-    calls.push(options);
+  const agent = async (prompt: string, options: Options) => {
+    calls.push({ ...options, prompt });
     spent += 1000;
     const step = options.label.split(" ")[0]!;
     const base = usual[step]?.() ?? work;
@@ -105,6 +105,29 @@ test("una tarea limpia usa seis agentes más el estado inicial, con un esquema p
   const { steps, calls } = await run({});
   expect(steps).toEqual(["estado", "leer", "rojo", "verde", "codex", "commit", "estado"]);
   expect(new Set(calls.map(({ schema }) => schema)).size).toBe(2);
+});
+
+test.each(['""', "''", " ", "—"])(
+  "un campo que dice %p está vacío: no detiene nada",
+  async (empty) => {
+    const { result } = await run({}, { leer: { authorOnly: empty, productDoubt: empty } });
+    expect(result["result"]).toBe("hecho");
+  },
+);
+
+test("quien prepara la tarea sabe que una decisión técnica no es del autor", async () => {
+  const { calls } = await run({});
+  const leer = calls.find(({ label }) => label.startsWith("leer"))!;
+  expect(JSON.stringify(leer.schema)).toContain("Una decisión técnica no lo es");
+});
+
+test("la nota de quien lo lanza llega a quien lee, escribe los tests y escribe el código", async () => {
+  const { calls } = await run({ nota: "Compila en runners" });
+  for (const step of ["leer", "rojo", "verde"]) {
+    expect(calls.find(({ label }) => label.startsWith(step))!.prompt).toContain(
+      "Compila en runners",
+    );
+  }
 });
 
 test("con tope de tokens, se para entre tareas y lo dice", async () => {
