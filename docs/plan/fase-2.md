@@ -129,7 +129,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(worker): 🛂 autenticar sockets del CLI con token`
 
 #### F2-T08 · Tokens en la web
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `/ajustes/tokens` con alta (nombre, scopes, caducidad), valor visible una vez y revocación que cierra sus sockets ([FLUJO §13](../FLUJO.md#13-token-personal)). El valor se muestra con botón de copiar.
 - **Tests primero:** `adv.token.revoked-reuse` (E2E con socket abierto), `logs.redact-secrets` (creación de token).
 - **Commit:** `feat(web): ✨ crear y revocar tokens personales desde ajustes`

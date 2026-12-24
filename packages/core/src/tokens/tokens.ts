@@ -8,6 +8,7 @@ import { user } from "../db/schema/auth";
 import { apiTokens } from "../db/schema/tokens";
 import { Conflict, Forbidden, Invalid, NotFound } from "../errors";
 import { uuidOrNull } from "../schemas/id";
+import { accountCalendar } from "../work/calendar";
 import { MAX_TOKENS, type NewTokenInput, newTokenInput, type Scope, TOKEN_PREFIX } from "./values";
 import { hashOf } from "./verify";
 
@@ -99,8 +100,14 @@ export async function createToken(
   );
 }
 
+export interface TokenList {
+  tokens: TokenSummary[];
+  /** La zona de la cuenta, para sus fechas. */
+  timeZone: string;
+}
+
 /** Los tokens sin revocar, del más nuevo al más antiguo; los caducados siguen hasta revocarlos. */
-export async function listTokens(db: Db, input: { actor: Actor }): Promise<TokenSummary[]> {
+export async function listTokens(db: Db, input: { actor: Actor }): Promise<TokenList> {
   return db.transaction(
     async (tx) => {
       const userId = await tokenOwner(tx, input.actor);
@@ -109,7 +116,8 @@ export async function listTokens(db: Db, input: { actor: Actor }): Promise<Token
         .from(apiTokens)
         .where(mine(userId))
         .orderBy(desc(apiTokens.createdAt), desc(apiTokens.id));
-      return rows.map(summaryOf);
+      const { timeZone } = await accountCalendar(tx, userId);
+      return { tokens: rows.map(summaryOf), timeZone };
     },
     { accessMode: "read only" },
   );

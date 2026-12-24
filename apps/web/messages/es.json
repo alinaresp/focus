@@ -744,5 +744,58 @@
     "saving": "Guardando…",
     "saved": "Ajustes guardados.",
     "failed": "No se han podido guardar. Inténtalo otra vez."
+  },
+  "accountSettings": {
+    "label": "Secciones de los ajustes de la cuenta",
+    "foco": "Foco",
+    "tokens": "Tokens",
+    "atajos": "Atajos"
+  },
+  "tokens": {
+    "title": "Tokens personales",
+    "intro": "Un token deja que la terminal u otro programa use Foco con tu cuenta, solo con los permisos que marques. Nunca puede administrar.",
+    "newTitle": "Nuevo token",
+    "name": "Nombre",
+    "nameHint": "Para reconocerlo después: «Portátil», «Claude Code»…",
+    "nameInvalid": "Escribe un nombre de 1 a {max} caracteres, en una línea.",
+    "scopes": "Permisos",
+    "scopesInvalid": "Marca al menos un permiso.",
+    "scopeHelp": {
+      "read": "Leer tareas, tableros y proyectos",
+      "write": "Crear y cambiar tareas, tableros y proyectos",
+      "pomodoro": "Usar las sesiones de foco: iniciarlas, sus estadísticas y sus ajustes"
+    },
+    "scope": {
+      "read": "Leer",
+      "write": "Escribir",
+      "pomodoro": "Sesiones de foco"
+    },
+    "expiry": "Caducidad",
+    "inDays": "{days} días",
+    "noExpiry": "Sin caducidad",
+    "create": "Crear token",
+    "creating": "Creando…",
+    "failed": "No se ha podido crear. Inténtalo otra vez.",
+    "tooMany": "Ya tienes {max} tokens. Revoca alguno para crear otro.",
+    "createdTitle": "Token «{name}» creado",
+    "createdHelp": "Cópialo ahora: no se vuelve a mostrar. Quien lo tenga puede hacer en tu nombre lo que permiten sus permisos.",
+    "value": "Valor del token",
+    "copy": "Copiar",
+    "copied": "Copiado.",
+    "copyFailed": "No se ha podido copiar. Está seleccionado: cópialo a mano.",
+    "done": "Ya lo he guardado",
+    "listTitle": "Tus tokens",
+    "empty": "Aún no tienes tokens.",
+    "neverUsed": "Sin usar",
+    "lastUsed": "Último uso: {date}",
+    "expires": "Caduca el {date}",
+    "expired": "Caducado",
+    "revoke": "Revocar",
+    "revokeNamed": "Revocar «{name}»",
+    "revokeConfirm": "¿Revocar «{name}»? Lo que lo use deja de funcionar al momento.",
+    "revokeYes": "Sí, revocar",
+    "cancel": "No, mantener",
+    "revoked": "Token «{name}» revocado.",
+    "revokeFailed": "No se ha podido revocar. Inténtalo otra vez."
   }
 }

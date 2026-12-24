@@ -3,6 +3,7 @@
 // workspace, va dentro del marco de la app.
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { AccountNav } from "../../../components/settings/account-nav";
 import { ShortcutSettings } from "../../../components/settings/shortcut-settings";
 import { AccountFrame, accountHome } from "../../../components/shell/account-frame";
 
@@ -16,6 +17,7 @@ export default async function ShortcutsPage() {
   const t = await getTranslations("shortcuts");
   return (
     <AccountFrame slug={slug}>
+      <AccountNav />
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
       <ShortcutSettings />
     </AccountFrame>

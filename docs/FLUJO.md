@@ -390,6 +390,8 @@ flowchart LR
 ```
 
 - La lista muestra nombre, prefijo visible, scopes, último uso y caducidad; nunca el valor.
+- Caducidad: 30, 90 (la propuesta) o 365 días, o sin caducidad. De entrada solo está marcado el permiso de leer.
+- Los ajustes de la cuenta comparten unas pestañas: Foco, Tokens y Atajos.
 
 ### 14. Terminal (historia H2)
 

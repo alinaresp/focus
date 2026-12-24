@@ -23,6 +23,7 @@ const CHECKED = [
   "session",
   "tags",
   "tasks",
+  "tokens",
   "trash",
   "workspaces",
 ];

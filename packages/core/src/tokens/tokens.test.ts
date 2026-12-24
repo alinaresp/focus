@@ -37,10 +37,10 @@ describe("crear y listar", () => {
     const secret = value.slice(token.prefix.length);
     expect(JSON.stringify(row)).not.toContain(secret);
 
-    const listed = await listTokens(db, { actor: session(world.people.member) });
+    const { tokens: listed } = await listTokens(db, { actor: session(world.people.member) });
     expect(listed).toEqual([token]);
     expect(JSON.stringify(listed)).not.toContain(row!.tokenHash);
-    expect(await listTokens(db, { actor: session(world.people.owner) })).toEqual([]);
+    expect((await listTokens(db, { actor: session(world.people.owner) })).tokens).toEqual([]);
   });
 
   test("dos tokens nunca son iguales, y la caducidad es opcional", async () => {
@@ -51,7 +51,7 @@ describe("crear y listar", () => {
       .until(one.token.expiresAt!)
       .total({ unit: "hours" });
     expect(days).toBe(90 * 24);
-    const listed = await listTokens(db, { actor: session(world.people.member) });
+    const { tokens: listed } = await listTokens(db, { actor: session(world.people.member) });
     expect(listed.map((token) => token.tokenId)).toEqual([two.token.tokenId, one.token.tokenId]);
   });
 
@@ -145,7 +145,7 @@ describe("autenticar", () => {
     const when = await revokedAt();
     const usedAt = (await db.select().from(apiTokens))[0]!.lastUsedAt;
     expect(await verifyToken(db, value)).toBeNull();
-    expect(await listTokens(db, { actor })).toEqual([]);
+    expect((await listTokens(db, { actor })).tokens).toEqual([]);
     // Repetirlo no mueve la fecha; intentar usarlo tampoco cuenta como uso.
     expect(await revokeToken(db, { actor, tokenId })).toEqual({ tokenId });
     expect(await revokedAt()).toBe(when);
@@ -159,7 +159,9 @@ describe("autenticar", () => {
       .set({ expiresAt: sql`now()` })
       .where(eq(apiTokens.id, token.tokenId));
     expect(await verifyToken(db, value)).toBeNull();
-    const [listed] = await listTokens(db, { actor: session(world.people.member) });
+    const {
+      tokens: [listed],
+    } = await listTokens(db, { actor: session(world.people.member) });
     expect(listed).toMatchObject({ expired: true, lastUsedAt: null });
   });
 
