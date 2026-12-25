@@ -66,6 +66,7 @@ export const E2E_SIGNUP_EMAILS = [
   "otilia@foco.test",
   "maider@foco.test",
   "ainara@foco.test",
+  "nagore@foco.test",
   "garbi@foco.test",
   "olalla@foco.test",
 ];

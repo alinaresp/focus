@@ -43,7 +43,8 @@ import { TransferDialog } from "./transfer-dialog";
 import { useTrash } from "./use-trash";
 
 type Column = TaskList["columns"][number];
-/** Destino de un movimiento, calculado con el tablero del momento; `null`, nada que mover. */
+/** Destino de un movimiento, calculado con el tablero del momento; `null`, nada que mover. Tras
+ * `"next"`, la que tenga debajo, que no se enseña. */
 type MovePlan = (
   current: TaskList,
   card: TaskList["tasks"][number],
@@ -119,7 +120,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       const rest = before.tasks.filter((task) => task.id !== taskId);
       const inColumn = rest.filter((task) => task.columnId === columnId);
       let at: number;
-      if (afterTaskId === undefined) {
+      if (afterTaskId === undefined || afterTaskId === "next") {
         const last = inColumn.at(-1);
         at = last === undefined ? rest.length : rest.indexOf(last) + 1;
       } else if (afterTaskId === null) {
@@ -141,6 +142,9 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
             ...(afterTaskId === undefined ? {} : { afterTaskId }),
           }),
         );
+        // Al releer puede quedar más allá de lo que se enseña y llevarse el foco: va a su columna, a un
+        // control que no es otra tarjeta, para que repetir el atajo no mueva la que ocupa su sitio.
+        if (focusId !== undefined) focusAfter.current = `${prefix}-nueva-${columnId}`;
         const column = before.columns.find((c) => c.id === columnId);
         const siblings = tasks.filter((task) => task.columnId === columnId);
         // Con tarjetas suyas sin mostrar, la posición no se conoce.
@@ -162,9 +166,14 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
           // La tarea, la columna o la tarjeta de referencia ya no están: reintentar lo mismo no
           // sirve; si había referencia, se suelta de nuevo con el tablero al día.
           toast({
-            message: t(typeof afterTaskId === "string" ? "movePlaceGone" : "moveGone", {
-              key: card.key,
-            }),
+            message: t(
+              typeof afterTaskId === "string" && afterTaskId !== "next"
+                ? "movePlaceGone"
+                : "moveGone",
+              {
+                key: card.key,
+              },
+            ),
           });
         } else {
           toast({
@@ -178,9 +187,12 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         }
       } finally {
         await queryClient.invalidateQueries({ queryKey: key });
+        // Sigue ahí, con su foco.
+        const now = queryClient.getQueryData<TaskList>(key);
+        if (now?.tasks.some((task) => task.id === taskId) === true) focusAfter.current = null;
       }
     },
-    [announce, listOptions.queryKey, moveTask, queryClient, t, toast],
+    [announce, listOptions.queryKey, moveTask, prefix, queryClient, t, toast],
   );
   const moveCard = useCallback(
     (...args: Parameters<typeof runMove>): Promise<void> => {
@@ -477,7 +489,11 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
               if (card.columnId === null) return null;
               const own = current.tasks.filter((task) => task.columnId === card.columnId);
               const index = own.findIndex((task) => task.id === taskId);
-              if (up ? index <= 0 : index >= own.length - 1) return null;
+              if (!up && index === own.length - 1) {
+                const hidden = current.columns.find((c) => c.id === card.columnId)?.hidden ?? 0;
+                return hidden === 0 ? null : { columnId: card.columnId, afterTaskId: "next" };
+              }
+              if (up && index <= 0) return null;
               // Arriba: tras la que va dos por encima; abajo: tras la siguiente.
               const after = up ? (index >= 2 ? own[index - 2]!.id : null) : own[index + 1]!.id;
               return { columnId: card.columnId, afterTaskId: after };

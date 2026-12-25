@@ -45,7 +45,8 @@ export const moveTask = writeUseCase(
       actor: Actor;
       taskId: string;
       columnId: string;
-      /** Tarjeta tras la que queda; `null`, la primera; sin indicar, la última. */
+      /** Tarjeta tras la que queda; `null`, la primera; sin indicar, la última; `"next"`, la que tiene
+       * ahora debajo en su columna, para quien no sabe cuál es (un tablero que no se enseña entero). */
       afterTaskId?: string | null;
     },
   ): Promise<{ columnId: string; position: string }> => {
@@ -58,6 +59,9 @@ export const moveTask = writeUseCase(
       if (input.afterTaskId !== undefined) throw new Invalid("subtask_order", ["afterTaskId"]);
       if (column.id === task.columnId) throw new NothingChanged({ columnId: column.id, position });
     } else {
+      if (input.afterTaskId === "next" && column.id !== task.columnId) {
+        throw new Invalid("next_elsewhere", ["columnId"]);
+      }
       await lockColumnPositions(tx, column.id);
       let before: string | null;
       let next: string | null;
@@ -67,6 +71,12 @@ export const moveTask = writeUseCase(
       } else if (input.afterTaskId === null) {
         before = null;
         next = await edgeCard(tx, column.id, task.taskId, "first");
+      } else if (input.afterTaskId === "next") {
+        // Las de la papelera no se ven: bajar un sitio es pasar a la siguiente que sí.
+        const below = and(gt(tasks.position, task.position), isNull(tasks.deletedAt));
+        before = await edgeCard(tx, column.id, task.taskId, "first", below);
+        if (before === null) throw new NothingChanged({ columnId: column.id, position });
+        next = await edgeCard(tx, column.id, task.taskId, "first", gt(tasks.position, before));
       } else {
         const after = await resolveTask(tx, input.afterTaskId, undefined, input.actor);
         // Una tarjeta que no puede leer no existe para él, esté donde esté.

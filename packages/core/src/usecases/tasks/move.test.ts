@@ -41,6 +41,44 @@ const move = (
     ...(afterTaskId === undefined ? {} : { afterTaskId }),
   });
 
+describe("bajar un sitio, sin saber cuál es la siguiente", () => {
+  test("queda tras ella, sin contar la papelera; la última y una subtarea no bajan", async () => {
+    const { boardId, columns } = await addBoard(db, {
+      workspaceId: world.workspaces.foc,
+      projectId: world.resources.project,
+    });
+    const columnId = columns.not_started;
+    const base = { workspaceId: world.workspaces.foc, boardId, columnId };
+    const [a, b, c] = [
+      await addTask(db, { ...base, title: "A" }),
+      await addTask(db, { ...base, title: "B" }),
+      await addTask(db, { ...base, title: "C" }),
+    ];
+    const gone = await addTask(db, { ...base, title: "En la papelera", position: "a00V" });
+    await db
+      .update(tasks)
+      .set({ deletedAt: sql`now()` })
+      .where(eq(tasks.id, gone.id));
+    const actor = session(world.people.member);
+    const down = (taskId: string, to = columnId) =>
+      moveTask(db, { actor, taskId, columnId: to, afterTaskId: "next" });
+    const input = { actor, taskId: a.id, columnId, afterTaskId: "next" };
+    await expectEmits(db, moveTask, input, ["task.moved"]);
+    expect(await cards(columnId)).toEqual([b.id, a.id, c.id]);
+    await down(a.id);
+    expect(await cards(columnId)).toEqual([b.id, c.id, a.id]);
+    const before = await eventState(db);
+    await down(a.id);
+    expect(await cards(columnId)).toEqual([b.id, c.id, a.id]);
+    expect(await eventState(db)).toEqual(before);
+
+    // Solo tiene sentido en su columna, y una subtarea se ordena entre sus hermanas.
+    await expect(down(b.id, columns.active)).rejects.toBeInstanceOf(Invalid);
+    const child = await addTask(db, { ...base, title: "Hija", parentId: b.id });
+    await expect(down(child.id)).rejects.toBeInstanceOf(Invalid);
+  });
+});
+
 describe("mover tarea", () => {
   test("a otra columna, al final, al principio y tras una tarjeta; solo cambia su fila", async () => {
     const { done } = board().columns;
