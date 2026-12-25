@@ -46,7 +46,8 @@ describe("proyectos, carpetas y tableros", () => {
         ["board", "list"],
         ["task", "list"],
       ]) {
-        expect(await data<unknown[]>(foco, ...argv)).not.toContainEqual(
+        const found = await data<unknown[] | { tasks: unknown[] }>(foco, ...argv);
+        expect(Array.isArray(found) ? found : found.tasks).not.toContainEqual(
           expect.objectContaining({ project: "Interno" }),
         );
       }
@@ -82,6 +83,92 @@ describe("proyectos, carpetas y tableros", () => {
     );
     const { code, err } = await foco("board", "show", "No está");
     expect([code, err]).toEqual([5, "✘ No existe el tablero «No está» o no tienes acceso.\n"]);
+  });
+});
+
+describe("crear carpetas y tableros (DP-22)", () => {
+  test("un proyecto nuevo se llena desde la terminal", async () => {
+    const { foco } = await s.loggedIn("member");
+    await foco("project", "create", "Obra");
+    expect((await foco("folder", "create", "Planos", "--project", "obra")).out).toBe(
+      "✔ Carpeta «Planos» creada en «Obra»\n",
+    );
+    const argv = ["Cocina", "--project", "Obra", "--folder", "planos"];
+    expect((await foco("board", "create", ...argv)).out).toBe(
+      "✔ Tablero «Cocina» creado en «Obra»\n",
+    );
+    const { boardId } = await data<{ boardId: string }>(
+      foco,
+      ...["board", "create", "Baño", "--project", "Obra"],
+    );
+    expect(boardId).toMatch(/^[\da-f-]{36}$/);
+    expect(await data(foco, "board", "list", "--project", "Obra")).toEqual([
+      expect.objectContaining({ name: "Baño", folder: null }),
+      expect.objectContaining({ name: "Cocina", folder: "Planos" }),
+    ]);
+    // Nace con columnas: se puede usar ya.
+    const key = await create(foco, "Azulejos", "--board", "Obra/Cocina");
+    expect((await show(foco, key)).column.name).not.toBe("");
+  });
+
+  test("sin proyecto, con uno que no está o sin permiso, no se crea nada", async () => {
+    const { foco } = await s.loggedIn("member");
+    const before = await eventCount();
+    for (const [code, argv] of [
+      [2, ["folder", "create", "Suelta"]],
+      [2, ["board", "create", "Suelto"]],
+      [5, ["folder", "create", "Suelta", "--project", "Nada"]],
+      [5, ["board", "create", "Suelto", "--project", "Producto", "--folder", "Nada"]],
+      // La carpeta es de otro proyecto.
+      [5, ["board", "create", "Suelto", "--project", "Interno", "--folder", "Lanzamiento"]],
+      [2, ["folder", "create", " ", "--project", "Producto"]],
+    ] as const) {
+      expect([argv, (await foco(...argv)).code]).toEqual([argv, code]);
+    }
+    const reader = await s.loggedIn("member", ["read"]);
+    const refused = await reader.foco("board", "create", "Suelto", "--project", "Producto");
+    expect(refused.code).toBe(4);
+    expect(await eventCount()).toBe(before);
+  });
+});
+
+describe("papelera", () => {
+  test("task list --trashed enseña lo que se puede restaurar, y solo eso", async () => {
+    const { foco } = await s.loggedIn("member");
+    const key = await create(foco, "Sin querer", "--board", "Tablero");
+    await create(foco, "Con ella", "--parent", key);
+    await foco("task", "trash", key);
+    const { out } = await foco("task", "list", "--trashed");
+    expect(out).toMatch(/^CLAVE +TÍTULO +PROYECTO +ENVIADA\n/);
+    expect(out).toMatch(new RegExp(`${key} +Sin querer +Producto +\\d{4}-\\d\\d-\\d\\d\n`));
+    expect(out).not.toContain("Con ella");
+    const trashed = await data<{ tasks: unknown[] }>(foco, "task", "list", "--trashed");
+    expect(trashed).toMatchObject({ truncated: false });
+    expect(trashed.tasks).toContainEqual(
+      expect.objectContaining({ key, subtasks: 1, restore: "yes" }),
+    );
+    expect((await foco("task", "list", "--trashed", "--mine")).code).toBe(2);
+    await foco("task", "restore", key);
+    expect((await foco("task", "list", "--trashed")).out).not.toContain("Sin querer");
+  });
+
+  test("llega entera aunque no quepa en una página", async () => {
+    const { foco } = await s.loggedIn("member");
+    const { boardId, columns } = s.world.work.boards.tablero;
+    await s.db.execute(`INSERT INTO tasks
+        (workspace_id, number, board_id, column_id, title, position, deleted_at)
+      SELECT '${s.world.workspaces.foc}', 4000 + n, '${boardId}', '${columns.active}',
+        'Tirada ' || n, 'b' || lpad(n::text, 5, '0'), now() FROM generate_series(1, 120) n`);
+    try {
+      const { tasks } = await data<{ tasks: { title: string }[] }>(
+        foco,
+        ...["task", "list", "--trashed"],
+      );
+      const found = tasks.filter(({ title }) => title.startsWith("Tirada "));
+      expect(new Set(found.map(({ title }) => title)).size).toBe(120);
+    } finally {
+      await s.db.execute("DELETE FROM tasks WHERE title LIKE 'Tirada %'");
+    }
   });
 });
 
@@ -184,7 +271,9 @@ describe("tareas", () => {
     const other = await create(foco, "De nadie", ...board, "--due", today);
     const done = await create(foco, "Hecha", ...board, ...mine, "--column", "Hecho");
     const keys = async (...argv: string[]) =>
-      (await data<{ key: string }[]>(foco, "task", "list", ...argv)).map(({ key }) => key);
+      (await data<{ tasks: { key: string }[] }>(foco, "task", "list", ...argv)).tasks.map(
+        ({ key }) => key,
+      );
 
     expect(await keys("--mine")).toEqual([late, now]);
     expect(await keys("--mine", "--due", "today")).toEqual([now]);
@@ -213,7 +302,10 @@ describe("tareas", () => {
         RETURNING id)
       INSERT INTO task_assignees (task_id, user_id)
       SELECT id, '${s.world.people.owner}' FROM made`);
-    const rows = await data<{ key: string; title: string }[]>(foco, "task", "list", "--mine");
+    const { tasks: rows } = await data<{ tasks: { key: string; title: string }[] }>(
+      foco,
+      ...["task", "list", "--mine"],
+    );
     const lot = rows.filter(({ title }) => title.startsWith("Lote "));
     expect(new Set(lot.map(({ key }) => key)).size).toBe(230);
     expect(lot).toHaveLength(230);
@@ -431,6 +523,12 @@ describe("lo que se nombra", () => {
         expect([out, err]).toEqual([expect.stringContaining(last), ""]);
       }
       expect((await foco("task", "list", "--board", "General")).err).toContain("Aviso");
+      // Un script no lee los avisos: en JSON va con los datos.
+      const cut = await foco("--json", "task", "list", "--board", "General");
+      expect([JSON.parse(cut.out).truncated, cut.err]).toEqual([true, ""]);
+      const whole = await data(foco, "task", "list", "--board", "General", "--column", "cerrada");
+      expect(whole).toMatchObject({ truncated: false });
+      expect((await foco("board", "show", "General")).out).toMatch(/Por hacer \(\d+ de \d{4}\)/);
     } finally {
       await s.db.execute("DELETE FROM tasks WHERE title LIKE 'Bulto %'");
     }

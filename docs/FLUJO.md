@@ -427,7 +427,9 @@ sequenceDiagram
   S-->>W: evento completado → sonido + propuesta de descanso
 ```
 
-- `foco board watch Desarrollo` dibuja las columnas en la terminal y se redibuja con cada evento; `q` sale.
+- `foco board watch Desarrollo` dibuja las columnas en la terminal y se redibuja con cada evento; `q` sale. Si no caben todas las tareas, las columnas se reparten el alto y cada una dice cuántas enseña ("En curso (17 de 60)").
+- Un proyecto se llena sin salir de la terminal: `foco folder create Planos --project Obra`, `foco board create Cocina --project Obra --folder Planos`. Borrar una checklist con ítems pregunta antes; en un script, `--yes`.
+- `foco task list --trashed` enseña lo que hay en la papelera; `foco task restore FOC-42` lo devuelve.
 - Errores con código de salida y mensaje en español: "Token revocado. Crea uno nuevo en …" (3), "Tu token no tiene el scope pomodoro" (4), "No existe la tarea FOC-99 o no tienes acceso" (5).
 
 ### 15. Claude opera el tablero (historia H3)

@@ -180,6 +180,8 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `adv.token.pomodoro-start-with-task-needs-read` | Token solo `pomodoro` inicia foco con `--task` | Salida 4; sin sesión | F2 |
 | `adv.token.actor-client-spoof` | `X-Foco-Client: system`, `automation` o valores inventados; etiqueta con 10 KB o secuencias de control | 400; la etiqueta se recorta y se muestra como texto | F2 |
 | `adv.cli.token-never-in-output` | Toda salida, incluida `--json` y los errores | Sin el token | F2 |
+| `adv.cli.closed-pipe` | Quien lee la salida se va antes de tiempo (`foco … \| head`) | El CLI termina con 0 y sin mensaje; un error conserva su código | F2 |
+| `cli.commands-table` | Comparar los comandos del binario con la tabla de TRD §10 | Los mismos, con los mismos argumentos y opciones | F2 |
 | `adv.cli.token-never-in-server-logs` | Revisar los logs de una sesión del smoke | Sin el token ni `Authorization` | F2 |
 | `adv.cli.config-world-readable` | Archivo de credenciales con permisos amplios | Se corrige a 0600 o se avisa y se sale con 2 | F2 |
 | `adv.cli.args-injection` | Argumentos con `;`, comillas, `--` | Se tratan como texto | F2 |

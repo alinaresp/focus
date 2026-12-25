@@ -39,6 +39,27 @@ export async function boardContent(session: Session, found: Board, signal?: Abor
 }
 export type BoardContent = Awaited<ReturnType<typeof boardContent>>;
 
+export type BoardColumn = BoardContent["columns"][number];
+
 /** Las tareas de una columna: `3`, o `400 de 1200` si no se enseñan todas. */
-export const countOf = ({ tasks, hidden }: BoardContent["columns"][number]) =>
+export const countOf = ({ tasks, hidden }: BoardColumn) =>
   hidden === 0 ? String(tasks.length) : `${tasks.length} de ${tasks.length + hidden}`;
+
+/** Las columnas con las tareas que caben en `room` líneas, una por tarea: por turnos, una de cada, para
+ * que una larga no eche a las demás de la pantalla. Lo que no cabe cuenta como no mostrado. */
+export function fitTasks(columns: readonly BoardColumn[], room: number): BoardColumn[] {
+  const shown = columns.map(() => 0);
+  let left = room;
+  for (let turn = 0; left > 0 && columns.some(({ tasks }) => tasks.length > turn); turn += 1) {
+    for (const [i, { tasks }] of columns.entries()) {
+      if (left === 0) break;
+      if (tasks.length <= turn) continue;
+      shown[i] = turn + 1;
+      left -= 1;
+    }
+  }
+  return columns.map((column, i) => {
+    const tasks = column.tasks.slice(0, shown[i]);
+    return { ...column, tasks, hidden: column.hidden + column.tasks.length - tasks.length };
+  });
+}

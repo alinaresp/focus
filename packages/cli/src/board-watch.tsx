@@ -1,9 +1,9 @@
 // `foco board watch` (FLUJO §14): las columnas en la terminal, vueltas a leer con cada evento del canal
 // del tablero. Un evento solo dice que algo cambió: los datos se piden a la API, con los permisos de hoy.
 import { boardChannel } from "@foco/core/realtime-protocol";
-import { Box, render, Text, useInput, useStdin } from "ink";
+import { Box, render, Text, useInput, useStdin, useWindowSize } from "ink";
 import { useSyncExternalStore } from "react";
-import { type BoardContent, boardContent, countOf, TRUNCATED } from "./board";
+import { type BoardContent, boardContent, countOf, fitTasks } from "./board";
 import { listenTo } from "./channel";
 import { passing } from "./errors";
 import { dueText } from "./fields";
@@ -28,6 +28,16 @@ function Screen(props: {
 }) {
   const { board, offline } = useSyncExternalStore(props.subscribe, props.view);
   const { isRawModeSupported } = useStdin();
+  const { rows } = useWindowSize();
+  // Lo que no cabe en la terminal Ink no lo puede borrar, y cada cambio quedaría dibujado debajo del
+  // anterior. Las tareas se reparten las líneas que dejan el nombre, las columnas, los dos avisos (con
+  // su sitio siempre reservado, para que nada salte) y una libre al final.
+  const fixed = 4 + board.columns.length;
+  const gap = fixed + board.columns.length <= rows ? 1 : 0;
+  const columns = fitTasks(
+    board.columns.slice(0, Math.max(1, rows - 4)),
+    rows - fixed - gap * board.columns.length,
+  );
   useInput(
     (input, key) => {
       if (input === "q" || (key.ctrl && input === "c")) props.leave();
@@ -39,8 +49,8 @@ function Screen(props: {
       <Text wrap="truncate-end" bold>
         {plain(board.project)} / {plain(board.name)}
       </Text>
-      {board.columns.map((column) => (
-        <Box key={column.columnId} flexDirection="column" marginTop={1}>
+      {columns.map((column) => (
+        <Box key={column.columnId} flexDirection="column" marginTop={gap}>
           <Text wrap="truncate-end">
             {plain(column.name)} ({countOf(column)})
           </Text>
@@ -58,7 +68,6 @@ function Screen(props: {
           ))}
         </Box>
       ))}
-      {board.truncated ? <Text>{TRUNCATED.trim()}</Text> : null}
       {offline ? <Text>Sin conexión: se vuelve a intentar.</Text> : null}
       {isRawModeSupported ? <Text dimColor>[q] salir</Text> : null}
     </Box>

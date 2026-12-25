@@ -203,7 +203,7 @@ prd: docs/PRD.md
 
 ### Hito 4 · Servidor MCP y cierre
 
-**Objetivo:** corregir lo que encontró la revisión del proyecto del 2026-12-24 (T14c–T14n); después, Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
+**Objetivo:** corregir lo que encontró la revisión del proyecto del 2026-12-24 (T14c–T14p); después, Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
 
 #### F2-T14c · Documentos al día, licencia y correcciones en el plan
 - [x] Hecha
@@ -242,7 +242,7 @@ prd: docs/PRD.md
 - **Commit:** `fix(core): 🐛 no perder columnas ni ediciones en tableros grandes`
 
 #### F2-T14i · Terminal completa
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** DP-22 en el CLI: renombrar y borrar checklists e ítems, y crear carpetas y tableros; ver la papelera; `task list` dice cuándo está cortada también con `--json`; `board watch` se ajusta al alto; `| head` no acaba en error. TRD §10 lista lo mismo que el binario.
 - **Tests primero:** `cli.commands-table` (los comandos del binario coinciden con TRD §10), `adv.cli.closed-pipe`.
 - **Commit:** `feat(cli): ✨ checklists completas y crear carpetas y tableros`
@@ -282,6 +282,12 @@ prd: docs/PRD.md
 - **Hace:** las filas 36 y 37 de §4: si falla la cola entera, ningún evento gasta sus intentos ni se aparta, y `/health` lo enseña; y el socket que cruza el tope de memoria pendiente se corta en ese envío, no en el siguiente.
 - **Tests primero:** `outbox.shared-failure-not-quarantined`; `ws.slow-reader-closed` con un último mensaje que cruza el tope.
 - **Commit:** `fix(worker): 🐛 no apartar eventos si falla la cola entera`
+
+#### F2-T14p · Teclado en tableros grandes
+- [ ] Hecha
+- **Hace:** las filas 39 a 41 de §4: en un tablero con tareas sin enseñar, mover una fuera de lo visible deja el foco en su columna de destino, y Alt+↓ pasa también por delante de las que no se enseñan; el E2E de dos personas no depende de qué lectura llega antes.
+- **Tests primero:** E2E con un tablero recortado: «Mover a» y Alt+↓ en el borde; caso de `tasks.move` con la siguiente sin enseñar.
+- **Commit:** `fix(web): ♿️ mover con teclado más allá de lo que se enseña`
 
 #### F2-T15 · Servidor MCP y tools de lectura
 - [ ] Hecha
@@ -369,6 +375,11 @@ prd: docs/PRD.md
 | 39 | Revisión de F2-T14h (P2): en un tablero con más tareas de las que se enseñan, mover una al final de su columna con «Mover a» la saca de la lista, y el foco se pierde. | Llevar el foco a un control visible de la columna de destino; caso con un tablero recortado. | F2-T14p |
 | 40 | Revisión de F2-T14h (P2): Alt+↓ sobre la última tarjeta que se enseña no hace nada, aunque la columna siga. | Que el servidor resuelva la siguiente cuando la columna tiene tareas sin enseñar. | F2-T14p |
 | 41 | Revisión de F2-T14h (P2): en `live.e2e.ts`, la relectura que sigue a la suscripción puede gastar la respuesta retocada antes de que llegue el cambio que se comprueba. | Mantener la ruta hasta ver la respuesta con ese cambio. | F2-T14p |
+| 42 | Revisión de F2-T14i (P2): `checklist delete` decide si pregunta con lo que leyó antes; si otro cliente añade un ítem entre medias, se borra sin que nadie lo confirme. | Mandar con el borrado cuántos ítems se confirmaron y comprobarlo en su transacción; caso con un ítem añadido entre la lectura y el borrado. | F2-T17b |
+| 43 | Revisión de F2-T14i (P2): al encoger la terminal, Ink puede volver a pintar el tablero con el alto de antes, y ese cuadro se sale. El test solo mira el cuadro final. | Mirar todo lo que se escribe durante el cambio de tamaño. | F2-T17b |
+| 44 | Revisión de F2-T14i (P2): si no caben todas las columnas, `board watch` deja fuera las últimas sin decirlo. | Una línea que diga cuántas columnas no se enseñan; caso con una terminal de seis líneas. | F2-T17b |
+| 45 | Revisión de F2-T14i (P3): en una terminal estrecha, los avisos del pie ocupan más de la línea que se les reserva. | Recortarlos a una línea; caso con una terminal estrecha y sin conexión. | F2-T17b |
+| 46 | Revisión de F2-T14i (P3): `cli.commands-table` compara el nombre de las opciones, no si son obligatorias ni si llevan valor. | Compararlo también. | F2-T17b |
 
 ---
 

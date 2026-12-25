@@ -90,6 +90,35 @@ describe("foco board watch", () => {
     expect(w.terminal.raw()).not.toContain(w.me.value);
   }, 30_000);
 
+  test("un tablero más alto que la terminal se dibuja entero en ella, y al agrandarla se ve más", async () => {
+    const { boardId, columns } = s.world.work.boards.campana;
+    await s.db
+      .execute(`INSERT INTO tasks (workspace_id, number, board_id, column_id, title, position)
+      SELECT '${s.world.workspaces.foc}', 3000 + n, '${boardId}', '${columns.active}',
+        'Alta ' || n, 'b' || lpad(n::text, 5, '0') FROM generate_series(1, 60) n`);
+    const w = await watching("Campaña");
+    const { stdout } = w.terminal.screen;
+    try {
+      await until(() => w.frame().includes("Alta 1"), "el tablero");
+      // 30 líneas: menos nombre, avisos y las cuatro columnas con su hueco, 18 tareas.
+      const lines = () => w.frame().split("\n").length;
+      expect(w.frame()).toContain("Por hacer (1)");
+      expect(w.frame()).toContain("En curso (17 de 60)");
+      expect(w.frame()).toContain("Cerrada (0)");
+      expect(lines()).toBeLessThan(stdout.rows);
+      stdout.rows = 80;
+      stdout.emit("resize");
+      await until(() => w.frame().includes("En curso (60)"), "la terminal grande");
+      stdout.rows = 6;
+      stdout.emit("resize");
+      await until(() => w.frame().includes("(0 de 60)"), "la terminal enana");
+      expect(lines()).toBeLessThanOrEqual(6);
+      await w.quit();
+    } finally {
+      await s.db.execute("DELETE FROM tasks WHERE title LIKE 'Alta %'");
+    }
+  }, 30_000);
+
   test("Ctrl+C también sale", async () => {
     const w = await watching();
     await w.upToDate(5_000);
