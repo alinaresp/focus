@@ -13,6 +13,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   type FormEvent,
+  type KeyboardEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -27,17 +28,26 @@ import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
+import { useFocusReturn } from "../ui/use-focus-return";
 
 type Target =
   | { kind: "project"; id: string; name: string; archived: boolean }
   | { kind: "folder"; id: string; name: string; projectSlug: string }
-  | { kind: "board"; id: string; name: string; projectSlug: string; slug: string };
+  | {
+      kind: "board";
+      id: string;
+      name: string;
+      projectSlug: string;
+      slug: string;
+      folderId: string | null;
+    };
 
 type Mode =
   | { kind: "create-project" }
   | { kind: "create-folder"; projectId: string }
   | { kind: "create-board"; projectId: string; projectSlug: string; folderId: string | null }
   | { kind: "rename"; target: Target }
+  | { kind: "move"; target: Extract<Target, { kind: "board" }>; folders: readonly FolderNode[] }
   | { kind: "confirm"; target: Target; action: "archive" | "unarchive" | "delete" };
 
 /** Dónde se pinta el formulario de un modo: tras la fila de su nodo. */
@@ -50,6 +60,7 @@ function anchorOf(mode: Mode): string {
     case "create-board":
       return mode.folderId ?? mode.projectId;
     case "rename":
+    case "move":
     case "confirm":
       return mode.target.id;
   }
@@ -84,10 +95,17 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const [folder, setFolder] = useState("");
   const field = useRef<HTMLInputElement>(null);
-  // Al abrir un formulario, el foco va a su campo.
+  const folderField = useRef<HTMLSelectElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const focus = useFocusReturn(structure);
+  // Al abrir un formulario, el foco va a su campo; en una confirmación, a «Cancelar».
   useEffect(() => {
-    if (mode !== null && mode.kind !== "confirm") field.current?.focus();
+    if (mode === null) return;
+    if (mode.kind === "move") folderField.current?.focus();
+    else if (mode.kind === "confirm") cancelButton.current?.focus();
+    else field.current?.focus();
   }, [mode]);
   // Escape cierra el desplegable de acciones y devuelve el foco a su botón.
   useEscape(
@@ -108,20 +126,28 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
     deleteFolder: useMutation(trpc.folders.delete.mutationOptions()),
     createBoard: useMutation(trpc.boards.create.mutationOptions()),
     renameBoard: useMutation(trpc.boards.rename.mutationOptions()),
+    moveBoard: useMutation(trpc.boards.move.mutationOptions()),
     deleteBoard: useMutation(trpc.boards.delete.mutationOptions()),
   };
   const busy = Object.values(mutations).some((mutation) => mutation.isPending);
 
   const idOf = (key: string, part: string) => `${prefix}-${part}-${key}`;
+  const headingId = idOf("root", "titulo");
 
   function start(next: Mode, initialName = "") {
     setMenu(null);
     setMode(next);
     setName(initialName);
+    if (next.kind === "move") setFolder(next.target.folderId ?? "");
     setProblem(null);
   }
 
-  function finish() {
+  /** El botón que abrió el formulario: «Nuevo proyecto» o el `⋯` de su nodo. */
+  const triggerOf = (from: Mode) =>
+    from.kind === "create-project" ? idOf("root", "nuevo") : idOf(anchorOf(from), "acciones");
+
+  function cancel() {
+    if (mode !== null) focus.cancelled(triggerOf(mode));
     setMode(null);
     setProblem(null);
   }
@@ -139,7 +165,9 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
     setProblem(null);
     try {
       const destination = await action();
-      finish();
+      // Su nodo puede irse o cambiar de sitio al releer la estructura: entonces, el título.
+      if (mode !== null) focus.done(triggerOf(mode), headingId);
+      setMode(null);
       if (destination !== null) router.push(destination);
       router.refresh();
     } catch (error) {
@@ -182,6 +210,14 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
           }
           return null;
         }
+        case "move":
+          await mutations.moveBoard.mutateAsync({
+            boardId: mode.target.id,
+            folderId: folder === "" ? null : folder,
+          });
+          // Que se vea adónde ha ido.
+          setCollapsed((current) => new Set([...current].filter((key) => key !== folder)));
+          return null;
         case "confirm":
           return null;
       }
@@ -227,7 +263,11 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
         action === "archive" ? t("archive") : action === "unarchive" ? t("unarchive") : t("delete");
       return (
         <div className="flex flex-col gap-2 py-2 pl-2">
-          {text === null ? null : <p className="text-sm">{text}</p>}
+          {text === null ? null : (
+            <p id={idOf(key, "aviso")} className="text-sm">
+              {text}
+            </p>
+          )}
           {errorText === undefined ? null : <FormMessage kind="error">{errorText}</FormMessage>}
           <div className="flex flex-wrap gap-2">
             <Button
@@ -237,21 +277,32 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
             >
               {busy ? t("working") : label}
             </Button>
-            <Button variant="ghost" onClick={finish}>
+            <Button
+              ref={cancelButton}
+              variant="ghost"
+              // Al llegar aquí, un lector dice también qué se confirma.
+              aria-describedby={text === null ? undefined : idOf(key, "aviso")}
+              onClick={cancel}
+            >
               {t("cancel")}
             </Button>
           </div>
         </div>
       );
     }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancel();
+    };
     const label =
       mode.kind === "rename"
         ? t("newName")
-        : mode.kind === "create-project"
-          ? t("projectName")
-          : mode.kind === "create-folder"
-            ? t("folderName")
-            : t("boardName");
+        : mode.kind === "move"
+          ? t("folderOf", { name: mode.target.name })
+          : mode.kind === "create-project"
+            ? t("projectName")
+            : mode.kind === "create-folder"
+              ? t("folderName")
+              : t("boardName");
     return (
       <form
         method="post"
@@ -259,29 +310,59 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
         onSubmit={submitName}
         className="flex flex-col gap-2 py-2 pl-2"
       >
-        <TextField
-          id={idOf(key, "nombre")}
-          label={label}
-          autoComplete="off"
-          ref={field}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") finish();
-          }}
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value);
-            setProblem(null);
-          }}
-          error={problem === "nameInvalid" ? errorText : undefined}
-        />
+        {mode.kind === "move" ? (
+          <div className="flex flex-col gap-1">
+            <label htmlFor={idOf(key, "carpeta")} className="text-sm font-semibold">
+              {label}
+            </label>
+            <select
+              id={idOf(key, "carpeta")}
+              ref={folderField}
+              value={folder}
+              onKeyDown={escape}
+              onChange={(event) => {
+                setFolder(event.target.value);
+                setProblem(null);
+              }}
+              className="border-input bg-card min-h-12 rounded-control border px-3 md:min-h-11"
+            >
+              <option value="">{t("noFolder")}</option>
+              {mode.folders.map((one) => (
+                <option key={one.folderId} value={one.folderId} data-user-content>
+                  {one.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <TextField
+            id={idOf(key, "nombre")}
+            label={label}
+            autoComplete="off"
+            ref={field}
+            onKeyDown={escape}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setProblem(null);
+            }}
+            error={problem === "nameInvalid" ? errorText : undefined}
+          />
+        )}
         {problem !== null && problem !== "nameInvalid" ? (
           <FormMessage kind="error">{errorText}</FormMessage>
         ) : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={busy}>
-            {busy ? t("working") : mode.kind === "rename" ? t("save") : t("create")}
+            {busy
+              ? t("working")
+              : mode.kind === "rename"
+                ? t("save")
+                : mode.kind === "move"
+                  ? t("move")
+                  : t("create")}
           </Button>
-          <Button variant="ghost" onClick={finish}>
+          <Button variant="ghost" onClick={cancel}>
             {t("cancel")}
           </Button>
         </div>
@@ -330,7 +411,12 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
     };
   }
 
-  function boardRow(project: ProjectNode, board: BoardNode, depth: number) {
+  function boardRow(
+    project: ProjectNode,
+    board: BoardNode,
+    folderId: string | null,
+    depth: number,
+  ) {
     const href = boardPath(slug, project.slug, board.slug);
     const target: Target = {
       kind: "board",
@@ -338,11 +424,20 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
       name: board.name,
       projectSlug: project.slug,
       slug: board.slug,
+      folderId,
     };
     const writable = !project.archived;
     const actions = actionsFor(board.boardId, target, [
       ...(create && writable
         ? [{ label: t("rename"), mode: { kind: "rename", target } as Mode, initial: board.name }]
+        : []),
+      ...(create && writable && project.folders.length > 0
+        ? [
+            {
+              label: t("moveToFolder"),
+              mode: { kind: "move", target, folders: project.folders } as Mode,
+            },
+          ]
         : []),
       ...(manage && writable
         ? [{ label: t("delete"), mode: { kind: "confirm", target, action: "delete" } as Mode }]
@@ -426,7 +521,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
         {actions?.list}
         {formAt(folder.folderId)}
         <ul id={idOf(folder.folderId, "hijos")} hidden={!open} className="appear">
-          {folder.boards.map((board) => boardRow(project, board, 2))}
+          {folder.boards.map((board) => boardRow(project, board, folder.folderId, 2))}
         </ul>
       </li>
     );
@@ -516,7 +611,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
         {hasChildren ? (
           <ul id={idOf(project.projectId, "hijos")} hidden={!open} className="appear">
             {project.folders.map((folder) => folderRow(project, folder))}
-            {project.boards.map((board) => boardRow(project, board, 1))}
+            {project.boards.map((board) => boardRow(project, board, null, 1))}
           </ul>
         ) : null}
       </li>
@@ -525,7 +620,6 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
 
   const active = structure.projects.filter((project) => !project.archived);
   const archived = structure.projects.filter((project) => project.archived);
-  const headingId = idOf("root", "titulo");
   // Los archivados empiezan plegados: en `collapsed`, su clave marca lo contrario (abiertos).
   const archivedKey = "archivados";
   const archivedOpen = collapsed.has(archivedKey);
@@ -533,11 +627,12 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2 pl-2">
-        <h2 id={headingId} className="text-muted-foreground text-sm font-semibold">
+        <h2 id={headingId} tabIndex={-1} className="text-muted-foreground text-sm font-semibold">
           {t("projects")}
         </h2>
         {create ? (
           <button
+            id={idOf("root", "nuevo")}
             type="button"
             className={iconButtonClass}
             aria-label={t("newProject")}

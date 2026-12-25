@@ -100,6 +100,14 @@ test("can.member-sees-handles-not-emails: el owner gestiona; un member solo ve",
   await expect(page.getByText("Rol de bruno cambiado.")).toHaveCount(0);
   await brunoRow.getByRole("button", { name: "Cambiar rol" }).click();
   await expect(page.getByText("Rol de bruno cambiado.")).toBeVisible();
+  // a11y.focus-returns: su botón ya no está; el foco sigue en su fila. Y al echarse atrás, igual.
+  await expect(brunoRow.getByRole("combobox", { name: "Rol de bruno" })).toBeFocused();
+  const remove = brunoRow.getByRole("button", { name: "Quitar del workspace" });
+  await remove.press("Enter");
+  const keep = brunoRow.getByRole("button", { name: "No, mantener" });
+  await expect(keep).toBeFocused();
+  await keep.press("Enter");
+  await expect(remove).toBeFocused();
 
   // Renombrar.
   await page.getByRole("link", { name: "General" }).click();

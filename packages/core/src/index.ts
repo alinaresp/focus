@@ -109,6 +109,7 @@ export { renameFolder } from "./usecases/folders/rename";
 export { deleteFolder } from "./usecases/folders/delete";
 export { createBoard } from "./usecases/boards/create";
 export { renameBoard } from "./usecases/boards/rename";
+export { moveBoard } from "./usecases/boards/move";
 export { deleteBoard } from "./usecases/boards/delete";
 export { createColumn } from "./usecases/columns/create";
 export { renameColumn } from "./usecases/columns/rename";

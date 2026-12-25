@@ -206,6 +206,7 @@ flowchart LR
 - Los bocetos muestran la navegación completa (F3); en F1 solo aparecen Tablero, Lista y Yo, y la campana y la búsqueda llegan con su fase.
 - Incluye subtareas asignadas (con el título del padre debajo) y excluye proyectos archivados, la papelera y lo terminado (columnas de categoría hecha o cerrada). Tras "Esta semana" va "Más adelante" (vence después del domingo) y al final "Sin fecha" (DP-19). "Hoy" y "Esta semana" (lunes a domingo) se calculan en la zona horaria de la cuenta.
 - Grupos plegables; los vacíos no se muestran. "Foco de hoy" (F2) y "Observadas con actividad" (F3) se añaden como grupos al final.
+- En un workspace sin ningún proyecto, quien puede crearlos ve «Crea tu primer proyecto» con su nombre y "Crear proyecto", que lleva a su página.
 - Estado vacío: "No tienes tareas asignadas" con enlace al último tablero abierto en ese dispositivo o, si no hay o ya no se ve, al primero.
 - Cada tarea se abre en su página y ofrece «Mover a»; al terminarla sale de la lista. Un grupo con más de 200 tareas se completa con "Ver más".
 
@@ -242,7 +243,7 @@ móvil (una columna por pantalla)        escritorio
 - **Lista** (`?vista=lista`): una fila por tarea con clave, título, columna, prioridad, vencimiento, tags y asignados; por debajo de 1280 px, los metadatos van bajo el título. Se filtra por asignado, tag, prioridad, categoría de columna y vencimiento, con o sin subtareas, y se ordena por la cabecera o por «Ordenar por». Todo está en la URL (`asignado`, `tag`, `prioridad`, `categoria`, `vence`, `subtareas`, `orden`, `sentido`): quien la recibe ve lo mismo, dentro de lo que puede leer. Lo que no se entiende se ignora. Cada fila ofrece «Mover a», y al cerrar una tarea abierta desde la lista se vuelve a la misma vista.
 - Sin conexión: chip "Reconectando…"; los controles siguen activos, y un cambio que no se guarda se deshace, lo explica y ofrece "Reintentar", o deja lo escrito en su formulario.
 - Las subtareas no son tarjetas: la tarjeta del padre muestra "☷ 2/5" (subtareas hechas / total).
-- Owner, admin y member crean proyectos, carpetas y tableros desde la barra lateral ("+"). Archivar un proyecto y borrar un tablero o carpeta vacíos es de owner y admin; un tablero con tareas pide transferirlas antes.
+- Owner, admin y member crean proyectos, carpetas y tableros desde la barra lateral ("+"), los renombran y llevan un tablero a otra carpeta de su proyecto o fuera de ellas ("Mover a carpeta" en su `⋯`); su dirección no cambia. Archivar un proyecto y borrar un tablero o carpeta vacíos es de owner y admin; un tablero con tareas pide transferirlas antes.
 - Columnas: owner y admin las crean, renombran, reordenan y cambian de categoría desde el menú de la cabecera. Borrar una columna con tareas pide la columna destino.
 
 ### 8. Mover a (táctil y teclado)
@@ -299,6 +300,7 @@ flowchart LR
 - Descripción: si otra persona la guarda mientras la editas, al guardar se avisa, se conserva lo escrito, se enseña la guardada y el botón pasa a "Reemplazar la guardada". Si cambia otra vez antes de pulsarlo, se avisa de nuevo con la última: nunca se pisa algo que no se ha visto.
 - Subtareas: lista dentro de la tarea con su columna; "+ Subtarea" crea una en la primera columna del tablero. Una subtarea no ofrece "+ Subtarea".
 - En escritorio se abre como panel lateral sobre el tablero (la URL cambia a `/t/<clave>`) y como página completa si se entra por el enlace.
+- Tags: se eligen, se crean y se renombran en "Cambiar tags"; el nombre nuevo vale para todas las tareas que lo llevan.
 - La clave se copia con un toque; "Copiar enlace" copia la URL `/t/<clave>`.
 - Un guest con grant solo de tarea entra siempre por aquí: no ve el tablero, ni las migas del proyecto, ni la columna como enlace.
 

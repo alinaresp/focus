@@ -7,12 +7,13 @@ import type { PeopleList, WorkspaceSettings } from "@foco/core";
 import { useMutation } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FormMessage } from "../../../../../components/account/account-shell";
 import { useHydrated } from "../../../../../components/account/use-hydrated";
 import { useTRPC } from "../../../../../components/api/trpc";
 import { Avatar } from "../../../../../components/settings/avatar";
 import { Button } from "../../../../../components/ui/button";
+import { useFocusReturn } from "../../../../../components/ui/use-focus-return";
 import { InviteForm } from "./invite-form";
 
 type Managed = Extract<PeopleList, { view: "manage" }>;
@@ -67,13 +68,22 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
   const busy = changeRole.isPending || remove.isPending || resend.isPending || cancel.isPending;
   // Con el formateador de next-intl: la misma zona (la de la configuración) en servidor y navegador.
   const format = useFormatter();
+  const focus = useFocusReturn(list);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  // Al pedir confirmación, el foco va a lo que no quita a nadie.
+  useEffect(() => {
+    if (confirming !== null) keepButton.current?.focus();
+  }, [confirming]);
 
-  /** Ejecuta una acción y deja su aviso; `done` puede decidir según la respuesta. */
+  /** Ejecuta una acción y deja su aviso; `done` puede decidir según la respuesta. `back`: quién recibe
+   * el foco, el primero que siga ahí. */
   async function run<T>(
+    back: readonly string[],
     action: () => Promise<T>,
     done: string | ((result: T) => { kind: "info" | "error"; text: string }),
   ) {
     setNotice(null);
+    focus.done(...back);
     try {
       const result = await action();
       setNotice(typeof done === "string" ? { kind: "info", text: done } : done(result));
@@ -90,7 +100,7 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
       </div>
 
       <section aria-labelledby="personas-lista" className="flex flex-col gap-4">
-        <h2 id="personas-lista" className="text-xl font-semibold">
+        <h2 id="personas-lista" tabIndex={-1} className="text-xl font-semibold">
           {t("listTitle")}
         </h2>
         <ul className="flex flex-col gap-4">
@@ -125,12 +135,14 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
                     // Si el rol cambia (otra persona lo cambió y la página se refrescó), la
                     // elección pendiente se descarta: nunca se aplica sobre un rol que no se vio.
                     key={person.role}
+                    id={`rol-${person.userId}`}
                     name={person.name}
                     role={person.role}
                     hasGrants={person.grants.length > 0}
                     disabled={busy}
                     onChange={(role) =>
                       void run(
+                        [`rol-${person.userId}`, "personas-lista"],
                         () =>
                           changeRole.mutateAsync({
                             workspaceId: settings.workspaceId,
@@ -146,7 +158,7 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
                 )}
                 {person.role === "owner" ? null : confirming === person.userId ? (
                   <div className="flex flex-col gap-2">
-                    <p>{t("removeConfirm", { name: person.name })}</p>
+                    <p id={`aviso-${person.userId}`}>{t("removeConfirm", { name: person.name })}</p>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         variant="destructive"
@@ -154,6 +166,7 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
                         onClick={() => {
                           setConfirming(null);
                           void run(
+                            [`quitar-${person.userId}`, "personas-lista"],
                             () =>
                               remove.mutateAsync({
                                 workspaceId: settings.workspaceId,
@@ -165,13 +178,22 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
                       >
                         {t("removeYes")}
                       </Button>
-                      <Button variant="secondary" onClick={() => setConfirming(null)}>
+                      <Button
+                        ref={keepButton}
+                        variant="secondary"
+                        aria-describedby={`aviso-${person.userId}`}
+                        onClick={() => {
+                          focus.cancelled(`quitar-${person.userId}`);
+                          setConfirming(null);
+                        }}
+                      >
                         {t("cancel")}
                       </Button>
                     </div>
                   </div>
                 ) : (
                   <Button
+                    id={`quitar-${person.userId}`}
                     variant="ghost"
                     disabled={busy}
                     onClick={() => setConfirming(person.userId)}
@@ -188,7 +210,7 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
       <InviteForm workspaceId={settings.workspaceId} onNotice={setNotice} />
 
       <section aria-labelledby="personas-pendientes" className="flex flex-col gap-4">
-        <h2 id="personas-pendientes" className="text-xl font-semibold">
+        <h2 id="personas-pendientes" tabIndex={-1} className="text-xl font-semibold">
           {t("pendingTitle", { count: list.invitations.length })}
         </h2>
         {list.invitations.length === 0 ? (
@@ -231,10 +253,12 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button
+                    id={`reenviar-${invitation.invitationId}`}
                     variant="secondary"
                     disabled={busy}
                     onClick={() =>
                       void run(
+                        [`reenviar-${invitation.invitationId}`, "personas-pendientes"],
                         () =>
                           resend.mutateAsync({
                             workspaceId: settings.workspaceId,
@@ -253,11 +277,13 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
                     {t("resend")}
                   </Button>
                   <Button
+                    id={`cancelar-${invitation.invitationId}`}
                     variant="ghost"
                     className="text-destructive-text"
                     disabled={busy}
                     onClick={() =>
                       void run(
+                        [`cancelar-${invitation.invitationId}`, "personas-pendientes"],
                         () =>
                           cancel.mutateAsync({
                             workspaceId: settings.workspaceId,
@@ -285,12 +311,14 @@ function ManagePeople({ settings, list }: { settings: WorkspaceSettings; list: M
  * grants) lo ve avisado antes.
  */
 function RoleControl({
+  id,
   name,
   role,
   hasGrants,
   disabled,
   onChange,
 }: {
+  id: string;
   name: string;
   role: "admin" | "member" | "guest";
   hasGrants: boolean;
@@ -306,6 +334,7 @@ function RoleControl({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <select
+          id={id}
           aria-label={t("role", { name })}
           value={chosen}
           disabled={disabled || !hydrated}

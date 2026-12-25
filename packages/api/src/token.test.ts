@@ -285,6 +285,7 @@ const OPEN: Record<Scope, string[]> = {
   ],
   write: [
     "boards.create",
+    "boards.move",
     "boards.rename",
     "checklists.addItem",
     "checklists.create",

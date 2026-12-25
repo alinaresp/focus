@@ -6,6 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useId, useState } from "react";
 import { TextField } from "../ui/text-field";
+import { EditableLine } from "./line-form";
 
 const FILTER_FROM = 8;
 
@@ -31,6 +32,7 @@ export function CheckPicker({
   selected,
   onToggle,
   max = Number.POSITIVE_INFINITY,
+  rename,
   children = null,
 }: {
   trigger: string;
@@ -41,6 +43,13 @@ export function CheckPicker({
   onToggle: (id: string, on: boolean) => void;
   /** Cuántos se pueden elegir a la vez. */
   max?: number;
+  /** Si las opciones se pueden renombrar aquí mismo, cada una lleva su botón. */
+  rename?: {
+    label: string;
+    editLabel: (name: string) => string;
+    invalid: string;
+    onSave: (id: string, name: string) => Promise<string | null>;
+  };
   children?: ReactNode;
 }) {
   const t = useTranslations("task");
@@ -92,32 +101,49 @@ export function CheckPicker({
                 {options.length === 0 ? empty : t("noMatches")}
               </p>
             ) : null}
-            {shown.map((option) => (
-              <label
-                key={option.id}
-                className="hover:bg-muted flex min-h-11 items-center gap-3 rounded-control px-2"
-              >
-                <input
-                  type="checkbox"
-                  className="size-5 shrink-0"
-                  checked={selected.has(option.id)}
-                  disabled={full && !selected.has(option.id)}
-                  onChange={(event) => onToggle(option.id, event.target.checked)}
-                />
-                <span
-                  className="min-w-0 wrap-anywhere"
-                  dir="auto"
-                  data-user-content={option.fixed === true ? undefined : true}
+            {shown.map((option) => {
+              const choice = (
+                <label
+                  key={option.id}
+                  className="hover:bg-muted flex min-h-11 items-center gap-3 rounded-control px-2"
                 >
-                  {option.name}
-                </span>
-                {option.hint === undefined ? null : (
-                  <span className="text-muted-foreground truncate text-sm" data-user-content>
-                    {option.hint}
+                  <input
+                    type="checkbox"
+                    className="size-5 shrink-0"
+                    checked={selected.has(option.id)}
+                    disabled={full && !selected.has(option.id)}
+                    onChange={(event) => onToggle(option.id, event.target.checked)}
+                  />
+                  <span
+                    className="min-w-0 wrap-anywhere"
+                    dir="auto"
+                    data-user-content={option.fixed === true ? undefined : true}
+                  >
+                    {option.name}
                   </span>
-                )}
-              </label>
-            ))}
+                  {option.hint === undefined ? null : (
+                    <span className="text-muted-foreground truncate text-sm" data-user-content>
+                      {option.hint}
+                    </span>
+                  )}
+                </label>
+              );
+              return rename === undefined ? (
+                choice
+              ) : (
+                <EditableLine
+                  key={option.id}
+                  value={option.name}
+                  label={rename.label}
+                  editLabel={rename.editLabel(option.name)}
+                  invalid={rename.invalid}
+                  enabled
+                  onSave={(name) => rename.onSave(option.id, name)}
+                >
+                  {choice}
+                </EditableLine>
+              );
+            })}
           </fieldset>
           {children}
         </div>

@@ -138,6 +138,7 @@ export function TaskView({
   const addTag = useMutation(trpc.tasks.addTag.mutationOptions());
   const removeTag = useMutation(trpc.tasks.removeTag.mutationOptions());
   const createTag = useMutation(trpc.tags.create.mutationOptions());
+  const renameTag = useMutation(trpc.tags.rename.mutationOptions());
   const createTask = useMutation(trpc.tasks.create.mutationOptions());
   const restore = useMutation(trpc.tasks.restore.mutationOptions());
 
@@ -466,6 +467,17 @@ export function TaskView({
               options={options.tags.map((tag) => ({ id: tag.tagId, name: tag.name }))}
               selected={new Set(task.tags.map((tag) => tag.tagId))}
               onToggle={toggleTag}
+              {...(task.allowed.createTags
+                ? {
+                    rename: {
+                      label: t("tagName"),
+                      editLabel: (name: string) => t("renameTag", { name }),
+                      invalid: t("tagInvalid"),
+                      onSave: (tagId: string, name: string) =>
+                        save(() => renameTag.mutateAsync({ tagId, name })),
+                    },
+                  }
+                : {})}
             >
               {task.allowed.createTags ? (
                 <AddLine
