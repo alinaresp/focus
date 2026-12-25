@@ -5,6 +5,8 @@
 //   recibe nada; si es la transferencia que la sacó de su tablero o proyecto, `task.left`.
 // - Por el canal de una subtarea, lo que cambió con su padre va como `task.parent_changed`; por el de
 //   la tarea padre, lo que cambia en una subtarea, como `task.subtask_changed`.
+// - Por el canal de una tarea, que su proyecto se archivó o se desarchivó va como
+//   `task.project_changed`, sin decir cuál: quien solo tiene la tarea puede no verlo.
 // - De los de foco, por el canal de su tarea solo sale que cambió su tiempo dedicado
 //   (`task.time_changed`), sin de quién es la sesión (PRD DP-20).
 // - Los eventos que llevan invitaciones, grants o roles de otros solo llegan a quien gestiona personas
@@ -17,7 +19,13 @@ import { roleAllows } from "../auth/can";
 import { loadReadAccess } from "../auth/read-access";
 import type { Tx } from "../db/client";
 import type { StoredEvent } from "../events/outbox";
-import { changesSubtasks, changesTaskTime, eventChannels, isFocusEvent } from "./channels";
+import {
+  changesProjectTasks,
+  changesSubtasks,
+  changesTaskTime,
+  eventChannels,
+  isFocusEvent,
+} from "./channels";
 import {
   boardChannel,
   parseChannel,
@@ -134,8 +142,15 @@ export async function decideOutcomes(
     return resource !== undefined && access.reads(userId, resource);
   };
   const own = resources.get(input.channel);
-  /** Qué le pasa a la tarea del canal con un evento que no pasa por él: de otra, o de foco. */
-  const relation = (task: { taskId: string; parentTaskId: string | null }, event: StoredEvent) => {
+  /** Qué le pasa a la tarea del canal con un evento que no pasa por él: de su proyecto, de otra tarea o
+   * de foco. */
+  const relation = (
+    task: { taskId: string; parentTaskId: string | null; projectId: string },
+    event: StoredEvent,
+  ) => {
+    if (changesProjectTasks(event)) {
+      return event.projectId === task.projectId ? "task.project_changed" : null;
+    }
     if (event.taskId === null) return null;
     if (isFocusEvent(event)) {
       return changesTaskTime(event) && event.taskId === task.taskId ? "task.time_changed" : null;
@@ -151,7 +166,8 @@ export async function decideOutcomes(
     const outcomes = new Map<string, Outcome>();
     const { id, seq, createdAt } = event;
     // Un evento solo pasa por los canales que lo contienen; además, avisa a la tarea padre y, si
-    // cambia una tarea con sus subtareas, a ellas; y uno de foco, a la suya.
+    // cambia una tarea con sus subtareas, a ellas; uno de foco, a la suya; y el archivado de un
+    // proyecto, a las suyas.
     if (!eventChannels(event).some((name) => name === input.channel)) {
       const related = own?.kind === "task" ? relation(own, event) : null;
       if (own?.kind === "task" && related !== null) {

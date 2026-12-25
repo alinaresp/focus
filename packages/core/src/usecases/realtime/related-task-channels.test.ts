@@ -35,17 +35,21 @@ const eventOf = (type: string, taskId: string | null): StoredEvent =>
 test("al enviar, restaurar o transferir una tarea, los canales de sus subtareas", async () => {
   const { portada, boceto, texto } = world.work.tasks;
   for (const type of ["task.trashed", "task.restored", "task.transferred"]) {
-    expect(await relatedTaskChannels(db, { event: eventOf(type, portada.id) })).toEqual([
+    expect(await relatedTaskChannels(db, { event: eventOf(type, portada.id), open: [] })).toEqual([
       `task:${boceto.id}`,
     ]);
-    expect(await relatedTaskChannels(db, { event: eventOf(type, texto.id) })).toEqual([]);
+    expect(await relatedTaskChannels(db, { event: eventOf(type, texto.id), open: [] })).toEqual([]);
   }
   // Lo que solo cambia al padre no las alcanza.
-  expect(await relatedTaskChannels(db, { event: eventOf("task.updated", portada.id) })).toEqual([]);
-  expect(await relatedTaskChannels(db, { event: eventOf("board.renamed", null) })).toEqual([]);
+  expect(
+    await relatedTaskChannels(db, { event: eventOf("task.updated", portada.id), open: [] }),
+  ).toEqual([]);
+  expect(
+    await relatedTaskChannels(db, { event: eventOf("board.renamed", null), open: [] }),
+  ).toEqual([]);
   // Cualquier cambio de una subtarea alcanza a su padre, que la muestra.
   for (const type of ["task.created", "task.updated", "task.trashed"]) {
-    expect(await relatedTaskChannels(db, { event: eventOf(type, boceto.id) })).toEqual([
+    expect(await relatedTaskChannels(db, { event: eventOf(type, boceto.id), open: [] })).toEqual([
       `task:${portada.id}`,
     ]);
   }
@@ -54,14 +58,62 @@ test("al enviar, restaurar o transferir una tarea, los canales de sus subtareas"
 test("ws.focus-private-to-owner: un foco terminado avisa a su tarea, y ningún otro ni a su padre", async () => {
   const { portada, boceto } = world.work.tasks;
   for (const { id } of [portada, boceto]) {
-    expect(await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", id) })).toEqual([
-      `task:${id}`,
-    ]);
+    expect(
+      await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", id), open: [] }),
+    ).toEqual([`task:${id}`]);
     for (const type of ["pomodoro.started", "pomodoro.paused", "pomodoro.abandoned"]) {
-      expect(await relatedTaskChannels(db, { event: eventOf(type, id) })).toEqual([]);
+      expect(await relatedTaskChannels(db, { event: eventOf(type, id), open: [] })).toEqual([]);
     }
   }
-  expect(await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", null) })).toEqual([]);
+  expect(
+    await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", null), open: [] }),
+  ).toEqual([]);
+});
+
+test("ws.archived-reaches-task: al archivar un proyecto, los canales abiertos de sus tareas", async () => {
+  const { portada, boceto, nomina } = world.work.tasks;
+  const open = [
+    `task:${portada.id}`,
+    `task:${nomina.id}`,
+    `task:${boceto.id}`,
+    `task:${crypto.randomUUID()}`,
+    `project:${world.resources.project}`,
+    "no es un canal",
+  ];
+  for (const type of ["project.archived", "project.unarchived"]) {
+    const event = eventOf(type, null);
+    // Ni la de otro proyecto, ni la que nadie mira.
+    expect((await relatedTaskChannels(db, { event, open })).toSorted()).toEqual(
+      [`task:${portada.id}`, `task:${boceto.id}`].toSorted(),
+    );
+    expect(await relatedTaskChannels(db, { event, open: [] })).toEqual([]);
+  }
+  expect(await relatedTaskChannels(db, { event: eventOf("project.renamed", null), open })).toEqual(
+    [],
+  );
+});
+
+test("ws.archived-reaches-task: quien solo tiene la tarea sabe que algo cambió, no el proyecto", async () => {
+  const { portada, nomina } = world.work.tasks;
+  const event = { ...eventOf("project.archived", null), boardId: null, payload: {} } as StoredEvent;
+  const userIds = [world.people.guestComment, world.people.member, world.people.outsider];
+  const outcomes = await filterRecipients(db, { event, channel: `task:${portada.id}`, userIds });
+  const notice = {
+    kind: "event" as const,
+    event: {
+      id: event.id,
+      seq: event.seq,
+      createdAt: event.createdAt,
+      type: "task.project_changed",
+      taskId: portada.id,
+    },
+  };
+  expect(outcomes.get(world.people.guestComment)).toEqual(notice);
+  expect(outcomes.get(world.people.member)).toEqual(notice);
+  expect(outcomes.get(world.people.outsider)).toEqual({ kind: "lost" });
+  // La de otro proyecto no se entera.
+  const other = await filterRecipients(db, { event, channel: `task:${nomina.id}`, userIds });
+  expect(other.get(world.people.member)).toEqual({ kind: "skip" });
 });
 
 test("quien lee la subtarea recibe el aviso sin nada del padre; quien no, pierde el canal", async () => {

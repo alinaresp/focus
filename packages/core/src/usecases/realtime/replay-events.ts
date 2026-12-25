@@ -12,7 +12,7 @@ import { events } from "../../db/schema/events";
 import { tasks } from "../../db/schema/work";
 import type { EventType } from "../../events/catalog";
 import { parseStored, storedColumns } from "../../events/outbox";
-import { SUBTASK_EVENTS } from "../../realtime/channels";
+import { PROJECT_TASK_EVENTS, SUBTASK_EVENTS } from "../../realtime/channels";
 import { decideOutcomes } from "../../realtime/outcomes";
 import {
   type Channel,
@@ -33,7 +33,8 @@ export type Replay =
   | { kind: "lost" };
 
 /** Los eventos que pasan por el canal; los mismos que `eventChannels` y, por el de una tarea, los
- * de sus subtareas, los de su padre que la cambian y los focos terminados en ella. */
+ * de sus subtareas, los de su padre que la cambian, el archivado de su proyecto y los focos terminados
+ * en ella. */
 async function within(
   tx: Tx,
   name: string,
@@ -68,8 +69,15 @@ async function within(
         ? undefined
         : and(eq(events.taskId, resource.parentTaskId), inArray(events.type, [...SUBTASK_EVENTS]));
     const subtasks = tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.parentId, channel.id));
+    const project = and(
+      eq(events.projectId, resource.projectId),
+      inArray(events.type, [...PROJECT_TASK_EVENTS]),
+    );
     return or(
-      and(inWorkspace, or(eq(events.taskId, channel.id), parent, inArray(events.taskId, subtasks))),
+      and(
+        inWorkspace,
+        or(eq(events.taskId, channel.id), parent, project, inArray(events.taskId, subtasks)),
+      ),
       and(eq(events.taskId, channel.id), eq(events.type, "pomodoro.completed" satisfies EventType)),
     );
   }

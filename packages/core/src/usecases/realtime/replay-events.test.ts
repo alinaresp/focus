@@ -335,6 +335,34 @@ test("ws.focus-private-to-owner: al reconectar tampoco sale quién está en foco
   expect(ids(await replay("owner", task, done))).toEqual([last]);
 });
 
+test("ws.archived-reaches-task: al reconectar, que se archivó el proyecto de la tarea", async () => {
+  const { portada, nomina } = tasks();
+  const archived = (
+    ago: number,
+    type: "project.archived" | "project.unarchived",
+    project: string,
+  ) => put(ago, { type, projectId: project, payload: {} });
+  const since = await change(60, "Antes");
+  const first = await archived(20, "project.archived", world.resources.project);
+  await archived(18, "project.archived", SPARE_RESOURCES.focProject);
+  const second = await archived(15, "project.unarchived", world.resources.project);
+  const found = await replay("guestComment", `task:${portada.id}`, since);
+  expect([ids(found), found]).toMatchObject([
+    [first, second],
+    {
+      resync: false,
+      events: [
+        { type: "task.project_changed", taskId: portada.id },
+        { type: "task.project_changed", taskId: portada.id },
+      ],
+    },
+  ]);
+  // El aviso no nombra el proyecto, y vale como último recibido.
+  expect(JSON.stringify(found)).not.toContain(world.resources.project);
+  expect(ids(await replay("guestComment", `task:${portada.id}`, first))).toEqual([second]);
+  expect(await replay("member", `task:${nomina.id}`, first)).toEqual(RESYNC);
+});
+
 test("un token sin `read`: lo que no puede recibir no llena el tope ni sirve de `since`", async () => {
   const me = world.people.outsider;
   const channel = `user:${me}`;
