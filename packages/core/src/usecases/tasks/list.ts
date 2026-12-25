@@ -6,8 +6,8 @@
 import { and, asc, desc, eq, exists, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import { type Actor, authorize, can } from "../../auth/can";
 import { organization } from "../../db/schema/auth";
-import { columns, taskAssignees, tasks, taskTags } from "../../db/schema/work";
-import { Invalid } from "../../errors";
+import { boards, columns, projects, taskAssignees, tasks, taskTags } from "../../db/schema/work";
+import { Invalid, NotFound } from "../../errors";
 import { accountCalendar, dueGroup, dueSql } from "../../work/calendar";
 import { cardExtras } from "../../work/cards";
 import { peopleOf, type TaskPerson } from "../../work/people";
@@ -17,7 +17,13 @@ import { LIST_LIMIT, type TaskListQuery, taskListQuery } from "../../schemas/tas
 import { readUseCase } from "../define";
 
 export interface TaskList {
-  board: { boardId: string; projectId: string; archived: boolean };
+  board: {
+    boardId: string;
+    projectId: string;
+    archived: boolean;
+    name: string;
+    projectName: string;
+  };
   /** Qué puede hacer quien mira, según `can()`: crear y editar tareas, y gestionar columnas. */
   allowed: { write: boolean; manageColumns: boolean };
   /** Los asignados de las tareas devueltas. */
@@ -59,6 +65,12 @@ export const listTasks = readUseCase(
       input.now,
     );
 
+    const [names] = await tx
+      .select({ name: boards.name, projectName: projects.name })
+      .from(boards)
+      .innerJoin(projects, eq(projects.id, boards.projectId))
+      .where(eq(boards.id, board.boardId));
+    if (names === undefined) throw new NotFound("board");
     const boardColumns = await tx
       .select({
         id: columns.id,
@@ -214,6 +226,7 @@ export const listTasks = readUseCase(
         boardId: board.boardId,
         projectId: board.projectId,
         archived: project.archived,
+        ...names,
       },
       columns: boardColumns.map((column) => ({ ...column, hidden: hidden.get(column.id) ?? 0 })),
       tasks: page.map((row) => ({

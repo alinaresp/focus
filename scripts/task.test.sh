@@ -34,7 +34,7 @@ MD
 case "$*" in stop* | *" run "*) echo "docker $*" >> calls; exit 0 ;; esac
 while [ "$1" != dev ]; do shift; done; shift
 echo "dev $*" >> calls
-case "$1" in git) exec "$@" ;; esac
+case "$1" in git | env) exec "$@" ;; esac
 exit "$(cat fake-check 2>/dev/null || echo 0)"
 SH
   cat > "$repo/bin/codex" <<'SH'
@@ -160,9 +160,45 @@ new_repo
 mark
 expect "comprobaciones" 0 "comprobaciones en verde" check F2-T13
 expect "revisión" 0 "0 bloqueantes" review F2-T13
-sed -i 's|git) exec|git) [ "$2" = add ] \&\& echo tarde >> nuevo.ts; exec|' "$repo/bin/docker"
+sed -i 's/env) exec/env) case "$*" in *" add "*) echo tarde >> nuevo.ts ;; esac; exec/' "$repo/bin/docker"
 expect "lo que se cuela al preparar el commit lo para" 1 "cambió al preparar" commit F2-T13
 [ "$(git -C "$repo" rev-list --count HEAD)" = 1 ] || { echo "FALLO: ha commiteado" >&2; fails=1; }
+
+# Algo prepara otro archivo justo cuando se commitea: no entra, y se queda donde estaba.
+new_repo
+mark
+expect "comprobaciones" 0 "comprobaciones en verde" check F2-T13
+expect "revisión" 0 "0 bloqueantes" review F2-T13
+sed -i 's/env) exec/env) case "$*" in *" commit "*) echo x > tarde.ts; env -u GIT_INDEX_FILE git add tarde.ts ;; esac; exec/' "$repo/bin/docker"
+expect "lo que otro prepara mientras tanto no entra" 0 "commit de F2-T13" commit F2-T13
+[ "$(git -C "$repo" show --format= --name-only HEAD | paste -sd' ' -)" = "docs/plan/fase-2.md nuevo.ts" ] \
+  || { echo "FALLO: el commit lleva otra cosa" >&2; git -C "$repo" show --stat HEAD >&2; fails=1; }
+[ "$(git -C "$repo" status --porcelain)" = "?? tarde.ts" ] || { echo "FALLO: el índice no queda en el commit" >&2; fails=1; }
+
+# Un hook que cambia lo revisado: el commit no se queda.
+new_repo
+mark
+printf '#!/bin/sh\necho otro >> nuevo.ts\ngit add nuevo.ts\n' > "$repo/.git/hooks/pre-commit"; chmod +x "$repo/.git/hooks/pre-commit"
+expect "comprobaciones" 0 "comprobaciones en verde" check F2-T13
+expect "revisión" 0 "0 bloqueantes" review F2-T13
+expect "lo que un hook cambia al commitear lo deshace" 1 "se ha deshecho" commit F2-T13
+[ "$(git -C "$repo" rev-list --count HEAD)" = 1 ] || { echo "FALLO: el commit sigue ahí" >&2; fails=1; }
+
+# Los E2E levantan la instalación entera: los pide cualquier cambio en lo que corre, no solo en la web.
+new_repo
+mark
+echo 'test("otro", () => {});' > "$repo/packages/core/b.test.ts"
+expect "comprobaciones" 0 "comprobaciones en verde" check F2-T13
+expect "revisión" 0 "0 bloqueantes" review F2-T13
+expect "un test de un paquete no pide los E2E" 0 "commit de F2-T13" commit F2-T13
+for file in packages/core/x.ts apps/worker/x.ts apps/web/e2e/x.e2e.ts packages/cli/test/x.ts bun.lock scripts/e2e.ts scripts/e2e-run.ts; do
+  new_repo
+  mark; mkdir -p "$(dirname "$repo/$file")"; echo x > "$repo/$file"
+  task check F2-T13; task review F2-T13
+  expect "$file pide los E2E" 1 "faltan los E2E" commit F2-T13
+done
+expect "y con ellos, pasa" 0 "E2E en verde" e2e F2-T13
+expect "y se commitea" 0 "commit de F2-T13" commit F2-T13
 
 new_repo
 mkdir -p "$repo/docs/x"

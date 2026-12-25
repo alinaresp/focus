@@ -611,6 +611,7 @@
       "too_many": "Una tarea admite hasta 20 asignados.",
       "too_many_checklists": "Una tarea admite hasta 20 checklists.",
       "too_many_items": "Una checklist admite hasta 200 ítems.",
+      "checklist_grew": "La checklist tiene ítems nuevos y no se ha borrado. Míralos antes de volver a intentarlo.",
       "tag_exists": "Ya hay un tag con ese nombre: elígelo en la lista.",
       "parent_trashed": "Su tarea padre está en la papelera: restaura antes esa."
     },

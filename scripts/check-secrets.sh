@@ -97,6 +97,9 @@ if [ $# -gt 0 ]; then
     # La línea vacía del principio: un texto que empiece por «MZ» también se tomaría por ejecutable.
     { echo && LC_ALL=C tr -c '\11\12\40-\176' '\n' < "$f"; } > "$work/text/$n.txt" \
       || { echo "FALLO: no se puede leer el artefacto $f" >&2; exit 1; }
+    # Y el que va en UTF-16, como en Windows: cada letra con un byte nulo detrás, que se quita.
+    { echo && LC_ALL=C perl -0777 -pe 's/([\t\x20-\x7e])\0/$1/g' < "$f" | LC_ALL=C tr -c '\11\12\40-\176' '\n'; } \
+      > "$work/text/$n-utf16.txt" || { echo "FALLO: no se puede leer el artefacto $f" >&2; exit 1; }
   done < "$work/artifacts"
   [ "$n" -gt 0 ] || { echo "FALLO: no hay artefactos en $1" >&2; exit 1; }
   phase "artefactos"

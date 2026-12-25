@@ -84,11 +84,17 @@ const COMMENT_CHARS = "#;@!$%^&|:";
 /** Con qué empiezan los comentarios de git en este mensaje, según `core.commentChar`. */
 export function commentPrefix(raw: string, configured: string): string {
   if (configured !== "auto") return configured === "" ? "#" : configured;
-  // git elige uno que el mensaje no use y escribe con él su ayuda, que va al final.
-  const lines = raw.split(/\r?\n/).filter((line) => line !== "");
-  const scissors = lines.find((line) => line.includes(" >8 ---"));
-  const first = (scissors ?? lines.at(-1) ?? "").charAt(0);
-  return first !== "" && COMMENT_CHARS.includes(first) ? first : "#";
+  // git elige uno que el mensaje no use y escribe con él su ayuda, que va al final: un bloque seguido
+  // con el carácter solo en alguna línea. Sin ella (`commit -F`) no quita nada, y aquí tampoco.
+  const lines = raw.replaceAll("\r\n", "\n").split("\n");
+  const scissors = lines.findIndex((line) => line.includes(" >8 ---"));
+  const help = scissors === -1 ? lines : lines.slice(0, scissors + 1);
+  while (help.at(-1) === "") help.pop();
+  const mark = help.at(-1)?.charAt(0) ?? "";
+  if (mark === "" || !COMMENT_CHARS.includes(mark)) return "#";
+  if (scissors !== -1) return mark;
+  const start = help.findLastIndex((line) => !line.startsWith(mark)) + 1;
+  return help.slice(start).includes(mark) ? mark : "\0";
 }
 
 // Quita los comentarios de git y todo lo que hay tras la línea de tijeras de `commit -v`.

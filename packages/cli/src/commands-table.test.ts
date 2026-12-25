@@ -11,12 +11,26 @@ const PHASES = new Set(["F2"]);
 
 interface Shape {
   args: number;
+  /** `--to <>` lleva valor; entre corchetes, no es obligatoria. */
   options: string[];
 }
 
-/** `task move <clave> --to <columna>` → `task move`, un argumento y la opción `--to`. */
+const optionShape = (name: string, value: boolean, optional: boolean) => {
+  const shape = value ? `${name} <>` : name;
+  return optional ? `[${shape}]` : shape;
+};
+
+/** Cuántos corchetes hay abiertos en ese punto. */
+const depthAt = (text: string, at: number) =>
+  [...text.slice(0, at)].reduce((n, c) => n + (c === "[" ? 1 : c === "]" ? -1 : 0), 0);
+
+/** `task move <clave> --to <columna>` → `task move`, un argumento y la opción `--to`, con su valor. */
 function shapeOf(text: string): { words: string[]; shape: Shape } {
-  const options = [...text.matchAll(/--[a-z-]+/g)].map(([name]) => name).toSorted();
+  const options = [...text.matchAll(/(--[a-z-]+)( [^\s[\]|-][^\s\]]*)?/g)]
+    .map(({ 1: name, 2: value, index }) =>
+      optionShape(name!, value !== undefined, depthAt(text, index) > 0),
+    )
+    .toSorted();
   // Fuera lo opcional y el valor de cada opción: queda el comando y sus argumentos.
   let bare = text;
   while (/\[[^[\]]*\]/.test(bare)) bare = bare.replaceAll(/\[[^[\]]*\]/g, "");
@@ -36,9 +50,7 @@ function documented(): Map<string, Shape> {
     const [, text, phase] = /^foco (.*?) {2,}(F\d)$/.exec(line)!;
     if (!PHASES.has(phase!)) continue;
     // `|` separa comandos solo fuera de los corchetes: dentro son valores.
-    const depth = (at: number) =>
-      [...text!.slice(0, at)].reduce((n, c) => n + (c === "[" ? 1 : c === "]" ? -1 : 0), 0);
-    const cuts = [...text!.matchAll(/ ?\| ?/g)].filter(({ index }) => depth(index) === 0);
+    const cuts = [...text!.matchAll(/ ?\| ?/g)].filter(({ index }) => depthAt(text!, index) === 0);
     const parts: string[] = [];
     let from = 0;
     for (const cut of cuts) {
@@ -50,8 +62,13 @@ function documented(): Map<string, Shape> {
     for (const [i, part] of parts.entries()) {
       const { words, shape } = shapeOf(i === 0 ? part : `${group} ${part}`);
       const name = words.join(" ");
-      // Una segunda forma del mismo comando (`list --trashed`) suma sus opciones.
-      const options = [...(table.get(name)?.options ?? []), ...shape.options].toSorted();
+      // Una segunda forma del mismo comando (`list --trashed`) suma sus opciones, que en él no son
+      // obligatorias.
+      const first = table.get(name)?.options;
+      const options =
+        first === undefined
+          ? shape.options
+          : [...first, ...shape.options.map((o) => (o.startsWith("[") ? o : `[${o}]`))].toSorted();
       table.set(name, { ...shape, options });
     }
   }
@@ -62,7 +79,11 @@ function existing(command: Command, path: string[] = []): [string, Shape][] {
   if (command.commands.length > 0) {
     return command.commands.flatMap((child) => existing(child, [...path, child.name()]));
   }
-  const options = command.options.map(({ long }) => long!).toSorted();
+  const options = command.options
+    .map(({ long, required, optional, mandatory }) =>
+      optionShape(long!, required || optional, !mandatory),
+    )
+    .toSorted();
   return [[path.join(" "), { args: command.registeredArguments.length, options }]];
 }
 

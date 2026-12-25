@@ -4,6 +4,7 @@ import { removeMember, renameBoard, renameProject, revokeToken } from "@foco/cor
 import { fileURLToPath } from "node:url";
 import { session } from "../../core/test/invitations";
 import { compiledBinary } from "../test/binary";
+import { sleep } from "./io";
 import { setUpLive } from "../test/live";
 import { fakeScreen } from "../test/screen";
 
@@ -28,11 +29,11 @@ interface Shown {
 }
 
 /** Quien mira «Tablero» y, aparte, quien lo cambia desde otro equipo. */
-async function watching(board = "Tablero") {
+async function watching(board = "Tablero", options: Parameters<typeof s.at>[1] = {}, width = 200) {
   const other = await s.at("member");
   const before = JSON.parse((await other.foco("board", "show", board, "--json")).out) as Shown;
-  const terminal = fakeScreen(200);
-  const me = await s.at("member", { screen: terminal.screen });
+  const terminal = fakeScreen(width);
+  const me = await s.at("member", { screen: terminal.screen, ...options });
   const connected = s.connections.length;
   const done = me.foco("board", "watch", board);
   let finished = false;
@@ -109,14 +110,39 @@ describe("foco board watch", () => {
       stdout.rows = 80;
       stdout.emit("resize");
       await until(() => w.frame().includes("En curso (60)"), "la terminal grande");
+      // Al encogerla no se vuelve a pintar el cuadro de antes, que ya no cabe.
+      const drawn = w.terminal.text().length;
+      stdout.rows = 12;
+      stdout.emit("resize");
+      await until(() => /En curso \(\d de 60\)/.test(w.frame()), "la terminal pequeña");
+      expect(w.terminal.text().slice(drawn)).not.toContain("En curso (60)");
+      expect(lines()).toBeLessThanOrEqual(12);
+      expect(w.frame()).toContain("Cerrada (0)");
+      expect(w.frame()).not.toContain("más");
+      // Y donde no caben ni las columnas, dice cuántas faltan.
       stdout.rows = 6;
       stdout.emit("resize");
-      await until(() => w.frame().includes("(0 de 60)"), "la terminal enana");
+      await until(() => w.frame().includes("Y 3 columnas más"), "la terminal enana");
+      expect(w.frame()).toContain("Por hacer (");
+      expect(w.frame()).not.toContain("Cerrada");
       expect(lines()).toBeLessThanOrEqual(6);
       await w.quit();
     } finally {
       await s.db.execute("DELETE FROM tasks WHERE title LIKE 'Alta %'");
     }
+  }, 30_000);
+
+  test("en una terminal estrecha, los avisos del pie no pasan de su línea", async () => {
+    const w = await watching("Tablero", {}, 20);
+    await until(() => w.frame().includes("[q] salir"), "el tablero");
+    s.cut();
+    try {
+      await until(() => w.frame().includes("Sin conexión"), "el aviso");
+      expect(w.frame()).toMatch(/\nSin conexión[^\n]*…\n\[q\] salir/);
+    } finally {
+      s.restore();
+    }
+    await w.quit();
   }, 30_000);
 
   test("Ctrl+C también sale", async () => {
@@ -136,16 +162,18 @@ describe("foco board watch", () => {
     const { rows } = (await s.db.execute(
       `SELECT id FROM events WHERE board_id = '${channel.channel.slice("board:".length)}' ORDER BY id DESC LIMIT 1`,
     )) as { rows: { id: string }[] };
-    const received = () =>
-      first.received.flatMap((m) =>
-        m.t === "event" && m.event.id === rows[0]!.id ? [m.event] : [],
-      );
-    // La tarea pudo verse por la relectura del arranque: hasta que llega su evento y se lee lo que
-    // pide, una lectura en camino traería también lo creado durante el corte.
-    await until(() => received().length > 0, "el último evento");
-    await Bun.sleep(300);
-    await until(() => w.me.quiet(300), "el final de las lecturas");
-    const last = received()[0]!;
+    const arrived = () =>
+      first.received.findIndex((m) => m.t === "event" && m.event.id === rows[0]!.id);
+    // La tarea pudo verse por la relectura del arranque: hasta que llega su evento y acaba la lectura
+    // que pide, una en camino traería también lo creado durante el corte.
+    await until(() => arrived() !== -1, "el último evento");
+    await until(
+      () => w.me.asked.some(({ at }) => at > first.receivedAt[arrived()]!) && w.me.quiet(300),
+      "la lectura que pide el último evento",
+    );
+    const message = first.received[arrived()]!;
+    if (message.t !== "event") throw new Error("no es un evento");
+    const last = message.event;
 
     s.cut();
     try {
@@ -356,7 +384,12 @@ describe("foco board watch al día", () => {
   }, 60_000);
 
   test("la cabecera sigue al tablero y a su proyecto cuando cambian de nombre", async () => {
-    const w = await watching();
+    // El minuto entre lecturas acaba cuando lo dice el test.
+    let minute = Promise.withResolvers<void>();
+    const w = await watching("Tablero", {
+      sleep: (ms, signal) =>
+        ms === 60_000 ? Promise.race([minute.promise, sleep(ms, signal)]) : sleep(ms, signal),
+    });
     await w.upToDate(5_000);
     const { rows } = (await s.db.execute(
       `SELECT b.id AS board, p.id AS project, p.name FROM boards b
@@ -379,10 +412,14 @@ describe("foco board watch al día", () => {
         `la cabecera con el tablero nuevo en:\n${w.terminal.text().slice(-600)}`,
         2_000,
       );
-      // El cambio de nombre del proyecto no llega al canal del tablero: vale con la lectura que
-      // provoca el siguiente evento.
+      // El cambio de nombre del proyecto no llega al canal del tablero: se ve en la lectura de cada
+      // minuto, sin que cambie nada más.
       await renameProject(s.db, { actor, projectId: project, name: "Otro proyecto" });
-      await w.create("Después de renombrar");
+      await Bun.sleep(300);
+      expect(headed(`${name} / Rebautizado`)).toBe(true);
+      const ended = minute;
+      minute = Promise.withResolvers();
+      ended.resolve();
       await until(
         () => headed("Otro proyecto / Rebautizado"),
         `la cabecera con el proyecto nuevo en:\n${w.terminal.text().slice(-600)}`,
@@ -393,6 +430,23 @@ describe("foco board watch al día", () => {
       await renameBoard(s.db, { actor, boardId: board, name: "Tablero" });
       await renameProject(s.db, { actor, projectId: project, name });
     }
+  }, 30_000);
+
+  // Con tres llamadas por lectura, un tablero movido agotaba en un minuto la cuota del token.
+  test("cada lectura es una sola petición", async () => {
+    const w = await watching();
+    await w.upToDate(5_000);
+    await until(() => w.me.quiet(300), "el final de las lecturas del arranque");
+    const before = w.me.asked.length;
+    for (const title of ["Uno", "Dos", "Tres"]) {
+      await w.create(title);
+      await w.upToDate(1_000);
+    }
+    await until(() => w.me.quiet(300), "el final de las lecturas");
+    const read = w.me.asked.slice(before).map(({ path }) => path);
+    expect(read.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(read)).toEqual(new Set(["/api/trpc/tasks.list"]));
+    await w.quit();
   }, 30_000);
 });
 

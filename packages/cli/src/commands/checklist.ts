@@ -51,7 +51,7 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
     .option("--yes", "sin preguntar, aunque tenga ítems")
     .action(async (ref: string, typed: string, options: { yes?: boolean }) => {
       const gone = await deleteChecklist(await openSession(io), ref, typed, async (list) => {
-        if (options.yes === true) return true;
+        if (options.yes === true) return "all";
         const what = `${quoted(list.name)}, con ${list.items === 1 ? "su ítem" : `sus ${list.items} ítems`}`;
         if (io.interactive) return io.confirm(`¿Borrar ${what}?`);
         throw new CliError(

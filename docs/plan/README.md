@@ -44,7 +44,7 @@ Se ejecuta completo para cada tarea. Todos los comandos corren en el contenedor 
    ```bash
    bash scripts/check-secrets.sh && bash scripts/check-secrets.test.sh
    bun fmt --check && bun lint && bun run typecheck && bun run test
-   # solo si la tarea toca la web, desde el equipo (fuera de dev):
+   # si la tarea cambia algo de apps/ o packages/ que no sea solo un test, desde el equipo (fuera de dev):
    docker compose -f compose.dev.yml --profile e2e run --build --rm e2e
    ```
    Las tareas de arranque ejecutan solo lo que ya existe: F0-T01, `scripts/check-dev-container.sh`, `scripts/check-secrets.sh` y `scripts/check-secrets.test.sh`; F0-T02 crea los comandos de Bun y desde ahí se exigen; F0-T03 activa los hooks.

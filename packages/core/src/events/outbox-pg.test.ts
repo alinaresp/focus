@@ -434,10 +434,15 @@ describe("outbox.shared-failure-not-quarantined", () => {
     enqueue,
   };
   beforeEach(() => void failures.splice(0));
-  /** La base rechaza los jobs que cumplan `condition` mientras dura `run`. */
-  const rejecting = async (condition: string, run: () => Promise<void>) => {
+  /** La base rechaza los jobs que cumplan `condition` mientras dura `run`; con «discard», sin error. */
+  const rejecting = async (
+    condition: string,
+    run: () => Promise<void>,
+    how: "error" | "discard" = "error",
+  ) => {
+    const body = how === "error" ? "RAISE insufficient_privilege" : "RETURN NULL";
     await db.execute(sql`CREATE FUNCTION no_jobs() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN RAISE insufficient_privilege; END $$`);
+      BEGIN ${sql.raw(body)}; END $$`);
     await db.execute(sql`CREATE TRIGGER no_jobs BEFORE INSERT ON pgboss.job
       FOR EACH ROW WHEN (${sql.raw(condition)}) EXECUTE FUNCTION no_jobs()`);
     try {
@@ -448,22 +453,29 @@ describe("outbox.shared-failure-not-quarantined", () => {
   };
   const drain = () => drainOutbox(db, async () => undefined, options);
 
-  test("si la cola no admite nada, ninguno gasta sus intentos y al volver salen todos", async () => {
-    const ids = await emitDeleted(3);
-    await rejecting("true", async () => {
-      for (let i = 0; i <= OUTBOX_MAX_ATTEMPTS; i += 1) {
-        await expect(drain()).rejects.toBeInstanceOf(QueueUnavailable);
-      }
-    });
-    expect(failures).toEqual([]);
-    expect(await db.select().from(eventOutbox)).toMatchObject(
-      ids.map(() => ({ attempts: 0, retryAt: null })),
-    );
-    // Sin reiniciar el worker, y una vez cada uno.
-    await drain();
-    expect(await enqueued(ids)).toEqual([1, 1, 1]);
-    expect(await pending()).toEqual([]);
-  });
+  test.each(["error", "discard"] as const)(
+    "si la cola no admite nada (%s), ninguno gasta sus intentos y al volver salen todos",
+    async (how) => {
+      const ids = await emitDeleted(3);
+      await rejecting(
+        "true",
+        async () => {
+          for (let i = 0; i <= OUTBOX_MAX_ATTEMPTS; i += 1) {
+            await expect(drain()).rejects.toBeInstanceOf(QueueUnavailable);
+          }
+        },
+        how,
+      );
+      expect(failures).toEqual([]);
+      expect(await db.select().from(eventOutbox)).toMatchObject(
+        ids.map(() => ({ attempts: 0, retryAt: null })),
+      );
+      // Sin reiniciar el worker, y una vez cada uno.
+      await drain();
+      expect(await enqueued(ids)).toEqual([1, 1, 1]);
+      expect(await pending()).toEqual([]);
+    },
+  );
 
   test("si la cola funciona y solo rechaza un evento, la culpa es suya", async () => {
     const [before, bad, after] = (await emitDeleted(3)) as [string, string, string];
@@ -480,9 +492,9 @@ describe("outbox.shared-failure-not-quarantined", () => {
 });
 
 describe("si pg-boss no crea el job", () => {
-  test("la fila del evento sin job sigue en el outbox", async () => {
+  test("la fila del evento sin job sigue en el outbox, y no gasta intentos", async () => {
     // Otra base: una cola `event.process` ya creada con política `short` (un solo job pendiente),
-    // que `createQueue` respeta; el segundo `send` devuelve null.
+    // que `createQueue` respeta; el segundo `send` devuelve null, y el de cualquier otro evento también.
     const other = await createPgTestDb();
     const preset = new PgBoss({ connectionString: other.url, max: 1 });
     await preset.start();
@@ -504,13 +516,17 @@ describe("si pg-boss no crea el job", () => {
         );
       }
       const problems: string[] = [];
-      await drainOutbox(other, async () => undefined, {
+      const pass = drainOutbox(other, async () => undefined, {
         onInvalid: noInvalid,
         onFailed: (_event, error) => void problems.push(String(error)),
         enqueue: (tx, event) => shortJobs.enqueueEvent(tx, event),
       });
-      expect(problems).toEqual([expect.stringContaining("no se encoló")]);
-      expect(await other.select().from(eventOutbox)).toMatchObject([{ attempts: 1 }]);
+      await expect(pass).rejects.toBeInstanceOf(QueueUnavailable);
+      expect(problems).toEqual([]);
+      expect(await other.select().from(eventOutbox)).toMatchObject([
+        { attempts: 0 },
+        { attempts: 0 },
+      ]);
     } finally {
       await shortJobs.stop();
       await other.close();

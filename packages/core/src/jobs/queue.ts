@@ -142,13 +142,15 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
       singletonKey: timerKey(complete),
     });
   };
-  /** Encola el job de un evento que no existe y lo deshace: falla si la base no deja encolar nada. */
+  /** Encola el job de un evento que no existe y lo deshace: falla si la base no deja encolar nada, o si
+   * lo descarta sin decirlo. */
   const probe = async (tx: Tx): Promise<void> => {
     const undo = new Error("prueba de la cola");
     const other: EventProcessData = { eventId: crypto.randomUUID(), seq: 1 };
     await tx
       .transaction(async (inner) => {
-        await boss.send(EVENT_PROCESS, other, { db: within(inner) });
+        const id = await boss.send(EVENT_PROCESS, other, { db: within(inner) });
+        if (id === null) throw new Error("la cola descarta los jobs");
         throw undo;
       })
       .catch((error: unknown) => {

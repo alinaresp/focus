@@ -247,12 +247,10 @@ export async function assignTask(opened: Session, ref: string, { add, remove }: 
       remove: removed.map(({ userId }) => userId),
     }),
   );
-  const moved = new Set([...added, ...removed].map(({ handle }) => handle));
-  const assignees = [
-    ...found.assignees.map(({ handle }) => handle).filter((handle) => !moved.has(handle)),
-    ...new Set(added.map(({ handle }) => handle)),
-  ];
-  return { key: found.key, changed, assignees };
+  // Como la API: quien está en las dos listas se quita.
+  const handles = new Set([...found.assignees, ...added].map(({ handle }) => handle));
+  for (const { handle } of removed) handles.delete(handle);
+  return { key: found.key, changed, assignees: [...handles] };
 }
 
 export async function tagTask(opened: Session, ref: string, { add, remove }: Changes) {
@@ -318,22 +316,24 @@ export async function renameChecklist(opened: Session, ref: string, typed: strin
   return { key: found.key, checklistId, name };
 }
 
-/** `confirm` decide si se borra una con ítems, que no se puede deshacer. */
+/** `confirm` decide si se borra una con ítems, que no se puede deshacer: `all`, con los que tenga al
+ * borrarla; `true`, solo si no han llegado más. */
 export async function deleteChecklist(
   opened: Session,
   ref: string,
   typed: string,
-  confirm: (list: { name: string; items: number }) => Promise<boolean>,
+  confirm: (list: { name: string; items: number }) => Promise<boolean | "all">,
 ) {
   const { session, found } = await editable(opened, ref);
   const { checklistId, name, items } = listBy(found, typed);
-  const deleted = items.length === 0 || (await confirm({ name, items: items.length }));
-  if (deleted) {
+  const answer = items.length === 0 || (await confirm({ name, items: items.length }));
+  if (answer !== false) {
+    const limit = answer === "all" ? {} : { maxItems: items.length };
     await session.write((api) =>
-      api.checklists.delete.mutate({ taskId: found.taskId, checklistId }),
+      api.checklists.delete.mutate({ taskId: found.taskId, checklistId, ...limit }),
     );
   }
-  return { key: found.key, checklistId, name, deleted };
+  return { key: found.key, checklistId, name, deleted: answer !== false };
 }
 
 export async function addChecklistItem(opened: Session, ref: string, typed: string, text: string) {

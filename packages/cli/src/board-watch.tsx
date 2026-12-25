@@ -1,7 +1,7 @@
 // `foco board watch` (FLUJO §14): las columnas en la terminal, vueltas a leer con cada evento del canal
 // del tablero. Un evento solo dice que algo cambió: los datos se piden a la API, con los permisos de hoy.
 import { boardChannel } from "@foco/core/realtime-protocol";
-import { Box, render, Text, useInput, useStdin, useWindowSize } from "ink";
+import { Box, render, Text, useInput, useStdin } from "ink";
 import { useSyncExternalStore } from "react";
 import { type BoardContent, boardContent, countOf, fitTasks } from "./board";
 import { listenTo } from "./channel";
@@ -9,12 +9,14 @@ import { passing } from "./errors";
 import { dueText } from "./fields";
 import type { Io } from "./io";
 import { plain } from "./output";
-import { type Board, boardsOf, structureOf } from "./refs";
 import type { Session } from "./session";
 
 /** Los eventos seguidos se juntan en una lectura. */
 const GATHER_MS = 100;
 const MAX_RETRY_MS = 30_000;
+/** Lo que ningún evento del tablero cuenta (un proyecto que cambia de nombre, un día que acaba) se ve en
+ * la lectura siguiente, que no tarda más de esto. */
+const REREAD_MS = 60_000;
 
 interface View {
   board: BoardContent;
@@ -22,22 +24,23 @@ interface View {
 }
 
 function Screen(props: {
+  /** Las líneas de la terminal. */
+  rows: number;
   view: () => View;
   subscribe: (listener: () => void) => () => void;
   leave: () => void;
 }) {
   const { board, offline } = useSyncExternalStore(props.subscribe, props.view);
   const { isRawModeSupported } = useStdin();
-  const { rows } = useWindowSize();
   // Lo que no cabe en la terminal Ink no lo puede borrar, y cada cambio quedaría dibujado debajo del
   // anterior. Las tareas se reparten las líneas que dejan el nombre, las columnas, los dos avisos (con
-  // su sitio siempre reservado, para que nada salte) y una libre al final.
-  const fixed = 4 + board.columns.length;
-  const gap = fixed + board.columns.length <= rows ? 1 : 0;
-  const columns = fitTasks(
-    board.columns.slice(0, Math.max(1, rows - 4)),
-    rows - fixed - gap * board.columns.length,
-  );
+  // su sitio siempre reservado, para que nada salte) y una libre al final. Si no caben ni las columnas,
+  // otra línea dice cuántas faltan.
+  const room = props.rows - 4;
+  const all = board.columns.length;
+  const shown = all <= room ? all : Math.max(0, room - 1);
+  const gap = 2 * all <= room ? 1 : 0;
+  const columns = fitTasks(board.columns.slice(0, shown), room - shown * (1 + gap));
   useInput(
     (input, key) => {
       if (input === "q" || (key.ctrl && input === "c")) props.leave();
@@ -68,17 +71,26 @@ function Screen(props: {
           ))}
         </Box>
       ))}
-      {offline ? <Text>Sin conexión: se vuelve a intentar.</Text> : null}
-      {isRawModeSupported ? <Text dimColor>[q] salir</Text> : null}
+      {shown < all ? (
+        <Text wrap="truncate-end">
+          Y {all - shown === 1 ? "1 columna" : `${all - shown} columnas`} más, que no caben.
+        </Text>
+      ) : null}
+      {offline ? <Text wrap="truncate-end">Sin conexión: se vuelve a intentar.</Text> : null}
+      {isRawModeSupported ? (
+        <Text wrap="truncate-end" dimColor>
+          [q] salir
+        </Text>
+      ) : null}
     </Box>
   );
 }
 
 /** Dibuja el tablero hasta que se sale; se rechaza si deja de poder verse. */
-export async function watchBoard(io: Io, session: Session, found: Board): Promise<void> {
+export async function watchBoard(io: Io, session: Session, boardId: string): Promise<void> {
   const closing = new AbortController();
   const { signal } = closing;
-  let view: View = { board: await boardContent(session, found), offline: false };
+  let view: View = { board: await boardContent(session, boardId), offline: false };
   const listeners = new Set<() => void>();
   const show = (next: Partial<View>) => {
     view = { ...view, ...next };
@@ -116,10 +128,7 @@ export async function watchBoard(io: Io, session: Session, found: Board): Promis
       stale = false;
       const sent = changes;
       try {
-        // Los nombres de la cabecera también cambian: se vuelven a leer con el tablero.
-        const boards = boardsOf(await structureOf(session, signal));
-        const named = boards.find(({ boardId }) => boardId === found.boardId) ?? found;
-        const board = await boardContent(session, named, signal);
+        const board = await boardContent(session, boardId, signal);
         drawn = sent;
         show({ board, offline: offline() });
         wait = GATHER_MS;
@@ -134,12 +143,19 @@ export async function watchBoard(io: Io, session: Session, found: Board): Promis
     reading = false;
   }
 
+  void (async () => {
+    while (!signal.aborted) {
+      await io.sleep(REREAD_MS, signal);
+      if (!signal.aborted) void refresh();
+    }
+  })();
+
   const ignore = io.onInterrupt(leave);
   /** La primera vez que se sabe si hay conexión o no. */
   const linked = Promise.withResolvers<void>();
   void listenTo(
     io,
-    { ...session.socket, channel: boardChannel(found.boardId) },
+    { ...session.socket, channel: boardChannel(boardId) },
     {
       changed: () => void refresh(),
       online: (yes) => {
@@ -153,19 +169,28 @@ export async function watchBoard(io: Io, session: Session, found: Board): Promis
     signal,
   ).catch(fail);
   let app: ReturnType<typeof render> | undefined;
+  const { stdout } = io.screen;
+  const screen = () => (
+    <Screen
+      rows={stdout.rows || 24}
+      view={() => view}
+      subscribe={(listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      }}
+      leave={leave}
+    />
+  );
+  // Antes que Ink, que al cambiar el tamaño repinta lo que haya: el cuadro de la terminal de antes, si
+  // es más alto que la de ahora, se saldría de ella y quedaría repetido por encima.
+  const resize = () => app?.rerender(screen());
+  stdout.on("resize", resize);
   try {
     // Lo que se ve ya sigue al tablero; sin conexión, se dibuja igual y lo dice.
     await Promise.race([linked.promise, done]);
     if (!signal.aborted) {
       app = render(
-        <Screen
-          view={() => view}
-          subscribe={(listener) => {
-            listeners.add(listener);
-            return () => listeners.delete(listener);
-          }}
-          leave={leave}
-        />,
+        screen(),
         // Ctrl+C lo trata la pantalla. Aquí ya se sabe que hay terminal, aunque el entorno diga `CI`.
         { ...io.screen, exitOnCtrlC: false, patchConsole: false, interactive: true },
       );
@@ -173,6 +198,7 @@ export async function watchBoard(io: Io, session: Session, found: Board): Promis
     await done;
   } finally {
     ignore();
+    stdout.off("resize", resize);
     app?.unmount();
     await app?.waitUntilExit();
   }

@@ -73,6 +73,7 @@ async function within(
         : and(eq(events.taskId, resource.parentTaskId), inArray(events.type, [...SUBTASK_EVENTS]));
     const subtasks = tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.parentId, channel.id));
     // Lo que le pasó al proyecto antes de llegar ella (o su padre, que la lleva consigo) no era suyo.
+    // Entre dos tableros del mismo proyecto no llega: ya estaba.
     const travelled = [channel.id, resource.parentTaskId].filter((id) => id !== null);
     const arrival = tx
       .select({ seq: max(arrivals.seq) })
@@ -81,6 +82,7 @@ async function within(
         and(
           inArray(arrivals.taskId, travelled),
           eq(arrivals.type, "task.transferred" satisfies EventType),
+          sql`${arrivals.payload}->>'fromProjectId' <> ${resource.projectId}`,
         ),
       );
     const project = and(

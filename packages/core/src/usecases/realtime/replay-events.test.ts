@@ -363,34 +363,48 @@ test("ws.archived-reaches-task: al reconectar, que se archivó el proyecto de la
   expect(await replay("member", `task:${nomina.id}`, first)).toEqual(RESYNC);
 });
 
-test("ws.archived-reaches-task: lo que le pasó al proyecto antes de llegar la tarea no es suyo", async () => {
-  const { portada, boceto } = tasks();
-  const project = world.resources.project;
-  const since = await change(60, "Antes");
-  const before = await put(20, { type: "project.archived", projectId: project, payload: {} });
-  const moved = await put(15, {
+/** «portada» llega al tablero compartido desde otro, con su subtarea. */
+const transferred = (ago: number, fromBoard: "tablero" | "interno", fromProjectId: string) =>
+  put(ago, {
     type: "task.transferred",
-    projectId: project,
+    projectId: world.resources.project,
     boardId: boards().tablero.boardId,
-    taskId: portada.id,
+    taskId: tasks().portada.id,
     payload: {
       title: "Portada",
-      fromBoardId: boards().interno.boardId,
-      fromProjectId: SPARE_RESOURCES.focProject,
+      fromBoardId: boards()[fromBoard].boardId,
+      fromProjectId,
       columnId: boards().tablero.columns.active,
       position: "a0",
       subtasks: 1,
     },
   });
+
+test("ws.archived-reaches-task: lo que le pasó al proyecto antes de llegar la tarea no es suyo", async () => {
+  const { portada, boceto } = tasks();
+  const project = world.resources.project;
+  const since = await change(60, "Antes");
+  const before = await put(20, { type: "project.archived", projectId: project, payload: {} });
+  const moved = await transferred(15, "interno", SPARE_RESOURCES.focProject);
   const after = await put(10, { type: "project.unarchived", projectId: project, payload: {} });
   // Su subtarea llegó con ella.
   for (const { id } of [portada, boceto]) {
     const channel = `task:${id}`;
-    const late = await replay("member", channel, moved);
-    expect(ids(late), channel).toEqual([after]);
+    expect(ids(await replay("member", channel, moved)), channel).toEqual([after]);
     expect(await replay("member", channel, before), channel).toEqual(RESYNC);
   }
   expect(ids(await replay("member", `task:${portada.id}`, since))).toEqual([moved, after]);
+});
+
+test("ws.archived-reaches-task: pasar a otro tablero del mismo proyecto no calla lo anterior", async () => {
+  const { portada, boceto } = tasks();
+  const project = world.resources.project;
+  const first = await put(20, { type: "project.archived", projectId: project, payload: {} });
+  const second = await put(15, { type: "project.unarchived", projectId: project, payload: {} });
+  const moved = await transferred(10, "tablero", project);
+  for (const { id } of [portada, boceto]) {
+    expect(ids(await replay("member", `task:${id}`, first))).toEqual([second, moved]);
+  }
 });
 
 test("un token sin `read`: lo que no puede recibir no llena el tope ni sirve de `since`", async () => {

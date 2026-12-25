@@ -157,6 +157,29 @@ test("la tarea se abre como panel y como página, y se edita entera", async ({ p
   await expect(panel.getByText("1 de 2")).toBeVisible();
   await panel.getByRole("button", { name: "Borrar «Cinta»" }).click();
   await expect(panel.getByText("1 de 1")).toBeVisible();
+  // Un ítem que otra persona añade justo mientras se borra la lista no se va con ella.
+  await page.route(
+    /checklists\.delete\b/,
+    async (route) => {
+      const { 0: sent } = route.request().postDataJSON() as {
+        0: { taskId: string; checklistId: string };
+      };
+      await mutate(page, "checklists.addItem", {
+        taskId: sent.taskId,
+        checklistId: sent.checklistId,
+        text: "Brocha",
+      });
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await panel.getByRole("button", { name: "Borrar la checklist Material" }).click();
+  await panel.getByRole("button", { name: "Borrar", exact: true }).click();
+  await expect(panel.getByRole("alert")).toContainText("La checklist tiene ítems nuevos");
+  await panel.getByRole("button", { name: "Entendido" }).click();
+  await expect(panel.getByText("1 de 2")).toBeVisible();
+  await panel.getByRole("button", { name: "Borrar «Brocha»" }).click();
+  await expect(panel.getByText("1 de 1")).toBeVisible();
 
   // Subtarea: en la primera columna; al abrirla no ofrece otra y enlaza a su padre.
   await panel.getByRole("button", { name: "Subtarea", exact: true }).click();
