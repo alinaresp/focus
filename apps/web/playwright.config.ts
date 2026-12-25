@@ -7,6 +7,7 @@ import { defineConfig, devices } from "@playwright/test";
 import {
   E2E_SIGNUP_EMAILS,
   PRODUCTION_URL,
+  SERVER_LOGS,
   WEB_URL,
   WORKER_PORT,
   WORKER_WS_URL,
@@ -17,7 +18,12 @@ if (databaseUrl === undefined || databaseUrl === "") {
   throw new Error("Los E2E se lanzan con `bun run test:e2e`, que crea la base efímera");
 }
 
-const start = (url: string) => `node node_modules/next/dist/bin/next start -p ${new URL(url).port}`;
+// Lo que escribe cada servidor va a un archivo junto a las trazas: cli.e2e.ts busca ahí el token, y
+// tras un fallo dice qué pasó.
+const logged = (name: string, command: string) =>
+  `mkdir -p ../../${SERVER_LOGS} && exec ${command} > ../../${SERVER_LOGS}/${name}.log 2>&1`;
+const start = (name: string, url: string) =>
+  logged(name, `node node_modules/next/dist/bin/next start -p ${new URL(url).port}`);
 
 const common = {
   DATABASE_URL: databaseUrl,
@@ -27,7 +33,8 @@ const common = {
   // Una clave definida: con FOCO_ENV=test el envío va igualmente al buzón (TRD D32).
   RESEND_API_KEY: "re_e2e_nunca_se_usa",
   NEXT_TELEMETRY_DISABLED: "1",
-  LOG_LEVEL: "warn",
+  // Todo lo que se puede registrar: lo que no debe salir en un log no sale con ningún nivel.
+  LOG_LEVEL: "debug",
 };
 
 export default defineConfig({
@@ -43,7 +50,7 @@ export default defineConfig({
   webServer: [
     {
       name: "web",
-      command: start(WEB_URL),
+      command: start("web", WEB_URL),
       url: `${WEB_URL}/api/auth/ok`,
       env: {
         ...common,
@@ -58,7 +65,7 @@ export default defineConfig({
     {
       name: "worker",
       // Sin el .env del clon: el worker solo ve las variables de aquí.
-      command: "bun --no-env-file ../worker/src/main.ts",
+      command: logged("worker", "bun --no-env-file ../worker/src/main.ts"),
       url: `http://localhost:${WORKER_PORT}/health`,
       env: {
         ...common,
@@ -72,7 +79,7 @@ export default defineConfig({
     },
     {
       name: "web-produccion",
-      command: start(PRODUCTION_URL),
+      command: start("web-produccion", PRODUCTION_URL),
       url: `${PRODUCTION_URL}/api/auth/ok`,
       // Sin worker: en este servidor, el agregado de salud ve el worker caído.
       env: {

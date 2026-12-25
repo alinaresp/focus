@@ -314,7 +314,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(mcp): ✨ tools de escritura y de foco con su scope`
 
 #### F2-T17 · Smoke del CLI y test del MCP real
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `scripts/smoke-cli.sh` en CI contra una instancia efímera con el binario compilado (C3) y test con el cliente del SDK de MCP contra `foco mcp` (C2). El smoke hace login, crea y mueve una tarea e inicia y detiene una sesión de foco sin navegador; el cliente MCP lista, crea y mueve tareas por clave; los logs del servidor nunca contienen el token.
 - **Tests primero:** `adv.cli.token-never-in-server-logs`.
 - **Commit:** `test(cli): ✅ smoke del binario y test del servidor MCP real en CI`
@@ -444,6 +444,11 @@ prd: docs/PRD.md
 | 90 | Revisión de F2-T16 (P2): alguien que va a la vez en `add` y en `remove` sale en la respuesta como asignado, y la API lo ha quitado. | Que la respuesta siga a la API. | F2-T17b |
 | 91 | Revisión de F2-T16 (P2): `pomodoro_stop` se anuncia como no destructiva, y con `discard` el tiempo de la sesión se pierde. | Anunciarla como destructiva. | F2-T17b |
 | 92 | Revisión de F2-T16 (P3): el máximo de `expected_description` es menor que el de core: una descripción con muchos emojis se lee pero no se puede editar con esa guarda. | Tomarlo de los límites de core. | F2-T17b |
+| 93 | Revisión de F2-T17 (P2): el segundo que tiene `board watch` se cuenta desde que la mutación ya ha respondido: si ella tarda, el test pasa aunque el cambio llegue tarde. | Contar desde antes de enviarla. | F2-T19 |
+| 94 | Revisión de F2-T17 (P2): la latencia del MCP empareja llamadas y eventos por orden: uno atrasado del smoke descuadra la cuenta o tapa uno que falte. | Emparejar por tarea y por tipo de evento. | F2-T19 |
+| 95 | Revisión de F2-T17 (P2): el smoke da por buena la columna que dice la respuesta de mover, que es la que se pidió. | Mirarla en `task show`, después. | F2-T19 |
+| 96 | Revisión de F2-T17 (P2): con una `FOCO_URL` válida que acabe en `/`, el smoke falla: el CLI la guarda sin ella. | Comparar con la que devuelve el login. | F2-T19 |
+| 97 | Revisión de F2-T17 (P3): si un comando enseñara el token, el propio test lo imprimiría al fallar. | Comprobar solo si está o no, sin repetir la salida. | F2-T19 |
 
 ---
 

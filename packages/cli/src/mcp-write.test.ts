@@ -2,7 +2,8 @@
 // escribe una y lee otra sigue siendo un dato.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { assistant, CLOSE, OPEN } from "../test/mcp";
+import { assistant } from "../test/mcp";
+import { CLOSE, OPEN } from "../test/reply";
 import { setUp } from "../test/support";
 
 let s: Awaited<ReturnType<typeof setUp>>;

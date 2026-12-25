@@ -183,6 +183,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `adv.cli.token-never-in-output` | Toda salida, incluida `--json` y los errores | Sin el token | F2 |
 | `adv.cli.closed-pipe` | Quien lee la salida se va antes de tiempo (`foco … \| head`) | El CLI termina con 0 y sin mensaje; un error conserva su código | F2 |
 | `cli.commands-table` | Comparar los comandos del binario con la tabla de TRD §10 | Los mismos, con los mismos argumentos y opciones | F2 |
+| `cli.smoke` | `scripts/smoke-cli.sh` y `board watch` con el binario compilado, contra los servidores de los E2E | Criterio 3 del PRD | F2 |
 | `adv.cli.token-never-in-server-logs` | Revisar los logs de una sesión del smoke | Sin el token ni `Authorization` | F2 |
 | `adv.cli.config-world-readable` | Archivo de credenciales con permisos amplios | Se corrige a 0600 o se avisa y se sale con 2 | F2 |
 | `adv.cli.args-injection` | Argumentos con `;`, comillas, `--` | Se tratan como texto | F2 |
@@ -190,6 +191,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `adv.mcp.prompt-injection-description` | Igual en la descripción, con delimitadores falsos dentro | Delimitadores escapados | F2 |
 | `adv.mcp.prompt-injection-comment` | Igual en comentarios | Igual | F3 |
 | `adv.mcp.injection-roundtrip` | Contenido malicioso escrito por una tool y leído por otra | Sigue delimitado | F2 |
+| `mcp.real-client` | El cliente del SDK de MCP arranca el binario `foco mcp`, lista, crea y mueve por clave, y la web lo refleja | Criterio 2 del PRD | F2 |
 | `adv.mcp.trash-not-destructive` | Enviar a la papelera por MCP | Se puede restaurar; no hay tool de purga | F2 |
 | `adv.mcp.unknown-tool` | Llamar a una tool que no existe, también con marcas falsas en el nombre | Error entre marcas que no repite el nombre, sin caída | F2 |
 | `mcp.arguments-invalid` | Argumentos que faltan o no valen | Error entre marcas y en español que nombra el parámetro, sin repetir su valor | F2 |

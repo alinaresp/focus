@@ -1,5 +1,5 @@
 // `bun run test:e2e` (servicio `e2e` de compose.dev.yml): crea la base foco_e2e_<aleatorio>, la
-// migra, construye la web y corre Playwright contra `next start` (apps/web/playwright.config.ts).
+// migra, construye la web y el binario `foco`, y corre Playwright contra `next start` (apps/web/playwright.config.ts).
 // La base se borra al terminar, también si se interrumpe (Ctrl-C o SIGTERM al parar el contenedor).
 // Los argumentos se pasan a `playwright test`.
 //
@@ -70,6 +70,8 @@ try {
     LOG_LEVEL: "warn",
   });
   if (code === 0) code = await run([...bun, "run", "build"], {});
+  // El binario `foco` que usan la terminal y el asistente de cli.e2e.ts.
+  if (code === 0) code = await run([...bun, "run", "cli:build"], {});
   if (code === 0) {
     code = await run(
       [
