@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 import { linkFromMailbox, signIn, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
 import { WORKER_WS_URL } from "./support/env";
+import { percentile } from "./support/percentile";
 import { expect, test } from "./support/test";
 
 const EMAIL = "celia@foco.test";
@@ -74,10 +75,6 @@ const send = (page: Page, path: string, input: object) =>
     },
     { url: `/api/trpc/${path}`, body: JSON.stringify(input) },
   );
-
-/** Percentil por rango más cercano: el valor que no superan el `p` % de las medidas. */
-const percentile = (values: readonly number[], p: number) =>
-  values.toSorted((a, b) => a - b)[Math.ceil((values.length * p) / 100) - 1]!;
 
 test("ws.latency-p95-under-500ms: un cambio llega a otra sesión", async ({ page, browser }) => {
   test.setTimeout(90_000);

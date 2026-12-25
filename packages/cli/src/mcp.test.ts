@@ -1,7 +1,8 @@
 // `foco mcp` con el cliente del SDK de MCP: las tools de lectura (TRD §10), que lo escrito por personas
 // llega siempre como dato (adv.mcp.prompt-injection-*) y que nada de lo que entre lo tira.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { assistant, CLOSE, inside, OPEN } from "../test/mcp";
+import { assistant } from "../test/mcp";
+import { CLOSE, inside, OPEN } from "../test/reply";
 import { setUp } from "../test/support";
 import { MAX_MESSAGE_BYTES } from "./mcp/transport";
 

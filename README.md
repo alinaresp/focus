@@ -85,11 +85,12 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | `bun lint` | Lint (accesibilidad, hooks, Next, texto literal) |
 | `bun fmt` · `bun fmt --check` | Formatear · comprobar formato |
 | `bun run test` | Tests de todo el monorepo: dominio, API, worker, CLI, web y scripts (con `--timeout 30000` por PGlite; `bunfig.toml` no admite ese ajuste) |
-| `docker compose -f compose.dev.yml --profile e2e run --build --rm e2e` | E2E, lanzados **desde el equipo** (no desde `dev`): el servicio `e2e` (Playwright + Bun) ejecuta `bun run test:e2e`, que crea una base efímera, construye la web, la arranca con `FOCO_ENV=test` y con `FOCO_ENV=production` y corre Playwright contra ellas ([TRD D35](docs/TRD.md#15-decisiones)) |
+| `docker compose -f compose.dev.yml --profile e2e run --build --rm e2e` | E2E, lanzados **desde el equipo** (no desde `dev`): el servicio `e2e` (Playwright + Bun) ejecuta `bun run test:e2e`, que crea una base efímera, construye la web y el binario `foco`, la arranca con `FOCO_ENV=test` y con `FOCO_ENV=production` y corre Playwright contra ellas ([TRD D35](docs/TRD.md#15-decisiones)) |
 | `bun run db:generate` · `bun run db:migrate` | Generar y aplicar migraciones de Drizzle |
 | `bun run db:auth-schema` | Regenera las tablas de Better Auth en `packages/core/src/db/schema/auth.generated.ts` (ignorado por git) para trasladar a mano a `auth.ts` lo que cambie |
 | `bun run db:seed` | Cuenta demo y workspace `FOC` con ejemplos (se niega en producción o contra una base o web no locales) |
 | `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` |
+| `scripts/smoke-cli.sh <binario> <tablero>` | Trabajo de un día desde la terminal contra la instalación de `FOCO_URL`, con el token de `FOCO_TOKEN` (`read`, `write` y `pomodoro`): entra, crea una tarea, la mueve, le dedica un foco y la envía a la papelera. Lo ejecutan los E2E, y sirve para probar un despliegue |
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
 | `scripts/ci.sh <comprobación>` | Una comprobación de la CI tal como la corre GitHub Actions, **desde el equipo** (necesita Docker): `prepare` primero; luego `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets`, `audit`, `e2e`, `images` o `commits` (con `CI_BASE`) |
 | `scripts/task.sh <paso> [tarea o rama]` | La puerta del [ciclo de una tarea](docs/plan/README.md#con-el-workflow), **desde el equipo**: `status`, `red`, `tests-changed`, `check`, `e2e`, `review`, `commit`, `allow-pr`, `pr`, `ci` y `stop`. Si sale con 75, sigue en marcha: se repite la misma orden |
