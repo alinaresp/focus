@@ -21,7 +21,7 @@ interface Job {
   steps: Step[];
 }
 interface Workflow {
-  on: { pull_request?: unknown; release?: { types?: string[] } };
+  on: { pull_request?: unknown; push?: { branches?: string[] }; release?: { types?: string[] } };
   permissions?: Record<string, string>;
   jobs: Record<string, Job>;
 }
@@ -58,6 +58,10 @@ function attaching() {
   return writers[0]!;
 }
 
+/** Las trazas de los E2E que fallan: el único artefacto que no se analiza, porque está lleno de cookies
+ * de cuentas que ya no existen. */
+const TRACES = "test-results/";
+
 describe("binarios por sistema operativo", () => {
   test("se compilan en Linux, macOS y Windows, en los PR y al publicar una release", () => {
     const { workflow, job } = binaries();
@@ -65,6 +69,8 @@ describe("binarios por sistema operativo", () => {
     for (const system of ["ubuntu-", "macos-", "windows-"]) expect(matrix).toContain(system);
     expect(Object.keys(workflow.on)).toContain("pull_request");
     expect(workflow.on.release?.types).toContain("published");
+    // Lo que ya está verde en develop es lo que pasa a main sin volver a fusionarse (README).
+    expect(workflow.on.push?.branches).toContain("develop");
     expect(job.if).toBeUndefined();
   });
 
@@ -98,9 +104,9 @@ describe("binarios por sistema operativo", () => {
     );
   });
 
-  test("todas las actions van fijadas por sha", () => {
-    const used = Object.values(binaries().workflow.jobs).flatMap((job) =>
-      job.steps.flatMap((step) => step.uses ?? []),
+  test("todas las actions de todos los workflows van fijadas por sha", () => {
+    const used = workflows.flatMap((workflow) =>
+      Object.values(workflow.jobs).flatMap((job) => job.steps.flatMap((step) => step.uses ?? [])),
     );
     expect(used.length).toBeGreaterThan(0);
     for (const action of used) expect(action).toMatch(/@[0-9a-f]{40}$/);
@@ -119,6 +125,8 @@ describe("binarios por sistema operativo", () => {
     expect(script).toMatch(/check-secrets\.sh[ \t]+[^ \t\n]+/);
     expect(script).toContain("gh release upload");
     expect(script.indexOf("check-secrets.sh")).toBeLessThan(script.indexOf("gh release upload"));
+    // La MIT pide que su aviso acompañe a cada copia.
+    expect(script).toMatch(/gh release upload .*\bLICENSE\b/);
     for (const step of attach.steps) expect(step["continue-on-error"]).toBeUndefined();
   });
 
@@ -128,6 +136,7 @@ describe("binarios por sistema operativo", () => {
     for (const job of workflows.flatMap((workflow) => Object.values(workflow.jobs))) {
       for (const [index, step] of job.steps.entries()) {
         if (!step.uses?.startsWith("actions/upload-artifact@")) continue;
+        if (step.with?.["path"] === TRACES) continue;
         uploads += 1;
         const folder = String(step.with?.["path"]).split("/")[0]!;
         const scanned = job.steps
@@ -143,5 +152,26 @@ describe("binarios por sistema operativo", () => {
       }
     }
     expect(uploads).toBeGreaterThan(0);
+  });
+
+  test("las trazas de los E2E salen de un job al que no llega ningún secreto", () => {
+    const found = workflows.flatMap((workflow) =>
+      Object.values(workflow.jobs)
+        .filter((job) => job.steps.some((step) => step.with?.["path"] === TRACES))
+        .map((job) => ({ workflow, job })),
+    );
+    expect(found).toHaveLength(1);
+    const { workflow, job } = found[0]!;
+    // Ni `secrets.X` ni el token de GitHub, ni en el job ni en lo que hereda del workflow.
+    expect(JSON.stringify(workflow)).not.toMatch(
+      /\$\{\{[^}]*\b(secrets|github\.token)\b|GITHUB_TOKEN/i,
+    );
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    expect(job.permissions).toBeUndefined();
+    for (const step of job.steps) {
+      if (step.uses?.startsWith("actions/checkout@")) {
+        expect(step.with?.["persist-credentials"]).toBe(false);
+      }
+    }
   });
 });

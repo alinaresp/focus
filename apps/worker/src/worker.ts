@@ -377,7 +377,10 @@ export function startWorker(options: WorkerOptions): Worker {
           { status: ok ? 200 : 503 },
         );
       }
-      if (url.pathname !== options.wsPath) return new Response(null, { status: 404 });
+      // `/`: un proxy que recorta el prefijo del dominio, como hace Coolify por defecto (TRD §13).
+      if (url.pathname !== options.wsPath && url.pathname !== "/") {
+        return new Response(null, { status: 404 });
+      }
       if (upgrade !== "websocket") {
         return new Response(null, { status: 426, headers: { upgrade: "websocket" } });
       }

@@ -1,4 +1,5 @@
 // Valida un mensaje de commit contra ESTANDARES §9. Uso (hook commit-msg): bun scripts/check-commit-msg.ts <archivo>
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const TYPES = [
@@ -77,12 +78,25 @@ const graphemes = new Intl.Segmenter("es", { granularity: "grapheme" });
 const length = (text: string): number => [...graphemes.segment(text)].length;
 const stripVariation = (text: string): string => text.replaceAll("\uFE0F", "");
 
+/** Los que prueba git, en este orden, con `core.commentChar = auto`. */
+const COMMENT_CHARS = "#;@!$%^&|:";
+
+/** Con qué empiezan los comentarios de git en este mensaje, según `core.commentChar`. */
+export function commentPrefix(raw: string, configured: string): string {
+  if (configured !== "auto") return configured === "" ? "#" : configured;
+  // git elige uno que el mensaje no use y escribe con él su ayuda, que va al final.
+  const lines = raw.split(/\r?\n/).filter((line) => line !== "");
+  const scissors = lines.find((line) => line.includes(" >8 ---"));
+  const first = (scissors ?? lines.at(-1) ?? "").charAt(0);
+  return first !== "" && COMMENT_CHARS.includes(first) ? first : "#";
+}
+
 // Quita los comentarios de git y todo lo que hay tras la línea de tijeras de `commit -v`.
-function cleanup(raw: string): string[] {
+function cleanup(raw: string, comment: string): string[] {
   const lines: string[] = [];
   for (const line of raw.replaceAll("\r\n", "\n").split("\n")) {
-    if (line.startsWith("# ") && line.includes(">8")) break;
-    if (line.startsWith("#")) continue;
+    if (line.startsWith(`${comment} `) && line.includes(">8")) break;
+    if (line.startsWith(comment)) continue;
     lines.push(line.trimEnd());
   }
   while (lines.length > 0 && lines.at(-1) === "") lines.pop();
@@ -129,9 +143,9 @@ function checkHeader(header: string, errors: string[]): { breaking: boolean } {
 }
 
 /** Devuelve los errores del mensaje; una lista vacía significa que es válido. */
-export function checkCommitMessage(raw: string): string[] {
+export function checkCommitMessage(raw: string, comment = "#"): string[] {
   const errors: string[] = [];
-  const lines = cleanup(raw);
+  const lines = cleanup(raw, comment);
   const [header, separator, ...rest] = lines;
   if (header === undefined) return ["El mensaje está vacío."];
 
@@ -210,13 +224,35 @@ export function checkCommitMessage(raw: string): string[] {
   return errors;
 }
 
+/** `core.commentChar` o su alias `core.commentString`: vale el último que se lea, como en git. */
+function configuredComment(): string {
+  try {
+    const values = execFileSync(
+      "git",
+      ["config", "--get-regexp", "^core\\.comment(char|string)$"],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+    return values
+      .trimEnd()
+      .split("\n")
+      .at(-1)!
+      .replace(/^\S+ ?/, "");
+  } catch {
+    return ""; // git sale con 1 si no está puesto
+  }
+}
+
 if (import.meta.main) {
   const file = process.argv[2];
   if (file === undefined) {
     console.error("Uso: bun scripts/check-commit-msg.ts <archivo del mensaje>");
     process.exit(2);
   }
-  const errors = checkCommitMessage(readFileSync(file, "utf8"));
+  const raw = readFileSync(file, "utf8");
+  const errors = checkCommitMessage(raw, commentPrefix(raw, configuredComment()));
   if (errors.length > 0) {
     console.error("Mensaje de commit rechazado (ESTANDARES §9):");
     for (const error of errors) console.error(`  - ${error}`);

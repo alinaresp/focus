@@ -54,7 +54,7 @@ echo "== preparación"
 ci prepare >/dev/null
 
 echo "== en verde, cada comprobación pasa"
-for check in format lint typecheck test scripts secrets e2e images; do
+for check in format lint typecheck test scripts secrets audit e2e images; do
   case " ${CI_TEST_SKIP:-} " in *" $check "*) echo "omitida: $check"; continue ;; esac
   if ci "$check" >"/tmp/ci-$$-$check.log" 2>&1; then ok "$check pasa"
   else fail "$check falla en limpio"; tail -30 "/tmp/ci-$$-$check.log"; fi
@@ -77,6 +77,8 @@ inside bash -c "
   printf 'import { test } from \"./support/test\";\n\ntest.only(\"ci-fallo-only\", () => {});\n' \
     > apps/web/e2e/ci-fallo-only.e2e.ts
   printf '#!/usr/bin/env bash\necho ci-fallo-script\nexit 1\n' > scripts/ci-fallo.test.sh
+  # Un paquete con avisos graves de siempre.
+  bun add --dev --exact lodash@4.17.11 >/dev/null 2>&1
   sed -i 's/^USER bun\$/# ci-fallo-imagen: sin USER/' docker/worker.Dockerfile
   printf 'token de una grabación: %s\n' '$token' > docs/ci-fallo-secreto.txt
   git add -A
@@ -108,6 +110,7 @@ expect_fail typecheck ci-fallo-tipos
 expect_fail test ci-fallo-test
 expect_fail scripts ci-fallo-script
 expect_fail secrets "leaks found"
+expect_fail audit lodash
 expect_fail images "ci-fallo-imagen\|corre como root"
 # Con un test.only, Playwright (forbidOnly con CI=true) no corre nada; sin él, falla el test plantado.
 expect_fail e2e ci-fallo-only
