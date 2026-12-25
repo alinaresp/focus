@@ -29,7 +29,16 @@ export const createInvitation = writeUseCase(
   "invitations.create",
   async (
     { tx, emit },
-    input: { actor: Actor; workspaceId: string; email: string; role: string; grant?: unknown },
+    input: {
+      actor: Actor;
+      workspaceId: string;
+      email: string;
+      role: string;
+      grant?: unknown;
+      /** Antes de crear una invitación, que mandará un email: si lanza, no se crea. Dar acceso a
+       * quien ya es guest no manda ninguno y no pasa por aquí. */
+      reserveEmail?: () => Promise<void>;
+    },
   ): Promise<CreateInvitationResult> => {
     const { actor } = input;
     const workspace = await lockWorkspaceForWrite(tx, input.workspaceId, "manage");
@@ -153,6 +162,7 @@ export const createInvitation = writeUseCase(
         .where(inArray(invitation.id, replaced));
     }
 
+    await input.reserveEmail?.();
     const [created] = await tx
       .insert(invitation)
       .values({

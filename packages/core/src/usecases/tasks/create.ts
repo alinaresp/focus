@@ -14,7 +14,13 @@ import { Conflict, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { type TaskFields, scheduleProblem, taskFields } from "../../schemas/task";
 import { columnIn, columnsOf } from "../../work/columns";
-import { lockBoard, requireReadCommitted, resolveBoard, resolveProject } from "../../work/resolve";
+import {
+  lockBoard,
+  requireDeclaredWorkspace,
+  requireReadCommitted,
+  resolveBoard,
+  resolveProject,
+} from "../../work/resolve";
 import { lockColumnPositions, resolveTask } from "../../work/tasks";
 import { writeUseCase } from "../define";
 
@@ -55,14 +61,7 @@ export const createTask = writeUseCase(
 
     const board = await resolveBoard(tx, boardId);
     const project = await resolveProject(tx, board.projectId, "share");
-    // Un token crea en el workspace que declara (PRD §5.5): el id de un tablero de otro no existe.
-    if (
-      actor.via === "token" &&
-      actor.activeWorkspaceId !== null &&
-      actor.activeWorkspaceId !== project.workspaceId
-    ) {
-      throw new NotFound("board");
-    }
+    requireDeclaredWorkspace(actor, project, "board");
     await authorize(tx, actor, "project.write", project);
     if (project.archived) throw new Conflict("project_archived");
     await lockBoard(tx, board.boardId, "share");

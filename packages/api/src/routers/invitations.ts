@@ -1,5 +1,6 @@
 // Invitaciones (PRD §6.3–§6.4, D21, D33; FLUJO §3 y §4): invitar, cancelar, reenviar y aceptar.
-// Invitar y reenviar envían el email con los datos que `core` leyó de la base, tras confirmar.
+// Invitar y reenviar envían el email con los datos que `core` leyó de la base, tras confirmar, y
+// tienen un cupo propio por cuenta: cada uno llega al buzón de alguien.
 import {
   acceptInvitation,
   cancelInvitation,
@@ -39,7 +40,11 @@ export const invitationsRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const result = await createInvitation(ctx.services.db, { actor: ctx.actor, ...input });
+      const result = await createInvitation(ctx.services.db, {
+        actor: ctx.actor,
+        ...input,
+        reserveEmail: () => ctx.limitEmails.consume(ctx.actor.userId),
+      });
       if (result.outcome === "granted") return { outcome: "granted" as const };
       return {
         outcome: "invited" as const,
@@ -57,6 +62,7 @@ export const invitationsRouter = router({
   resend: freshSessionProcedure
     .input(workspaceRef.extend({ invitationId: id }))
     .mutation(async ({ ctx, input }) => {
+      await ctx.limitEmails.consume(ctx.actor.userId);
       const { invitationId, email } = await resendInvitation(ctx.services.db, {
         actor: ctx.actor,
         ...input,
@@ -66,6 +72,8 @@ export const invitationsRouter = router({
 
   /** La página de la invitación (FLUJO §4): con sesión o sin ella; el id del enlace es la llave. */
   preview: procedure.input(z.strictObject({ invitationId: id })).query(async ({ ctx, input }) => {
+    // Antes de leer nada: contesta a cualquiera, así que el cupo es por IP.
+    await ctx.limitPublicRead();
     const session = await ctx.session(true);
     return previewInvitation(ctx.services.db, {
       actor:

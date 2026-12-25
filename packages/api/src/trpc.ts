@@ -25,6 +25,10 @@ export interface Context {
   token: (() => Promise<TokenCaller>) | null;
   /** Límite por sesión o por token (D19): cada procedimiento gasta un punto. */
   limitSession: SessionLimiter;
+  /** Límite por IP de lo que contesta sin sesión. */
+  limitPublicRead: () => Promise<void>;
+  /** Límite por cuenta de lo que manda emails. */
+  limitEmails: SessionLimiter;
 }
 
 /** Los scopes con los que un token puede llamar al procedimiento; sin ellos, solo una sesión web. */
@@ -82,12 +86,14 @@ const translateErrors = t.middleware(async ({ ctx, next, path }) => {
 export const router = t.router;
 export const procedure = t.procedure.use(translateErrors);
 
+type SessionActor = Extract<Actor, { via: "session" }>;
+
 /** El actor de la cookie, o `UNAUTHORIZED`. */
 async function sessionOf(ctx: Context, fresh: boolean) {
   const session = await ctx.session(fresh);
   if (session === null) throw new TRPCError({ code: "UNAUTHORIZED" });
   await ctx.limitSession.consume(session.sessionId);
-  const actor: Actor = {
+  const actor: SessionActor = {
     via: "session",
     userId: session.userId,
     activeWorkspaceId: session.activeWorkspaceId,

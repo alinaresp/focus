@@ -212,8 +212,8 @@ prd: docs/PRD.md
 - **Commit:** `docs(docs): 📝 poner los documentos al día y fijar la licencia MIT`
 
 #### F2-T14d · Invitaciones que no devuelven el acceso
-- [ ] Hecha
-- **Hace:** quitar a alguien, que se vaya o que deje de poder invitar cancela también las invitaciones pendientes que envió; la vista previa pública de una invitación tiene límite por IP; invitar y reenviar tienen un límite propio por cuenta, porque cada uno envía un email; un token solo crea tableros y carpetas en el workspace de su cabecera.
+- [x] Hecha
+- **Hace:** quitar a alguien, o que deje de ser admin, cancela también las invitaciones pendientes que envió; la vista previa pública de una invitación tiene límite por IP; invitar y reenviar tienen un límite propio por cuenta, porque cada uno envía un email; un token solo crea tableros y carpetas en el workspace de su cabecera.
 - **Tests primero:** `adv.invite.removed-inviter-comes-back`, `adv.invite.preview-rate-limit`, `adv.invite.email-flood`, `adv.token.structure-other-workspace`.
 - **Commit:** `fix(core): 🔒️ cancelar las invitaciones de quien pierde el acceso`
 
@@ -233,7 +233,7 @@ prd: docs/PRD.md
 - [ ] Hecha
 - **Hace:** un evento que falla siempre se aparta tras varios intentos en vez de bloquear los siguientes; los jobs fallidos quedan en el log y reintentan con espera; las conexiones largas detectan un corte de red silencioso; un socket que no lee no acumula memoria sin límite y hay un tope de sockets por cuenta; `/health` del worker dice cuándo la entrega está parada.
 - **Tests primero:** `outbox.poison-event-quarantined`, `jobs.failure-logged`, `ops.delivery-stall-detected`, `ws.slow-reader-closed`, `ws.sockets-per-account`.
-- **Commit:** `fix(worker): 🩺 detectar y apartar lo que detiene la entrega`
+- **Commit:** `fix(worker): 🐛 detectar y apartar lo que detiene la entrega`
 
 #### F2-T14h · Tableros grandes y ediciones a la vez
 - [ ] Hecha
@@ -344,6 +344,8 @@ prd: docs/PRD.md
 | 26 | Revisión de F2-T14c (P2): F2-T16 pide las tools de DP-22 y la tabla del TRD §10 aún no las lista. | Añadir a la tabla sus nombres, scopes y total antes de escribir las tools. | F2-T16 |
 | 27 | Revisión de F2-T14c (P2): `binaries.yml` adjunta a la release solo los ejecutables, sin el aviso de la licencia MIT. | Publicar `LICENSE` junto a los binarios. | F2-T14m |
 | 28 | Revisión de F2-T14c (P2): el commit propuesto de F2-T14g lleva 🩺, que `commit-msg` solo admite con `feat`. | Usar 🐛 al commitear esa tarea. | F2-T14g |
+| 29 | Revisión de F2-T14d (P2): agotado el cupo por IP, `/invitacion/<id>` cae en el error genérico al pintarse en vez de decir que se espere. | La página trata `TOO_MANY_REQUESTS` y lo dice; test contra la dirección de verdad. | F2-T14k |
+| 30 | Revisión de F2-T14d (P2): reenviar una invitación cancelada o inexistente gasta el cupo de emails sin mandar ninguno. | Reservar el cupo dentro de `resendInvitation`, tras comprobarla, como al crear. | F2-T14e |
 
 ---
 

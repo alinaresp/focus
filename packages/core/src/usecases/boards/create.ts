@@ -10,7 +10,12 @@ import { Conflict, Invalid } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { structureName } from "../../schemas/structure";
 import { DEFAULT_COLUMNS } from "../../work/default-columns";
-import { lockSiblingPositions, resolveFolderIn, resolveProject } from "../../work/resolve";
+import {
+  lockSiblingPositions,
+  requireDeclaredWorkspace,
+  resolveFolderIn,
+  resolveProject,
+} from "../../work/resolve";
 import { insertWithFreeSlug } from "../../work/slug";
 import { writeUseCase } from "../define";
 
@@ -21,6 +26,7 @@ export const createBoard = writeUseCase(
     input: { actor: Actor; projectId: string; folderId?: string | null; name: string },
   ): Promise<{ boardId: string; slug: string }> => {
     const project = await resolveProject(tx, input.projectId, "share");
+    requireDeclaredWorkspace(input.actor, project, "project");
     await authorize(tx, input.actor, "structure.create", project);
     if (project.archived) throw new Conflict("project_archived");
     const name = structureName.safeParse(input.name);

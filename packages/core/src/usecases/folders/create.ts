@@ -7,7 +7,7 @@ import { folders } from "../../db/schema/work";
 import { Conflict, Invalid } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { structureName } from "../../schemas/structure";
-import { lockSiblingPositions, resolveProject } from "../../work/resolve";
+import { lockSiblingPositions, requireDeclaredWorkspace, resolveProject } from "../../work/resolve";
 import { writeUseCase } from "../define";
 
 export const createFolder = writeUseCase(
@@ -17,6 +17,7 @@ export const createFolder = writeUseCase(
     input: { actor: Actor; projectId: string; name: string },
   ): Promise<{ folderId: string }> => {
     const project = await resolveProject(tx, input.projectId, "share");
+    requireDeclaredWorkspace(input.actor, project, "project");
     await authorize(tx, input.actor, "structure.create", project);
     if (project.archived) throw new Conflict("project_archived");
     const name = structureName.safeParse(input.name);

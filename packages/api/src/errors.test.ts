@@ -122,6 +122,8 @@ async function call(
       session: async () => null,
       token: null,
       limitSession: { consume: async () => {}, ensureWithin: async () => {} },
+      limitPublicRead: async () => {},
+      limitEmails: { consume: async () => {}, ensureWithin: async () => {} },
     }),
   });
   const text = await response.text();
