@@ -5,6 +5,7 @@ import {
   bigint,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -81,4 +82,8 @@ export const eventOutbox = pgTable("event_outbox", {
   eventId: uuid("event_id")
     .primaryKey()
     .references(() => events.id, { onDelete: "cascade" }),
+  /** Intentos de entrega fallidos. */
+  attempts: integer("attempts").notNull().default(0),
+  /** Antes no se vuelve a intentar; `infinity`, apartado tras demasiados intentos. */
+  retryAt: timestamp("retry_at", { withTimezone: true, mode: "string" }),
 });

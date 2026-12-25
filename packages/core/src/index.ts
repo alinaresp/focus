@@ -61,7 +61,7 @@ export {
   type InvitationPreview,
   previewInvitation,
 } from "./usecases/invitations/preview";
-export { drainOutbox, OUTBOX_BATCH } from "./events/outbox";
+export { DeliveryStopped, drainOutbox, OUTBOX_BATCH, releaseQuarantined } from "./events/outbox";
 export type { StoredEvent } from "./events/outbox";
 export { LISTEN_CHANNELS, listen } from "./events/listen";
 export type { Listener, ListenChannel } from "./events/listen";

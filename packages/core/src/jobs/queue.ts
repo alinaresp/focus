@@ -2,7 +2,7 @@
 // conexión de su transacción (`fromDrizzle`): el job existe si y solo si se borró la fila del
 // outbox, así que cada evento se encola exactamente una vez aunque se reentregue por el socket.
 // Aquí vive todo lo de pg-boss para que el worker no tenga SQL propio.
-import { PgBoss, fromDrizzle } from "pg-boss";
+import { type JobWithMetadata, PgBoss, fromDrizzle } from "pg-boss";
 import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "../db/client";
@@ -58,7 +58,16 @@ export interface Jobs {
 
 export function createJobs(url: string, options: JobsOptions): Jobs {
   const { log } = options;
-  const boss = new PgBoss({ connectionString: url, max: options.max ?? 2 });
+  // `query_timeout` y `keepAlive` van tal cual al pool de node-postgres: un corte de red silencioso no
+  // deja la cola callada. Dos minutos: el mantenimiento de pg-boss puede tardar.
+  const connection = {
+    connectionString: url,
+    max: options.max ?? 2,
+    query_timeout: 120_000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
+  };
+  const boss = new PgBoss(connection);
   boss.on("error", (error: unknown) => {
     // Sin mensajes: un error de la base lleva los parámetros de la consulta (ESTANDARES §5). Los
     // fallos de sondeo llegan como objeto plano: de ellos, solo su código y su cola.
@@ -73,18 +82,46 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
       : errorDiagnostics(error, { messages: false });
     log.error({ error: safe }, "pg-boss");
   });
+  /** Un job que falla queda en el log, sin el mensaje del error, y pg-boss lo reintenta. */
+  const logged = async <T>(job: JobWithMetadata<unknown>, run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      log.error(
+        {
+          queue: job.name,
+          jobId: job.id,
+          attempt: job.retryCount + 1,
+          last: job.retryCount >= job.retryLimit,
+          error: errorDiagnostics(error, { messages: false }),
+        },
+        "job fallido",
+      );
+      throw error;
+    }
+  };
+  // Sondeo de 1 s en reposo; con trabajo pendiente, sin pausa entre jobs (un lote del outbox no se
+  // procesa a uno por segundo).
+  const work = {
+    pollingIntervalSeconds: options.pollingIntervalSeconds ?? 1,
+    burstWhenBatchFull: true,
+    includeMetadata: true,
+  } as const;
   return {
     async start() {
       await boss.start();
-      await boss.createQueue(EVENT_PROCESS);
-      // Un fallo de la base no deja una sesión sin cerrar: reintenta durante unos minutos.
-      // `short`: con la misma clave, un solo job en espera (TRD H9).
-      await boss.createQueue(FOCUS_COMPLETE, {
-        policy: "short",
+      // Un fallo de la base no pierde un job: reintenta durante unos minutos, cada vez más espaciado.
+      const retries = {
         retryLimit: 10,
+        retryDelay: 1,
         retryBackoff: true,
         retryDelayMax: 60,
-      });
+      };
+      await boss.createQueue(EVENT_PROCESS, retries);
+      // `short`: con la misma clave, un solo job en espera (TRD H9).
+      await boss.createQueue(FOCUS_COMPLETE, { policy: "short", ...retries });
+      // `createQueue` no cambia una que ya existía.
+      for (const queue of [EVENT_PROCESS, FOCUS_COMPLETE]) await boss.updateQueue(queue, retries);
     },
     async stop() {
       await boss.stop({ graceful: true, timeout: 5_000 });
@@ -113,32 +150,26 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
       });
     },
     async onEventProcess(handler) {
-      await boss.work(
-        EVENT_PROCESS,
-        // Sondeo de 1 s en reposo; con trabajo pendiente, sin pausa entre jobs (un lote del outbox
-        // no se procesa a uno por segundo).
-        { pollingIntervalSeconds: options.pollingIntervalSeconds ?? 1, burstWhenBatchFull: true },
-        async (jobs) => {
-          for (const job of jobs) await handler(eventProcessData.parse(job.data));
-        },
-      );
+      await boss.work(EVENT_PROCESS, work, async (jobs) => {
+        for (const job of jobs) {
+          await logged(job, async () => handler(eventProcessData.parse(job.data)));
+        }
+      });
     },
     async onFocusComplete(handler) {
-      await boss.work(
-        FOCUS_COMPLETE,
-        { pollingIntervalSeconds: options.pollingIntervalSeconds ?? 1, burstWhenBatchFull: true },
-        async (jobs) => {
-          for (const job of jobs) {
+      await boss.work(FOCUS_COMPLETE, work, async (jobs) => {
+        for (const job of jobs) {
+          await logged(job, async () => {
             const data = focusCompleteData.parse(job.data);
             const { retryAt } = await handler(data);
-            if (retryAt === null) continue;
+            if (retryAt === null) return;
             await boss.send(FOCUS_COMPLETE, data, {
               startAfter: retryAt,
               singletonKey: timerKey(data),
             });
-          }
-        },
-      );
+          });
+        }
+      });
     },
   };
 }

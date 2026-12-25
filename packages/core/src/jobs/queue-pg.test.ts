@@ -67,6 +67,48 @@ test("un lote pendiente se procesa sin esperar el sondeo entre jobs", async () =
   expect(performance.now() - started).toBeLessThan(10_000);
 });
 
+describe("jobs.failure-logged", () => {
+  test("un job que falla queda en el log, sin el mensaje del error, y se reintenta con espera", async () => {
+    const own = await createPgTestDb();
+    const lines: string[] = [];
+    // Una base anterior, con la cola creada sin espera entre reintentos.
+    const old = new PgBoss({ connectionString: own.url, max: 1 });
+    await old.start();
+    await old.createQueue(EVENT_PROCESS);
+    await old.stop({ graceful: true });
+    const mine = createJobs(own.url, {
+      log: createLogger({ service: "worker", level: "info" }, { write: (l) => void lines.push(l) }),
+    });
+    await mine.start();
+    try {
+      const event = archived(1);
+      await own.transaction((tx) => mine.enqueueEvent(tx, event));
+      const calls: number[] = [];
+      await mine.onEventProcess(async () => {
+        calls.push(performance.now());
+        if (calls.length === 1) throw new Error("dato privado");
+      });
+      const deadline = performance.now() + 20_000;
+      while (calls.length < 2 && performance.now() < deadline) await Bun.sleep(50);
+      expect(calls).toHaveLength(2);
+      expect(calls[1]! - calls[0]!).toBeGreaterThan(900);
+      const failed = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(failed).toHaveLength(1);
+      expect(failed[0]).toMatchObject({
+        queue: EVENT_PROCESS,
+        jobId: expect.any(String),
+        attempt: 1,
+        last: false,
+        msg: "job fallido",
+      });
+      expect(lines.join("")).not.toContain("dato privado");
+    } finally {
+      await mine.stop();
+      await own.close();
+    }
+  });
+});
+
 // H9 (TRD §16): con la misma `singletonKey`, pg-boss nunca reemplaza un job por otro. Por eso cada
 // tramo de una sesión de foco tiene su propio job con la generación de su temporizador (TRD §11).
 describe("H9: singletonKey no reemplaza", () => {

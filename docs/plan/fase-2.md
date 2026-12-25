@@ -203,7 +203,7 @@ prd: docs/PRD.md
 
 ### Hito 4 · Servidor MCP y cierre
 
-**Objetivo:** corregir lo que encontró la revisión del proyecto del 2026-12-24 (T14c–T14m); después, Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
+**Objetivo:** corregir lo que encontró la revisión del proyecto del 2026-12-24 (T14c–T14n); después, Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
 
 #### F2-T14c · Documentos al día, licencia y correcciones en el plan
 - [x] Hecha
@@ -230,9 +230,9 @@ prd: docs/PRD.md
 - **Commit:** `fix(core): 🔒️ no revelar quién está en foco en una tarea`
 
 #### F2-T14g · Outbox, jobs y salud que no se atascan
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** un evento que falla siempre se aparta tras varios intentos en vez de bloquear los siguientes; los jobs fallidos quedan en el log y reintentan con espera; las conexiones largas detectan un corte de red silencioso; un socket que no lee no acumula memoria sin límite y hay un tope de sockets por cuenta; `/health` del worker dice cuándo la entrega está parada.
-- **Tests primero:** `outbox.poison-event-quarantined`, `jobs.failure-logged`, `ops.delivery-stall-detected`, `ws.slow-reader-closed`, `ws.sockets-per-account`.
+- **Tests primero:** `outbox.poison-event-quarantined`, `jobs.failure-logged`, `ops.delivery-stall-detected`, `ws.slow-reader-closed`, `ws.sockets-per-account`, `db.silent-connection-cut`.
 - **Commit:** `fix(worker): 🐛 detectar y apartar lo que detiene la entrega`
 
 #### F2-T14h · Tableros grandes y ediciones a la vez
@@ -270,6 +270,12 @@ prd: docs/PRD.md
 - **Hace:** el worker acepta el WebSocket con y sin el prefijo `/ws`, porque Coolify lo recorta por defecto; Dependabot y `bun audit` en la CI; trazas de Playwright al fallar; imágenes base fijadas por digest; filas 11, 12, 53 y 56 de [fase-0 §4](./fase-0.md#4-hallazgos-conocidos). El README dice qué hace de verdad Coolify con un contenedor enfermo, cómo llevar las copias fuera del servidor y cómo pasa `develop` a `main` con las ramas protegidas.
 - **Tests primero:** `infra.ws-prefix-stripped`, `repo.dependency-audit`, `scripts/check-commit-msg.test.ts`, `scripts/check-secrets.test.sh`.
 - **Commit:** `ci(infra): 👷 preparar el despliegue y vigilar las dependencias`
+
+#### F2-T14n · Foco y proyectos que se archivan
+- [ ] Hecha
+- **Hace:** las filas 33 y 34 de §4: empezar un foco bloquea también el proyecto de destino si la tarea se transfirió entretanto, en el orden de siempre; y quien solo tiene la tarea se entera de que su proyecto se archiva o se desarchiva, sin saber cuál es.
+- **Tests primero:** `adv.pomodoro.archived-project` con la transferencia y el archivado a la vez; `ws.archived-reaches-task`.
+- **Commit:** `fix(core): 🐛 no iniciar foco en un proyecto que se archiva`
 
 #### F2-T15 · Servidor MCP y tools de lectura
 - [ ] Hecha
@@ -343,13 +349,16 @@ prd: docs/PRD.md
 | 25 | Revisión de F2-T14c (P2): `repo.docs-links` no ve los enlaces con título ni los de referencia. | Reconocer los dos en el mismo test. | F2-T14m |
 | 26 | Revisión de F2-T14c (P2): F2-T16 pide las tools de DP-22 y la tabla del TRD §10 aún no las lista. | Añadir a la tabla sus nombres, scopes y total antes de escribir las tools. | F2-T16 |
 | 27 | Revisión de F2-T14c (P2): `binaries.yml` adjunta a la release solo los ejecutables, sin el aviso de la licencia MIT. | Publicar `LICENSE` junto a los binarios. | F2-T14m |
-| 28 | Revisión de F2-T14c (P2): el commit propuesto de F2-T14g lleva 🩺, que `commit-msg` solo admite con `feat`. | Usar 🐛 al commitear esa tarea. | F2-T14g |
+| 28 | Revisión de F2-T14c (P2): el commit propuesto de F2-T14g lleva 🩺, que `commit-msg` solo admite con `feat`. | Usar 🐛 al commitear esa tarea. | F2-T14g (resuelto) |
 | 29 | Revisión de F2-T14d (P2): agotado el cupo por IP, `/invitacion/<id>` cae en el error genérico al pintarse en vez de decir que se espere. | La página trata `TOO_MANY_REQUESTS` y lo dice; test contra la dirección de verdad. | F2-T14k |
 | 30 | Revisión de F2-T14d (P2): reenviar una invitación cancelada o inexistente gasta el cupo de emails sin mandar ninguno. | Reservar el cupo dentro de `resendInvitation`, tras comprobarla, como al crear. | F2-T14e (resuelto) |
 | 31 | Revisión de F2-T14e (P2): `createToken` compara la caducidad de la sesión con `now()`, la hora en que empezó la transacción; si espera el bloqueo de la sesión hasta que caduca, el token nace igual. | Comparar con `clock_timestamp()` tras tomar el bloqueo, y test. | F2-T14j |
 | 32 | Revisión de F2-T14e (P2 y P3): las dos carreras de `credentials-race-pg.test.ts` dependen de una pausa fija; en un equipo lento pueden pasar sin que las dos operaciones se crucen. | Retener la primera hasta ver a la otra esperando el bloqueo. | F2-T14j |
 | 33 | Revisión de F2-T14f (P2): si la tarea se transfiere mientras empieza el foco, el proyecto de destino se mira sin bloquear, y un archivado en curso puede confirmarse antes: queda un foco ligado a una tarea de un proyecto archivado. | Volver a empezar con el proyecto de destino bloqueado (workspace → proyecto → tarea), y test. | F2-T14n |
 | 34 | Revisión de F2-T14f (P3): quien solo tiene un grant de tarea no recibe que su proyecto se archiva o se desarchiva, así que «Iniciar foco» sigue como estaba hasta volver a leer la tarea. | Avisar a la tarea (`task:`) sin nombrar el proyecto, como con el tiempo dedicado. | F2-T14n |
+| 35 | Revisión de F2-T14g (P2): la política de reintentos se aplica a los jobs nuevos; los que ya estuvieran en la cola antes de actualizar conservan la anterior (dos reintentos seguidos). | No hay ninguna instalación con jobs anteriores: el primer despliegue (F0-T22) ya crea las colas así. **Descartado.** | F2-T14g |
+| 36 | Revisión de F2-T14g (P2): si la cola rechaza todos los eventos (un permiso retirado, por ejemplo), cada uno gasta sus intentos y acaba apartado, y `/health` sigue en 200 porque los lotes se confirman. | Cuando falla todo un lote no cuenta como intento de cada evento, y la entrega se da por parada; test que rechaza todos y luego los acepta. | F2-T14o |
+| 37 | Revisión de F2-T14g (P2): Bun mira el tope de memoria de un socket antes de encolar; el mensaje que lo cruza se acepta, y el socket sigue abierto por encima hasta el siguiente envío. | Mirar lo pendiente tras enviar y cortar ahí; test con un último mensaje que cruza el tope. | F2-T14o |
 
 ---
 

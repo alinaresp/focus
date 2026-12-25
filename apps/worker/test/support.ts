@@ -18,6 +18,7 @@ export async function setUp(options: {
   listen: boolean;
   authTimeoutMs?: number;
   purgeMs?: number;
+  maxSocketsPerAccount?: number;
 }) {
   // Holgura para tests que retienen conexiones (un candado abierto, una pasada esperando).
   const db = await createPgTestDb({ max: 10 });
@@ -39,6 +40,9 @@ export async function setUp(options: {
     sweepMs: 3_600_000,
     ...(options.authTimeoutMs === undefined ? {} : { authTimeoutMs: options.authTimeoutMs }),
     ...(options.purgeMs === undefined ? {} : { purgeMs: options.purgeMs }),
+    ...(options.maxSocketsPerAccount === undefined
+      ? {}
+      : { maxSocketsPerAccount: options.maxSocketsPerAccount }),
     enqueue: jobs.enqueueEvent,
   });
   const url = `ws://127.0.0.1:${worker.port}/ws`;

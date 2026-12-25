@@ -2,11 +2,15 @@
 // arrancar, al recuperar la conexión LISTEN y cada 30 s. Cada pasada toma filas en orden de `seq`
 // (`FOR UPDATE SKIP LOCKED`, lotes de 500): carga el evento, lo valida con el catálogo, lo entrega
 // (`deliver`), lo encola (`enqueue`, `event.process` en pg-boss con esta misma transacción) y borra
-// la fila, todo en una transacción. Si algo falla, la transacción se deshace, jobs incluidos, y el
-// lote entero se vuelve a entregar en la siguiente pasada: por el socket puede llegar repetido y el
+// la fila, todo en una transacción. Si esa transacción falla, se deshace, jobs incluidos, y el lote
+// entero se vuelve a entregar en la siguiente pasada: por el socket puede llegar repetido y el
 // cliente lo descarta por id (D23), pero se encola una sola vez, porque solo se encola al borrar su
 // fila. Sin ventana de tiempo ni de distancia: un evento pendiente se entrega aunque sea antiguo.
-import { asc, eq, inArray, sql } from "drizzle-orm";
+//
+// Si lo que falla es un evento, los demás siguen: su fila se queda con el intento contado y espera,
+// cada vez más, hasta el siguiente (D87). Tras `OUTBOX_MAX_ATTEMPTS` se aparta, y el próximo arranque
+// del worker lo vuelve a probar (`releaseQuarantined`): quizá con el fallo ya corregido.
+import { asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/client";
 import { eventOutbox, events } from "../db/schema/events";
 import { eventPayloads, type EventPayload, type EventType } from "./catalog";
@@ -31,14 +35,31 @@ export type StoredEvent = {
 }[EventType];
 
 export const OUTBOX_BATCH = 500;
+/** Con las esperas de 1 s, 2 s, 4 s… (como mucho 5 min), unos ocho minutos: un corte pasajero no
+ * aparta nada. */
+export const OUTBOX_MAX_ATTEMPTS = 10;
+const MAX_WAIT_S = 300;
+
+/** La entrega se para a propósito: la pasada se deshace entera y no cuenta como fallo del evento. */
+export class DeliveryStopped extends Error {
+  override name = "DeliveryStopped";
+}
 
 export interface DrainOptions {
   batch?: number;
   /** Un evento que no valida con el catálogo: se avisa y su fila se borra para no atascar la cola. */
   onInvalid: (eventId: string, problem: string) => void;
+  /** Un evento que no se pudo entregar o encolar: cuántas veces van y si ya queda apartado. */
+  onFailed: (
+    event: StoredEvent,
+    error: unknown,
+    state: { attempts: number; quarantined: boolean },
+  ) => void;
   /** Encola el evento con la transacción de la pasada (`Jobs.enqueueEvent`). Obligatorio:
    * ningún consumidor puede borrar filas sin encolar. */
   enqueue: (tx: Tx, event: StoredEvent) => Promise<void>;
+  /** Tras confirmar cada lote: con muchos pendientes, una pasada dura lo que haga falta. */
+  onBatch?: () => void;
 }
 
 const isEventType = (type: string): type is EventType => Object.hasOwn(eventPayloads, type);
@@ -83,32 +104,61 @@ export async function drainOutbox(
       // compuerta del worker). Esta no emite eventos, así que no lo necesita (TRD §7).
       await tx.execute(sql`SET LOCAL transaction_timeout = 0`);
       const rows = await tx
-        .select(storedColumns)
+        .select({ ...storedColumns, attempts: eventOutbox.attempts })
         .from(eventOutbox)
         .innerJoin(events, eq(events.id, eventOutbox.eventId))
+        .where(or(isNull(eventOutbox.retryAt), lte(eventOutbox.retryAt, sql`now()`)))
         .orderBy(asc(events.seq))
         .limit(batch)
         .for("update", { of: eventOutbox, skipLocked: true });
-      for (const row of rows) {
+      const done: string[] = [];
+      for (const { attempts: before, ...row } of rows) {
         const event = parseStored(row);
         if (typeof event === "string") {
           options.onInvalid(row.id, event);
+          done.push(row.id);
           continue;
         }
-        await deliver(event);
-        await options.enqueue(tx, event);
+        try {
+          await deliver(event);
+          // En su propio punto de guardado: un error de la base no se lleva lo ya encolado.
+          await tx.transaction((inner) => options.enqueue(inner, event));
+          done.push(row.id);
+        } catch (error) {
+          if (error instanceof DeliveryStopped) throw error;
+          const attempts = before + 1;
+          const quarantined = attempts >= OUTBOX_MAX_ATTEMPTS;
+          const wait = Math.min(2 ** before, MAX_WAIT_S);
+          await tx
+            .update(eventOutbox)
+            .set({
+              attempts,
+              // El reloj, no el inicio de la transacción: un lote puede durar más que la espera.
+              retryAt: quarantined
+                ? "infinity"
+                : sql`clock_timestamp() + make_interval(secs => ${wait})`,
+            })
+            .where(eq(eventOutbox.eventId, row.id));
+          options.onFailed(event, error, { attempts, quarantined });
+        }
       }
-      if (rows.length > 0) {
-        await tx.delete(eventOutbox).where(
-          inArray(
-            eventOutbox.eventId,
-            rows.map((row) => row.id),
-          ),
-        );
+      if (done.length > 0) {
+        await tx.delete(eventOutbox).where(inArray(eventOutbox.eventId, done));
       }
       return rows.length;
     });
+    options.onBatch?.();
     total += taken;
     if (taken < batch) return total;
   }
+}
+
+/** Vuelve a poner en la cola los apartados, desde cero. Devuelve cuántos eran. */
+export async function releaseQuarantined(db: Db): Promise<number> {
+  const released = await db
+    .update(eventOutbox)
+    .set({ attempts: 0, retryAt: null })
+    .where(eq(eventOutbox.retryAt, "infinity"))
+    .returning({ id: eventOutbox.eventId });
+  return released.length;
 }
