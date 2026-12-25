@@ -2,10 +2,11 @@
 import { expect, test } from "bun:test";
 import { enqueueActivation, needsActivation, waitForActivation } from "./activation-queue";
 
-/** Un servidor que contesta cuando se le dice y guarda el último activo que confirmó. */
+/** Un servidor que guarda y contesta cuando se le dice; con `commit`, guarda antes de contestar. */
 function server() {
   const sent: string[] = [];
   const answers = new Map<string, PromiseWithResolvers<void>>();
+  const commits = new Map<string, () => void>();
   let active = "A";
   return {
     sent,
@@ -21,13 +22,23 @@ function server() {
         sent.push(workspaceId);
         const answer = Promise.withResolvers<void>();
         answers.set(workspaceId, answer);
+        let result: "saved" | "refused" | undefined;
+        const commit = () => {
+          if (result !== undefined) return;
+          result = expected !== undefined && active !== expected ? "refused" : "saved";
+          if (result === "saved") active = workspaceId;
+        };
+        commits.set(workspaceId, commit);
         return answer.promise.then(() => {
-          if (expected !== undefined && active !== expected) throw new Error("active_changed");
-          active = workspaceId;
+          commit();
+          if (result === "refused") throw new Error("active_changed");
         });
       },
     }),
     answer: (workspace: string) => answers.get(workspace)!.resolve(),
+    /** La respuesta de la que está en curso, para darla más tarde. */
+    answerOf: (workspace: string) => answers.get(workspace)!.resolve,
+    commit: (workspace: string) => commits.get(workspace)!(),
     fail: (workspace: string) => answers.get(workspace)!.reject(new Error("sin red")),
   };
 }
@@ -142,6 +153,30 @@ test("web.switch-workspace-order: la que ya cumplió su condición se repite sob
   api.answer("C");
   await waitForActivation();
   expect(api.active()).toBe("C");
+});
+
+test("web.switch-workspace-order: también si su respuesta llega después de repetirla", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("B"), patience);
+  void enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 3);
+  // C se guarda y su respuesta se retrasa; B se guarda después y contesta antes.
+  api.commit("C");
+  const late = api.answerOf("C");
+  api.answer("B");
+  await Bun.sleep(patience * 3);
+  expect(api.active()).toBe("B");
+  // La repetición aún no sabe que C se guardó: pide seguir en A, y se le niega.
+  api.answer("C");
+  await settle();
+  expect(api.active()).toBe("B");
+  late();
+  await settle();
+  api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("C");
+  expect(api.sent).toEqual(["B", "C", "C", "C"]);
 });
 
 test("web.switch-workspace-order: volver a uno que ya era el activo cuenta si se pidió otro después", async () => {

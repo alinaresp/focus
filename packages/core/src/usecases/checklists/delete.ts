@@ -4,6 +4,7 @@ import type { Actor } from "../../auth/can";
 import { checklistItems, checklists } from "../../db/schema/work";
 import { Conflict } from "../../errors";
 import { eventActor } from "../../events/actor";
+import { uuidOrNull } from "../../schemas/id";
 import { checklistOf } from "../../work/checklists";
 import { writableTask } from "../../work/tasks";
 import { writeUseCase } from "../define";
@@ -23,14 +24,12 @@ export const deleteChecklist = writeUseCase(
     const task = await writableTask(tx, input.actor, input.taskId);
     const checklist = await checklistOf(tx, task.taskId, input.checklistId);
     if (input.seenItems !== undefined) {
+      const seen = input.seenItems.map(uuidOrNull).filter((id) => id !== null);
       const [unseen] = await tx
         .select({ id: checklistItems.id })
         .from(checklistItems)
         .where(
-          and(
-            eq(checklistItems.checklistId, checklist.id),
-            notInArray(checklistItems.id, [...input.seenItems]),
-          ),
+          and(eq(checklistItems.checklistId, checklist.id), notInArray(checklistItems.id, seen)),
         )
         .limit(1);
       if (unseen !== undefined) throw new Conflict("checklist_grew");

@@ -327,9 +327,15 @@ prd: docs/PRD.md
 
 #### F2-T17c · Flecos de la web, las checklists y la puerta
 - [x] Hecha
-- **Hace:** las filas 77 a 82 y 98 a 103 de §4: repetir un cambio de workspace respeta la condición que llevaba; crear el primer proyecto no se lleva a quien ya se fue; el foco va al filtro aunque falle una relectura; Escape cierra el último menú abierto aunque sustituya a otro; y los tests de textos y de respuestas tardías miran lo que dicen. Borrar una checklist compara qué ítems se vieron, no cuántos; y la puerta decide sola si hacen falta los E2E y conserva lo que otro prepare mientras commitea, con el cerrojo de git cogido al reponer el índice. La hace la sesión principal.
+- **Hace:** las filas 77 a 82, 98 a 102 y 107 de §4: repetir un cambio de workspace respeta la condición que llevaba; crear el primer proyecto no se lleva a quien ya se fue; el foco va al filtro aunque falle una relectura; Escape cierra el último menú abierto aunque sustituya a otro; y los tests de textos y de respuestas tardías miran lo que dicen. Borrar una checklist compara qué ítems se vieron, no cuántos; y la puerta decide sola si hacen falta los E2E y conserva lo que otro prepare mientras commitea, con el cerrojo de git cogido al reponer el índice. La hace la sesión principal.
 - **Tests primero:** casos nuevos de `a11y.focus-returns`, `web.switch-workspace-order`, `web.messages-used`, `checklists/delete.test.ts` y `repo.task-gate`.
 - **Commit:** `fix(repo): 🐛 cerrar los flecos de la web, las checklists y la puerta`
+
+#### F2-T17d · Lo que quedó de la revisión de F2-T17c
+- [x] Hecha
+- **Hace:** las filas 103 a 106 de §4: un cambio de workspace cuya respuesta llega tarde gana igual; un id mal formado al borrar una checklist no es un error interno; volver a pulsar el enlace de la página en la que se está no es irse; y lo que otro prepare tras la foto de la puerta también se conserva. La hace la sesión principal.
+- **Tests primero:** casos nuevos de `web.switch-workspace-order`, `checklists/delete.test.ts`, `navigation.test.ts`, `organize.e2e.ts` y `repo.task-gate`.
+- **Commit:** `fix(repo): 🐛 cerrar los casos raros de activar, borrar y commitear`
 
 #### F2-T18 · Documentación del CLI y demo
 - [ ] Hecha
@@ -454,11 +460,13 @@ prd: docs/PRD.md
 | 100 | Revisión de F2-T17b (P2): `/foco-hito` decide si hacen falta los E2E con una lista más corta que la de la puerta, y se pararía al commitear. | Que lo decida la puerta. **Resuelto.** | F2-T17c |
 | 101 | Revisión de F2-T17b (P3): con `--yes` o `with_items`, una checklist vacía al leerla se niega a borrarse si justo entonces le llega un ítem. | Que quien ya lo ha confirmado todo no dependa de lo que se leyó. **Resuelto.** | F2-T17c |
 | 102 | Revisión de F2-T17c (P2): una pestaña o un CLI de antes mandan `maxItems` al borrar una checklist, y la API ya no lo admite. | Nada: `maxItems` solo ha existido entre dos commits de este hito, y no hay ninguna release ni despliegue con él. **Resuelto.** | F2-T17c |
-| 103 | Revisión de F2-T17c (P2): si la petición más nueva de cambio de workspace se guarda pero su respuesta tarda, la vieja la pisa y la repetición aún la cree sin guardar: queda activo el viejo. | Al llegar tarde esa respuesta, repetirla sobre lo que la pisó. | F2-T19 |
-| 104 | Revisión de F2-T17c (P2): lo que alguien prepare entre la foto de la puerta y la copia del índice se toma por anterior, y se pierde. | Comparar con el índice que había al hacer la foto. | F2-T19 |
-| 105 | Revisión de F2-T17c (P2): un id mal formado en `seenItems` llega a Postgres y da un error interno. | Comprobarlos como los demás ids. | F2-T19 |
-| 106 | Revisión de F2-T17c (P3): pulsar el enlace de la página en la que ya se está cuenta como irse: el proyecto se crea y no se abre. | Mirar si la dirección es otra. | F2-T19 |
-| 103 | Al repetir los E2E con el equipo cargado: dos pulsaban una tecla nada más abrir el tablero, unos milisegundos antes de que la página atendiera el teclado, y se perdía. Los que comprueban que una tecla no hace nada pasaban por lo mismo. Y el de la cabecera de `board watch` cambiaba el proyecto con otra lectura aún en camino. | Esperar a que las tarjetas se puedan arrastrar, que es cuando el tablero ya escucha; y a que no quede ninguna lectura. **Resuelto.** | F2-T17c |
+| 103 | Revisión de F2-T17c (P2): si la petición más nueva de cambio de workspace se guarda pero su respuesta tarda, la vieja la pisa y la repetición aún la cree sin guardar: queda activo el viejo. | Al llegar tarde esa respuesta, repetirla sobre lo que la pisó. **Resuelto.** | F2-T17d |
+| 104 | Revisión de F2-T17c (P2): lo que alguien prepare entre la foto de la puerta y la copia del índice se toma por anterior, y se pierde. | Comparar con el índice que había al hacer la foto. **Resuelto.** | F2-T17d |
+| 105 | Revisión de F2-T17c (P2): un id mal formado en `seenItems` llega a Postgres y da un error interno. | Comprobarlos como los demás ids. **Resuelto.** | F2-T17d |
+| 106 | Revisión de F2-T17c (P3): pulsar el enlace de la página en la que ya se está cuenta como irse: el proyecto se crea y no se abre. | Mirar si la dirección es otra. **Resuelto.** | F2-T17d |
+| 107 | Al repetir los E2E con el equipo cargado: dos pulsaban una tecla nada más abrir el tablero, unos milisegundos antes de que la página atendiera el teclado, y se perdía. Los que comprueban que una tecla no hace nada pasaban por lo mismo. Y el de la cabecera de `board watch` cambiaba el proyecto con otra lectura aún en camino. | Esperar a que las tarjetas se puedan arrastrar, que es cuando el tablero ya escucha; y a que no quede ninguna lectura. **Resuelto.** | F2-T17c |
+| 108 | Revisión de F2-T17d (P2): si la petición vieja de cambio de workspace se rechazó, también cuenta como la que pisó a la nueva: si entonces otra pestaña elige ese mismo workspace, la repetición tardía se lo quita. | Repetir tarde solo sobre lo que de verdad se guardó. | F2-T17e |
+| 109 | Revisión de F2-T17d (P2): desde `/me` sin el workspace en la dirección, pulsar «Yo» cuenta como irse, y el proyecto recién creado no se abre. | Comparar con la página de Mis tareas de ese workspace. | F2-T17e |
 
 ---
 

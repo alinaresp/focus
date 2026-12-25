@@ -42,12 +42,13 @@ describe("borrar checklist", () => {
     const gone = crypto.randomUUID();
     const input = { actor: session(world.people.member), taskId: portada.id, checklistId };
     const before = await eventState(db);
-    for (const seenItems of [[], [one], [one, gone]]) {
+    // Un id mal formado no es el de ningún ítem.
+    for (const seenItems of [[], [one], [one, gone], [one, "dos"], [`${two}'`, one]]) {
       const refused = deleteChecklist(db, { ...input, seenItems });
       await expect(refused).rejects.toBeInstanceOf(Conflict);
     }
     expect(await eventState(db)).toEqual(before);
-    const seenItems = [one, two, gone];
+    const seenItems = [one, two.toUpperCase(), gone, "tres"];
     await expectEmits(db, deleteChecklist, { ...input, seenItems }, ["checklist.deleted"]);
   });
 });

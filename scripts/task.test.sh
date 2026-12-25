@@ -199,6 +199,25 @@ rm "$repo/bin/git"
 [ -z "$(git -C "$repo" status --porcelain -uno)" ] && [ ! -e "$repo/.git/index.lock" ] \
   || { echo "FALLO: el índice no queda en el commit" >&2; git -C "$repo" status --short >&2; fails=1; }
 
+# O justo después de la foto que pasa la puerta: tampoco se da por visto.
+new_repo
+mark
+expect "comprobaciones" 0 "comprobaciones en verde" check F2-T13
+expect "revisión" 0 "0 bloqueantes" review F2-T13
+cat > "$repo/bin/git" <<SH
+#!/usr/bin/env bash
+if [ "\$1" = show ] && [ ! -e .git/hecho ]; then
+  touch .git/hecho
+  (unset GIT_INDEX_FILE; cp nuevo.ts .git/sigue; echo suyo >> nuevo.ts; "$(command -v git)" add nuevo.ts; mv .git/sigue nuevo.ts)
+fi
+exec "$(command -v git)" "\$@"
+SH
+chmod +x "$repo/bin/git"
+expect "se commitea lo revisado" 0 "commit de F2-T13" commit F2-T13
+rm "$repo/bin/git"
+[ -e "$repo/.git/hecho" ] && [ "$(git -C "$repo" show :nuevo.ts | tail -n 1)" = suyo ] \
+  || { echo "FALLO: se ha perdido lo preparado tras la foto" >&2; fails=1; }
+
 # Un hook que cambia lo revisado: el commit no se queda.
 new_repo
 mark
