@@ -5,7 +5,7 @@ import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { token } from "../../../test/invitations";
 import { eq, sql } from "drizzle-orm";
-import { invitation, user } from "../../db/schema/auth";
+import { invitation, organization, user } from "../../db/schema/auth";
 import { createInvitation } from "../invitations/create";
 import { Forbidden } from "../../errors";
 import { resolveHome } from "./home";
@@ -60,6 +60,41 @@ describe("workspace.create-and-land: inicio tras entrar", () => {
         seenActive: active,
       });
     }
+  });
+
+  test("con la dirección de otro de los suyos, ese antes que el activo; si no lo es, el normal", async () => {
+    const second = await db.transaction(async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(
+        sql`INSERT INTO organization (name, slug, key) VALUES ('Segundo', 'segundo', 'SEG') RETURNING id`,
+      );
+      await tx.execute(sql`INSERT INTO member (organization_id, user_id, role)
+                           VALUES (${rows[0]!.id}, ${world.people.owner}, 'owner'),
+                                  (${rows[0]!.id}, ${world.people.member}, 'member')`);
+      return rows[0]!.id;
+    });
+    const home = (slug: string) =>
+      resolveHome(db, {
+        actor: session(world.people.member, world.workspaces.foc),
+        signupEmails: [],
+        slug,
+      });
+    expect(await home("segundo")).toMatchObject({
+      workspace: { workspaceId: second },
+      activate: true,
+      seenActive: world.workspaces.foc,
+    });
+    // Uno ajeno y uno que no existe contestan lo mismo.
+    const [row] = await db
+      .select({ slug: organization.slug })
+      .from(organization)
+      .where(eq(organization.id, world.workspaces.otr));
+    for (const slug of [row!.slug, "no-existe"]) {
+      expect(await home(slug)).toMatchObject({
+        workspace: { workspaceId: world.workspaces.foc },
+        activate: false,
+      });
+    }
+    await db.delete(organization).where(eq(organization.id, second));
   });
 
   test("un guest sin otra membresía va a lo compartido, aunque pueda crear", async () => {

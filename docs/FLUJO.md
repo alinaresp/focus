@@ -10,7 +10,7 @@
 | `/invitacion/<id>` | Aceptar invitación | F0 |
 | `/w/nuevo` | Crear workspace | F0 |
 | `/w/<slug>/ajustes/{general,personas,propiedad}` | Ajustes del workspace | F0 |
-| `/me` | Mis tareas (inicio); en F0, página vacía con el nombre del workspace y acceso a sus ajustes | F0 (contenido en F1) |
+| `/me`, `/me?w=<slug>` | Mis tareas (inicio), las del workspace activo o las del que diga la dirección; en F0, página vacía con el nombre del workspace y acceso a sus ajustes | F0 (contenido en F1) |
 | `/w/<slug>/p/<proyecto>` | Proyecto: carpetas y tableros | F1 |
 | `/w/<slug>/p/<proyecto>/b/<tablero>?vista=tablero\|lista\|calendario\|gantt` | Tablero y sus vistas | F1 (calendario y gantt en F4) |
 | `/t/<clave>` | Tarea a pantalla completa (enlace canónico) | F1 |
@@ -23,6 +23,8 @@
 | `/w/<slug>/automatizaciones` | Automatizaciones | F4 |
 
 **Regla de acceso de todas las rutas:** sin sesión → `/entrar?volver=<ruta>`. Con sesión pero sin acceso al recurso → la página 404 normal ("No encontramos esto"), idéntica a la de un recurso que no existe. Con acceso a un recurso de otro workspace (por ejemplo `/t/OTR-5` desde un email), se abre y el workspace activo cambia al suyo.
+
+**Enlaces a Mis tareas:** los de un workspace (barra lateral, navegación inferior, sus ajustes) llevan `?w=<slug>`: abren las suyas y lo hacen el activo, también en otra pestaña o con la página a medio cargar. Uno que no es de los suyos se ignora.
 
 **Inicio tras entrar:** `/me` del workspace activo; si el activo no es uno de los suyos como persona del equipo, el primero de ellos por nombre, que pasa a ser el activo. Un guest sin membresía de otro tipo aterriza en `/compartido`. Sin ningún workspace → `/w/nuevo`; si no puede crearlo (cuenta invitada que aún no aceptó), a su invitación pendiente más reciente que se pueda aceptar (`/invitacion/<id>`), y si no le queda ninguna vigente, a `/compartido`. Confirmar el email lleva a este mismo inicio.
 
@@ -65,6 +67,8 @@ flowchart LR
 - **Recuperar contraseña** (`/recuperar`): se pide el email y siempre se muestra el mismo mensaje ("Si hay una cuenta con ese email, te hemos enviado un enlace"). El enlace lleva a `/recuperar?token=…`, sirve una sola vez y caduca a la hora; al fijar la contraseña nueva se cierran las demás sesiones, se revocan los tokens personales (la página lo avisa antes) y se entra. Si el email aún no está verificado, la contraseña cambia pero no se entra: entrar después pide verificarlo.
 - Solo los emails de la lista permitida de la instancia (`FOCO_SIGNUP_EMAILS`) o con una invitación pendiente pueden registrarse; el resto recibe el mismo mensaje neutro que un registro correcto. Quien llega por invitación lo hace normalmente desde el flujo 4.
 - La zona horaria se detecta del navegador y se puede cambiar en `/ajustes/cuenta`.
+- **Ajustes de la cuenta** (`/ajustes/cuenta`): nombre, handle (con la misma validación en vivo) y zona horaria; el email se ve, pero no se cambia. Cambiar la contraseña pide la actual, cierra las demás sesiones y no toca los tokens personales, y la página dice las dos cosas. «Sesiones abiertas» muestra navegador, sistema y cuándo se abrió cada una, y «Cerrar las demás sesiones» las cierra de una vez.
+- **Cerrar sesión:** en el menú de la cuenta (el avatar), en todas las pantallas del marco de la app y en `/compartido` sin workspace; en `/w/nuevo`, cuando es el primero. Lleva a `/entrar`.
 - El handle se valida mientras se escribe ("Disponible" / "Ya está en uso"), con la forma que define el glosario.
 - Mientras el email no está verificado, cualquier ruta lleva a `/verificar` con "Reenviar enlace" (máximo uno por minuto).
 - Errores con mensaje neutro: un email ya registrado no se revela en el registro ("Si el email no tenía cuenta, te enviamos un enlace").
@@ -392,7 +396,7 @@ flowchart LR
 
 - La lista muestra nombre, prefijo visible, scopes, último uso y caducidad; nunca el valor.
 - Caducidad: 30, 90 (la propuesta) o 365 días, o sin caducidad. De entrada solo está marcado el permiso de leer.
-- Los ajustes de la cuenta comparten unas pestañas: Foco, Tokens y Atajos.
+- Los ajustes de la cuenta comparten unas pestañas: Cuenta, Foco, Tokens y Atajos.
 
 ### 14. Terminal (historia H2)
 

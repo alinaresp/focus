@@ -286,7 +286,7 @@ test("un cambio rechazado se deshace sin tocar el siguiente; guardar fechas no p
   await page.getByLabel("Estimación (minutos)").fill("60");
   await page.getByRole("link", { name: "Mis tareas" }).click();
   await page.getByRole("button", { name: "Descartar y salir" }).click();
-  await page.waitForURL("**/me");
+  await page.waitForURL("**/me?w=*");
 });
 
 test("can.resource-workspace-not-active: tarea de otro workspace, con y sin membresía", async ({
@@ -313,7 +313,7 @@ test("can.resource-workspace-not-active: tarea de otro workspace, con y sin memb
     .toBe("urgent");
   // Y su workspace pasa a ser el activo.
   await page.getByRole("link", { name: "Mis tareas" }).click();
-  await page.waitForURL("**/me");
+  await page.waitForURL("**/me?w=*");
   await expect(page.getByRole("main")).toContainText("Otro Omar");
 
   // Sin membresía: la misma 404 que una clave inexistente, mal formada o larguísima.

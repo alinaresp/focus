@@ -8,9 +8,9 @@ import { CircleUserRound, Columns3, List, Timer } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { HomeLink } from "../api/home-link";
 import { useLastBoard } from "../board/last-board";
 import { boardLinks } from "./boards";
+import { homePath } from "./paths";
 
 const itemClass =
   "flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground " +
@@ -35,6 +35,7 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
             <li className="flex-1">
               <Link
                 href={board.path}
+                prefetch={false}
                 className={itemClass}
                 aria-current={open !== undefined && !list ? "page" : undefined}
               >
@@ -45,6 +46,7 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
             <li className="flex-1">
               <Link
                 href={`${board.path}?vista=lista`}
+                prefetch={false}
                 className={itemClass}
                 aria-current={open !== undefined && list ? "page" : undefined}
               >
@@ -65,10 +67,14 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
           </Link>
         </li>
         <li className="flex-1">
-          <HomeLink className={itemClass} aria-current={pathname === "/me" ? "page" : undefined}>
+          <Link
+            href={homePath(structure.slug)}
+            className={itemClass}
+            aria-current={pathname === "/me" ? "page" : undefined}
+          >
             <CircleUserRound aria-hidden="true" className="size-5" />
             {t("me")}
-          </HomeLink>
+          </Link>
         </li>
       </ul>
     </nav>

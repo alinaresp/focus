@@ -248,9 +248,9 @@ prd: docs/PRD.md
 - **Commit:** `feat(cli): ✨ checklists completas y crear carpetas y tableros`
 
 #### F2-T14j · Cuenta y salidas en la web
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `/ajustes/cuenta` ([FLUJO §1](../FLUJO.md#1-registro-y-verificación)) con nombre, handle, zona horaria, contraseña y sesiones abiertas; «Cerrar sesión» en el menú de la cuenta; «Nuevo workspace» en el selector; salida de «Compartido conmigo»; filas 78, 80 y 81 de [fase-0 §4](./fase-0.md#4-hallazgos-conocidos).
-- **Tests primero:** `web.sign-out-everywhere`, `web.account-settings` (E2E y axe), `web.switch-workspace-order`.
+- **Tests primero:** `web.sign-out-everywhere`, `web.account-settings` (E2E y axe), `web.switch-workspace-order`, `auth.stale-read-keeps-session-cookie`, `web.controls-wait-for-hydration`, `web.links-spend-no-quota`.
 - **Commit:** `feat(web): ✨ ajustes de cuenta y cerrar sesión desde el menú`
 
 #### F2-T14k · Errores, cargas y cabeceras de seguridad
@@ -364,8 +364,8 @@ prd: docs/PRD.md
 | 28 | Revisión de F2-T14c (P2): el commit propuesto de F2-T14g lleva 🩺, que `commit-msg` solo admite con `feat`. | Usar 🐛 al commitear esa tarea. | F2-T14g (resuelto) |
 | 29 | Revisión de F2-T14d (P2): agotado el cupo por IP, `/invitacion/<id>` cae en el error genérico al pintarse en vez de decir que se espere. | La página trata `TOO_MANY_REQUESTS` y lo dice; test contra la dirección de verdad. | F2-T14k |
 | 30 | Revisión de F2-T14d (P2): reenviar una invitación cancelada o inexistente gasta el cupo de emails sin mandar ninguno. | Reservar el cupo dentro de `resendInvitation`, tras comprobarla, como al crear. | F2-T14e (resuelto) |
-| 31 | Revisión de F2-T14e (P2): `createToken` compara la caducidad de la sesión con `now()`, la hora en que empezó la transacción; si espera el bloqueo de la sesión hasta que caduca, el token nace igual. | Comparar con `clock_timestamp()` tras tomar el bloqueo, y test. | F2-T14j |
-| 32 | Revisión de F2-T14e (P2 y P3): las dos carreras de `credentials-race-pg.test.ts` dependen de una pausa fija; en un equipo lento pueden pasar sin que las dos operaciones se crucen. | Retener la primera hasta ver a la otra esperando el bloqueo. | F2-T14j |
+| 31 | Revisión de F2-T14e (P2): `createToken` compara la caducidad de la sesión con `now()`, la hora en que empezó la transacción; si espera el bloqueo de la sesión hasta que caduca, el token nace igual. | Comparar con `clock_timestamp()` tras tomar el bloqueo, y test. **Resuelto.** | F2-T14j |
+| 32 | Revisión de F2-T14e (P2 y P3): las dos carreras de `credentials-race-pg.test.ts` dependen de una pausa fija; en un equipo lento pueden pasar sin que las dos operaciones se crucen. | Retener la primera hasta ver a la otra esperando el bloqueo. **Resuelto.** | F2-T14j |
 | 33 | Revisión de F2-T14f (P2): si la tarea se transfiere mientras empieza el foco, el proyecto de destino se mira sin bloquear, y un archivado en curso puede confirmarse antes: queda un foco ligado a una tarea de un proyecto archivado. | Volver a empezar con el proyecto de destino bloqueado (workspace → proyecto → tarea), y test. | F2-T14n |
 | 34 | Revisión de F2-T14f (P3): quien solo tiene un grant de tarea no recibe que su proyecto se archiva o se desarchiva, así que «Iniciar foco» sigue como estaba hasta volver a leer la tarea. | Avisar a la tarea (`task:`) sin nombrar el proyecto, como con el tiempo dedicado. | F2-T14n |
 | 35 | Revisión de F2-T14g (P2): la política de reintentos se aplica a los jobs nuevos; los que ya estuvieran en la cola antes de actualizar conservan la anterior (dos reintentos seguidos). | No hay ninguna instalación con jobs anteriores: el primer despliegue (F0-T22) ya crea las colas así. **Descartado.** | F2-T14g |
@@ -380,6 +380,13 @@ prd: docs/PRD.md
 | 44 | Revisión de F2-T14i (P2): si no caben todas las columnas, `board watch` deja fuera las últimas sin decirlo. | Una línea que diga cuántas columnas no se enseñan; caso con una terminal de seis líneas. | F2-T17b |
 | 45 | Revisión de F2-T14i (P3): en una terminal estrecha, los avisos del pie ocupan más de la línea que se les reserva. | Recortarlos a una línea; caso con una terminal estrecha y sin conexión. | F2-T17b |
 | 46 | Revisión de F2-T14i (P3): `cli.commands-table` compara el nombre de las opciones, no si son obligatorias ni si llevan valor. | Compararlo también. | F2-T17b |
+| 47 | Revisión de F2-T14j (P2): si activar un workspace tarda más de cinco segundos, el siguiente sale sin esperarlo, y el primero puede guardarse después y quedar activo. | Repetir el último cuando contesta el que se adelantó. | F2-T14q |
+| 48 | Revisión de F2-T14j (P2): volver a Mis tareas de un workspace que la página vio activo no lo activa, aunque el cambio a otro siga en camino. | Un enlace con `?w=` lo activa siempre; las demás páginas, si la pestaña pidió otro después. | F2-T14q |
+| 49 | Revisión de F2-T14j (P2): quien elige un workspace donde es guest y tiene además uno propio ve en `/compartido` el marco del suyo. | Las páginas de la cuenta llevan el marco del activo, sea cual sea el rol. | F2-T14q |
+| 50 | Revisión de F2-T14j (P2): tras cambiar la contraseña, la sesión nueva recupera el workspace del inicio, no el que estaba activo si allí se es guest. | Recuperar el de la página; caso de E2E. | F2-T14q |
+| 51 | Revisión de F2-T14j (P2): lo que se escribe en los datos de la cuenta mientras se guardan lo pisa la respuesta, y se da por guardado. | Conservar lo escrito después y no decir que está guardado; caso de E2E. | F2-T14q |
+| 52 | Revisión de F2-T14j (P3): la lista de zonas horarias se puede tocar antes de hidratar, y enseña la primera zona hasta entonces. | Desactivarla hasta hidratar, con la guardada ya elegida; añadir la página a `web.controls-wait-for-hydration`. | F2-T14q |
+| 53 | Revisión de F2-T14j (P3): sin ningún workspace, guardar con la sesión cerrada no ofrece volver a entrar. | Montar la hoja también en ese marco; caso de E2E. | F2-T14q |
 
 ---
 

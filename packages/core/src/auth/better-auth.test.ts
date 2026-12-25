@@ -666,6 +666,43 @@ describe("auth.password-change-closes-sessions", () => {
     expect((await t.call("/list-sessions", { method: "GET", cookies: other })).status).toBe(401);
   });
 
+  test("auth.stale-read-keeps-session-cookie: leer con una sesión ya cerrada no borra la cookie de la nueva", async () => {
+    const own = createTestAuth(db, ["vieja@foco.test"]);
+    const old = await own.signedIn("vieja@foco.test");
+    const changed = await own.call("/change-password", {
+      body: { currentPassword: STRONG_PASSWORD, newPassword: NEW_STRONG_PASSWORD },
+      cookies: old,
+    });
+    expect(changed.status).toBe(200);
+    const written = (headers: Headers, name: string) =>
+      headers.getSetCookie().filter((cookie) => cookie.startsWith(`better-auth.${name}=`));
+    expect(written(changed.headers, "session_token").filter((c) => /max-age=0/i.test(c))).toEqual(
+      [],
+    );
+
+    // Salieron con la cookie vieja (otra pestaña, el tiempo real) y contestan después del cambio: un
+    // borrado aquí dejaría fuera a quien acaba de cambiar su contraseña.
+    const token = old.filter((cookie) => cookie.startsWith("better-auth.session_token="));
+    expect(token).toHaveLength(1);
+    const read = await own.call("/get-session?disableCookieCache=true", { cookies: old });
+    expect(read.body).toBeNull();
+    expect(written(read.headers, "session_token")).toEqual([]);
+    // La copia de los datos sí se borra: la sesión nueva la vuelve a escribir.
+    expect(written(read.headers, "session_data").join()).toMatch(/max-age=0/i);
+    const listed = await own.call("/list-sessions", { method: "GET", cookies: old });
+    expect([listed.status, written(listed.headers, "session_token")]).toEqual([401, []]);
+    // Así lee la sesión la API.
+    const api = await own.auth.api.getSession({
+      headers: new Headers({ cookie: token.join("; ") }),
+      query: { disableCookieCache: true },
+      returnHeaders: true,
+    });
+    expect([api.response, written(api.headers, "session_token")]).toEqual([null, []]);
+    // Cerrar la sesión es lo único que la borra.
+    const out = await own.call("/sign-out", { body: {}, cookies: old });
+    expect(written(out.headers, "session_token").join()).toMatch(/max-age=0/i);
+  });
+
   test("auth.list-sessions-without-tokens: lista las sesiones sin el token de ninguna", async () => {
     // Una instancia y una cuenta propias: no depende de los tests anteriores.
     const own = createTestAuth(db, ["sesiones@foco.test"]);

@@ -2,8 +2,9 @@
 // nombre, handle y avatar. Tras crear el workspace, el paso «Invitar personas (ahora o más tarde)».
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import Link from "next/link";
 import { FormMessage } from "../../../../../components/account/account-shell";
-import { HomeLink } from "../../../../../components/api/home-link";
+import { homePath } from "../../../../../components/shell/paths";
 import { buttonClass } from "../../../../../components/ui/button";
 import { loadFromApi } from "../../../../../server/api";
 import { settingsFor } from "../../../../../server/workspace-settings";
@@ -31,7 +32,9 @@ export default async function PeoplePage({
       {created ? (
         <div className="flex flex-col gap-3">
           <FormMessage kind="info">{t("people.created")}</FormMessage>
-          <HomeLink className={buttonClass("secondary", "self-start")}>{t("toMyTasks")}</HomeLink>
+          <Link href={homePath(settings.slug)} className={buttonClass("secondary", "self-start")}>
+            {t("toMyTasks")}
+          </Link>
         </div>
       ) : null}
       <PeopleSettings settings={settings} list={people} />

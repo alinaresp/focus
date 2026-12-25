@@ -1,7 +1,8 @@
-// Compartido conmigo (FLUJO, mapa de rutas): el inicio de un guest. Antes de F3, vacía.
+// Compartido conmigo (FLUJO, mapa de rutas): el inicio de un guest. Antes de F3, vacía. Va dentro del
+// marco de la app, así que siempre hay cómo cambiar de workspace o cerrar la sesión.
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { loadFromApi } from "../../server/api";
+import { AccountFrame, accountHome } from "../../components/shell/account-frame";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("shared");
@@ -9,13 +10,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SharedPage() {
-  // Solo comprueba la sesión: sin ella, a entrar y volver aquí.
-  await loadFromApi((api) => api.workspaces.home());
+  // Sin sesión, a entrar y volver aquí.
+  const { slug } = await accountHome();
   const t = await getTranslations("shared");
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 p-4 md:p-8">
+    <AccountFrame slug={slug}>
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
       <p className="text-muted-foreground">{t("empty")}</p>
-    </main>
+    </AccountFrame>
   );
 }

@@ -78,20 +78,14 @@ export async function createToken(
       // De uno en uno por cuenta: si no, dos altas a la vez pasarían del tope.
       await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("no key update");
       const asking = uuidOrNull(sessionId);
-      const [open] =
-        asking === null
-          ? []
-          : await tx
-              .select({ id: session.id })
-              .from(session)
-              .where(
-                and(
-                  eq(session.id, asking),
-                  eq(session.userId, userId),
-                  gt(session.expiresAt, sql`now()`),
-                ),
-              )
-              .for("share");
+      if (asking === null) throw new NotFound("session");
+      const own = and(eq(session.id, asking), eq(session.userId, userId));
+      await tx.select({ id: session.id }).from(session).where(own).for("share");
+      // Ya bloqueada y con la hora de ahora: `now()` es la de antes de esperar los bloqueos.
+      const [open] = await tx
+        .select({ id: session.id })
+        .from(session)
+        .where(and(own, gt(session.expiresAt, sql`clock_timestamp()`)));
       if (open === undefined) throw new NotFound("session");
       const [live] = await tx.select({ n: count() }).from(apiTokens).where(mine(userId));
       if (live!.n >= MAX_TOKENS) throw new Conflict("too_many_tokens");

@@ -21,10 +21,16 @@ export const workspacesRouter = router({
   list: readProcedure.query(({ ctx }) => listWorkspaces(ctx.services.db, { actor: ctx.actor })),
 
   /** Adónde lleva el inicio (`/me`) a esta sesión. Con la sesión de la base: una cookie cacheada
-   * atrasada mostraría un workspace que ya no es el activo. */
-  home: freshSessionProcedure.query(({ ctx }) =>
-    resolveHome(ctx.services.db, { actor: ctx.actor, signupEmails: ctx.services.signupEmails }),
-  ),
+   * atrasada mostraría un workspace que ya no es el activo. `slug`, el del enlace que se abrió. */
+  home: freshSessionProcedure
+    .input(z.strictObject({ slug: z.string().max(64) }).optional())
+    .query(({ ctx, input }) =>
+      resolveHome(ctx.services.db, {
+        actor: ctx.actor,
+        signupEmails: ctx.services.signupEmails,
+        ...input,
+      }),
+    ),
 
   /** Ajustes de un workspace por su dirección: datos, rol y acciones permitidas. Con la sesión de
    * la base, como toda gestión de personas. */

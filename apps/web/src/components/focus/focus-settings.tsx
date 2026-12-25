@@ -13,6 +13,7 @@ import { type FormEvent, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { Button } from "../ui/button";
+import { HydratedFields } from "../ui/hydrated-fields";
 import { TextField } from "../ui/text-field";
 
 const NUMBERS = [
@@ -83,38 +84,40 @@ export function FocusSettingsForm({ initial }: { initial: FocusSettings }) {
   return (
     <form method="post" noValidate onSubmit={submit} className="flex max-w-xl flex-col gap-4">
       <p className="text-muted-foreground">{t("intro")}</p>
-      {NUMBERS.map(([field, max]) => (
-        <TextField
-          key={field}
-          id={`foco-${field}`}
-          label={t(field)}
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={3}
-          value={values[field]}
-          onChange={(event) => {
-            setValues({ ...values, [field]: event.target.value });
-            setResult(null);
-          }}
-          error={invalid.has(field) ? t("invalid", { max }) : undefined}
-        />
-      ))}
-      <div className="flex flex-col">
-        {SWITCHES.map((field) => (
-          <label key={field} className="flex min-h-11 items-center gap-3">
-            <input
-              type="checkbox"
-              className="size-5"
-              checked={switches[field]}
-              onChange={(event) => {
-                setSwitches({ ...switches, [field]: event.target.checked });
-                setResult(null);
-              }}
-            />
-            {t(field)}
-          </label>
+      <HydratedFields>
+        {NUMBERS.map(([field, max]) => (
+          <TextField
+            key={field}
+            id={`foco-${field}`}
+            label={t(field)}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={3}
+            value={values[field]}
+            onChange={(event) => {
+              setValues({ ...values, [field]: event.target.value });
+              setResult(null);
+            }}
+            error={invalid.has(field) ? t("invalid", { max }) : undefined}
+          />
         ))}
-      </div>
+        <div className="flex flex-col">
+          {SWITCHES.map((field) => (
+            <label key={field} className="flex min-h-11 items-center gap-3">
+              <input
+                type="checkbox"
+                className="size-5"
+                checked={switches[field]}
+                onChange={(event) => {
+                  setSwitches({ ...switches, [field]: event.target.checked });
+                  setResult(null);
+                }}
+              />
+              {t(field)}
+            </label>
+          ))}
+        </div>
+      </HydratedFields>
       {result === null ? null : (
         <FormMessage kind={result === "saved" ? "info" : "error"}>{t(result)}</FormMessage>
       )}

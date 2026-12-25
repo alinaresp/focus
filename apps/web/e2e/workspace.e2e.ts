@@ -65,7 +65,7 @@ test.describe("workspace.create-and-land", () => {
     ).toBeVisible();
     expect(await textOutsideCatalog(page)).toEqual([]);
     await page.getByRole("main").getByRole("link", { name: "Ir a Mis tareas" }).first().click();
-    await page.waitForURL("**/me");
+    await page.waitForURL("**/me?w=estudio-yago");
     await expect(page.getByRole("heading", { name: "Mis tareas" })).toBeVisible();
     await expect(page.getByRole("main").getByText("Estudio Yago", { exact: true })).toBeVisible();
     expect(await textOutsideCatalog(page)).toEqual([]);

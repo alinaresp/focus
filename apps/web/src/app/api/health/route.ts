@@ -1,5 +1,5 @@
 // Salud de la web (TRD §13, D18). `?scope=self`, la que vigila Coolify: la web y su base, sin el
-// worker, para que la caída del worker no reinicie la web. Sin `scope`, el agregado para el smoke y
+// worker: que el worker caiga no pone la web en mal estado. Sin `scope`, el agregado para el smoke y
 // el README: también el `/health` del worker (`WORKER_URL`).
 import { healthResponse } from "../../../server/health";
 import { server } from "../../../server/services";

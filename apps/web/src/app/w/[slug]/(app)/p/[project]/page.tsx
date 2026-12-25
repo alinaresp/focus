@@ -61,6 +61,7 @@ export default async function ProjectPage(props: Params) {
               <li key={board.boardId}>
                 <Link
                   href={boardPath(structure.slug, project.slug, board.slug)}
+                  prefetch={false}
                   className="border-border bg-card hover:border-primary flex min-h-12 items-center rounded-surface border p-3 font-semibold"
                 >
                   <span className="wrap-anywhere" data-user-content>

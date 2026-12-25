@@ -57,6 +57,14 @@ export const E2E_SIGNUP_EMAILS = [
   "elena@foco.test",
   "flora@foco.test",
   "julia@foco.test",
+  "bruna@foco.test",
+  "adela@foco.test",
+  "leire@foco.test",
+  "oihane@foco.test",
+  "zaida@foco.test",
+  "nahia@foco.test",
+  "otilia@foco.test",
+  "maider@foco.test",
 ];
 
 /** Un email que no está en la lista permitida ni tiene invitación. */

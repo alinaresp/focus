@@ -11,17 +11,16 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { FormMessage } from "../../components/account/account-shell";
 import { authPost } from "../../components/account/auth-api";
+import { passwordProblemOf, usePasswordMessage } from "../../components/account/password-problem";
 import { useHydrated } from "../../components/account/use-hydrated";
 import { Button, buttonClass } from "../../components/ui/button";
 import { TextField } from "../../components/ui/text-field";
-
-const PROBLEMS = ["too_short", "too_long", "too_common", "contains_identity"] as const;
-type Problem = (typeof PROBLEMS)[number];
 
 export function NewPasswordForm({ token }: { token: string }) {
   const t = useTranslations("recover");
   const tf = useTranslations("account.fields");
   const te = useTranslations("account.errors");
+  const passwordMessage = usePasswordMessage();
   const hydrated = useHydrated();
   const [outcome, setOutcome] = useState<
     "invalid" | "done" | "superseded" | "tooMany" | "failed" | null
@@ -60,10 +59,8 @@ export function NewPasswordForm({ token }: { token: string }) {
       setOutcome(data.superseded === true ? "superseded" : "done");
       return;
     }
-    const problem = result.code?.startsWith("PASSWORD_")
-      ? result.code.slice("PASSWORD_".length).toLowerCase()
-      : null;
-    if (result.status === 400 && problem !== null && PROBLEMS.includes(problem as Problem)) {
+    const problem = passwordProblemOf(result.code);
+    if (result.status === 400 && problem !== null) {
       // Si la contraseña cambió mientras se enviaba, el error era de la anterior.
       if (getValues("password") !== values.password) return;
       setError("password", { type: "server", message: problem }, { shouldFocus: true });
@@ -76,19 +73,6 @@ export function NewPasswordForm({ token }: { token: string }) {
           ? "invalid"
           : "failed",
     );
-  }
-
-  function passwordMessage(problem: string | undefined) {
-    switch (problem) {
-      case "too_long":
-        return tf("passwordTooLong");
-      case "too_common":
-        return tf("passwordTooCommon");
-      case "contains_identity":
-        return tf("passwordContainsIdentity");
-      default:
-        return tf("passwordTooShort");
-    }
   }
 
   if (outcome === "done") {

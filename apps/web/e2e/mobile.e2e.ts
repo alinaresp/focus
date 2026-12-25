@@ -82,6 +82,7 @@ test("mobile.touch-targets-min-size y a11y.axe-pages a 375, 412 y 768 px", async
     { name: "ajustes generales", path: `/w/${slug}/ajustes/general` },
     { name: "personas", path: `/w/${slug}/ajustes/personas` },
     { name: "propiedad", path: `/w/${slug}/ajustes/propiedad` },
+    { name: "cuenta", path: "/ajustes/cuenta" },
     { name: "atajos", path: "/ajustes/atajos" },
     { name: "workspace nuevo", path: "/w/nuevo" },
     { name: "compartido", path: "/compartido" },
@@ -232,7 +233,7 @@ test("una columna por pantalla, con la siguiente asomando, y navegación inferio
     const row = (await page.getByRole("row").last().boundingBox())!;
     expect(row.y + row.height).toBeLessThanOrEqual(bar.y);
     await nav.getByRole("link", { name: "Yo" }).tap();
-    await page.waitForURL("**/me");
+    await page.waitForURL("**/me?w=*");
     await expect(nav.getByRole("link", { name: "Yo" })).toHaveAttribute("aria-current", "page");
     // Fuera de un tablero lleva al último abierto.
     await nav.getByRole("link", { name: "Tablero" }).tap();

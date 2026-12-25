@@ -19,14 +19,13 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { AccountShell, FormMessage } from "../../components/account/account-shell";
 import { authPost } from "../../components/account/auth-api";
+import { passwordProblemOf, usePasswordMessage } from "../../components/account/password-problem";
 import { ResendVerification } from "../../components/account/resend-verification";
 import { useHydrated } from "../../components/account/use-hydrated";
 import { useHandleAvailability } from "../../components/account/use-handle-availability";
 import { Button, buttonClass } from "../../components/ui/button";
 import { TextField } from "../../components/ui/text-field";
 
-const PASSWORD_PROBLEMS = ["too_short", "too_long", "too_common", "contains_identity"] as const;
-type PasswordProblem = (typeof PASSWORD_PROBLEMS)[number];
 const SERVER_FIELD_ERRORS: Record<string, keyof SignUpInput> = {
   HANDLE_TAKEN: "handle",
   INVALID_HANDLE: "handle",
@@ -81,6 +80,7 @@ export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
   const t = useTranslations("signUp");
   const tf = useTranslations("account.fields");
   const te = useTranslations("account.errors");
+  const passwordMessage = usePasswordMessage();
   const [sentTo, setSentTo] = useState<string | null>(null);
   const hydrated = useHydrated();
   const sentTitle = useRef<HTMLHeadingElement>(null);
@@ -134,31 +134,12 @@ export function SignUpForm({ invited }: { invited?: InvitedSignUp } = {}) {
       );
       return;
     }
-    const problem = result.code?.startsWith("PASSWORD_")
-      ? result.code.slice("PASSWORD_".length).toLowerCase()
-      : null;
-    if (
-      result.status === 400 &&
-      problem !== null &&
-      PASSWORD_PROBLEMS.includes(problem as PasswordProblem)
-    ) {
+    const problem = passwordProblemOf(result.code);
+    if (result.status === 400 && problem !== null) {
       setError("password", { type: "server", message: problem }, { shouldFocus: true });
       return;
     }
     setError("root.server", { type: result.status === 429 ? "tooMany" : "failed" });
-  }
-
-  function passwordMessage(problem: string | undefined) {
-    switch (problem) {
-      case "too_long":
-        return tf("passwordTooLong");
-      case "too_common":
-        return tf("passwordTooCommon");
-      case "contains_identity":
-        return tf("passwordContainsIdentity");
-      default:
-        return tf("passwordTooShort");
-    }
   }
 
   if (sentTo !== null) {

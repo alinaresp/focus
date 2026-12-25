@@ -1,0 +1,72 @@
+// web.switch-workspace-order (filas 78 y 80): abrir B y enseguida C acaba siempre en C.
+import { expect, test } from "bun:test";
+import { enqueueActivation, waitForActivation } from "./activation-queue";
+
+/** Un servidor que contesta cuando se le dice y guarda el último activo que confirmó. */
+function server() {
+  const sent: string[] = [];
+  const answers = new Map<string, PromiseWithResolvers<void>>();
+  let active = "A";
+  return {
+    sent,
+    active: () => active,
+    activate: (workspace: string) => () => {
+      sent.push(workspace);
+      const answer = Promise.withResolvers<void>();
+      answers.set(workspace, answer);
+      return answer.promise.then(() => {
+        active = workspace;
+      });
+    },
+    answer: (workspace: string) => answers.get(workspace)!.resolve(),
+    fail: (workspace: string) => answers.get(workspace)!.reject(new Error("sin red")),
+  };
+}
+const settle = () => Bun.sleep(0);
+
+test("web.switch-workspace-order: la segunda no sale hasta que contesta la primera, y gana", async () => {
+  const api = server();
+  void enqueueActivation(api.activate("B"));
+  void enqueueActivation(api.activate("C"));
+  let arrived = false;
+  const leaving = waitForActivation().then(() => {
+    arrived = true;
+  });
+  await settle();
+  expect(api.sent).toEqual(["B"]);
+  api.answer("B");
+  await settle();
+  expect(api.sent).toEqual(["B", "C"]);
+  // Quien se va de la página espera a la última, no a la primera.
+  expect(arrived).toBe(false);
+  api.answer("C");
+  await leaving;
+  expect(api.active()).toBe("C");
+});
+
+test("web.switch-workspace-order: que falle una no impide la siguiente", async () => {
+  const api = server();
+  const first = enqueueActivation(api.activate("B"));
+  const second = enqueueActivation(api.activate("C"));
+  await settle();
+  api.fail("B");
+  await first;
+  await settle();
+  api.answer("C");
+  await second;
+  expect(api.active()).toBe("C");
+  // Sin nada en curso no se espera a nadie.
+  await waitForActivation();
+});
+
+test("una colgada no detiene a las siguientes", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("B"), patience);
+  const second = enqueueActivation(api.activate("C"), patience);
+  await Bun.sleep(patience * 3);
+  expect(api.sent).toEqual(["B", "C"]);
+  api.answer("C");
+  await second;
+  expect(api.active()).toBe("C");
+});

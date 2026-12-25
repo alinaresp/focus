@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccountShell } from "../../../components/account/account-shell";
+import { SignOutButton } from "../../../components/account/sign-out-button";
 import { buttonClass } from "../../../components/ui/button";
 import { loadFromApi } from "../../../server/api";
 import { server } from "../../../server/services";
@@ -29,7 +30,10 @@ export default async function NewWorkspacePage() {
         <Link href="/me" className={buttonClass("ghost")}>
           {t("back")}
         </Link>
-      ) : null}
+      ) : (
+        // Sin workspace no hay marco con el menú de la cuenta: la salida está aquí.
+        <SignOutButton />
+      )}
     </AccountShell>
   );
 }

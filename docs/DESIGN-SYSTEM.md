@@ -113,6 +113,8 @@ Calculado con la fórmula de WCAG el 2026-12-20. Cero pares por debajo del umbra
 | **1024–1439 px (escritorio)** | Barra lateral completa de 264 px: selector de workspace, árbol Proyecto → Carpeta → Tablero, "Mis tareas" y el widget de foco abajo. Barra superior con migas, cambio de vista, búsqueda (`cmdk`), notificaciones y avatar. El tablero hace scroll horizontal dentro de su contenedor, nunca la página. |
 | **≥ 1440 px (escritorio amplio)** | Igual que escritorio, con el contenido limitado a 1600 px de ancho y centrado. El panel de tarea puede quedar fijo a la derecha (560 px) sin tapar el tablero. |
 
+- **Menú de la cuenta:** el avatar abre el nombre y el handle de quien ha entrado, «Ajustes de la cuenta» y «Cerrar sesión». Hasta que exista la barra superior de escritorio, va al pie de la barra lateral, con el nombre, y al pie de la de iconos; en móvil, en la barra superior.
+- **Selector de workspace:** a quien puede crear uno le ofrece «Nuevo workspace» al final de la lista.
 - Nada queda detrás de barras fijas: `env(safe-area-inset-bottom)` en la navegación inferior.
 - Sin scroll horizontal de la página en ningún ancho; solo dentro del tablero.
 - `overscroll-behavior: contain` en el tablero para evitar el gesto de recargar.

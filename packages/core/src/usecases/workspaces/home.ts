@@ -3,7 +3,8 @@
 // guest sin otra membresía va a lo compartido; sin ningún workspace, a crear uno si puede (si no,
 // también a lo compartido, donde se le explica que aún no tiene nada). Quien no puede crearlo y
 // tiene una invitación pendiente (se registró desde ella) vuelve a esa invitación (FLUJO §1 y §4).
-// Solo la sesión web.
+// Con `slug` (un enlace a Mis tareas desde un workspace), ese antes que el activo; si no es de los
+// suyos, como si no viniera. Solo la sesión web.
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { invitation, member, organization, user } from "../../db/schema/auth";
@@ -27,7 +28,10 @@ export type Home =
 
 export const resolveHome = readUseCase(
   "workspaces.home",
-  async (tx, input: { actor: Actor; signupEmails: readonly string[] }): Promise<Home> => {
+  async (
+    tx,
+    input: { actor: Actor; signupEmails: readonly string[]; slug?: string },
+  ): Promise<Home> => {
     const { actor } = input;
     if (actor.via !== "session") throw new Forbidden("account", "workspace.read");
     const memberships = await tx
@@ -74,7 +78,10 @@ export const resolveHome = readUseCase(
       }
       return { to: "shared" };
     }
-    const chosen = team.find((row) => row.workspaceId === actor.activeWorkspaceId) ?? team[0]!;
+    const chosen =
+      team.find((row) => row.slug === input.slug) ??
+      team.find((row) => row.workspaceId === actor.activeWorkspaceId) ??
+      team[0]!;
     const { role: _role, ...workspace } = chosen;
     return {
       to: "workspace",

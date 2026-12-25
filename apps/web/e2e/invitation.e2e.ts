@@ -159,16 +159,20 @@ test("vuelta a la invitación exacta y cambio de workspace activo sin carreras (
   await gema.waitForURL("**/ajustes/personas?nuevo=1");
   const estudio = await activeName(gema);
 
-  // Abre los ajustes de Casa Hugo y sale enseguida a Mis tareas, con la activación aún en
-  // camino: llega a Casa Hugo, no al activo anterior (fila 70).
+  // Abre los ajustes de Casa Hugo y sale enseguida a Mis tareas, con la activación retenida:
+  // llega a Casa Hugo, no al activo anterior (filas 70 y 81).
+  const release = Promise.withResolvers<void>();
   await gema.route("**/api/trpc/session.setActive**", async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await release.promise;
     await route.continue();
   });
   await gema.goto("/w/casa-hugo/ajustes/general");
   await gema.getByRole("link", { name: "Ir a Mis tareas" }).click();
-  await gema.waitForURL("**/me");
+  await gema.waitForURL("**/me?w=casa-hugo");
   await expect(gema.getByRole("main").getByText("Casa Hugo", { exact: true })).toBeVisible();
+  expect(await activeName(gema)).toBe(estudio);
+  release.resolve();
+  await expect.poll(() => activeName(gema)).not.toBe(estudio);
   await gema.unroute("**/api/trpc/session.setActive**");
 
   // De vuelta en Gema Estudio, la invitación ya aceptada abre Casa Hugo sin volver a aceptar

@@ -354,6 +354,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
           <span className="size-11 shrink-0" aria-hidden="true" />
           <Link
             href={href}
+            prefetch={false}
             className={linkClass}
             aria-current={pathname === href ? "page" : undefined}
           >
@@ -500,6 +501,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
           )}
           <Link
             href={href}
+            prefetch={false}
             className={linkClass}
             aria-current={pathname === href ? "page" : undefined}
           >

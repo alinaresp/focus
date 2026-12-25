@@ -11,6 +11,7 @@ import { FormMessage } from "../account/account-shell";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import { Button } from "../ui/button";
+import { HydratedFields } from "../ui/hydrated-fields";
 import { TextField } from "../ui/text-field";
 
 /** Días hasta caducar que se ofrecen; `null`, sin caducidad. */
@@ -101,66 +102,68 @@ function NewToken({ onCreated }: { onCreated: (token: { name: string; value: str
         {t("newTitle")}
       </h2>
       <form method="post" noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <TextField
-          id="token-nombre"
-          label={t("name")}
-          hint={t("nameHint")}
-          autoComplete="off"
-          maxLength={TOKEN_NAME_MAX}
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value);
-            setProblem(null);
-          }}
-          error={problem === "name" ? t("nameInvalid", { max: TOKEN_NAME_MAX }) : undefined}
-        />
-        <fieldset
-          aria-describedby={problem === "scopes" ? "token-scopes-error" : undefined}
-          className="flex flex-col gap-1"
-        >
-          <legend className="text-sm font-semibold">{t("scopes")}</legend>
-          {SCOPES.map((scope) => (
-            <label key={scope} className="flex min-h-11 items-center gap-3">
-              <input
-                id={`token-${scope}`}
-                type="checkbox"
-                className="size-5 shrink-0"
-                checked={scopes.includes(scope)}
-                onChange={(event) => {
-                  setScopes(
-                    SCOPES.filter((one) =>
-                      one === scope ? event.target.checked : scopes.includes(one),
-                    ),
-                  );
-                  setProblem(null);
-                }}
-              />
-              {t(`scopeHelp.${scope}`)}
-            </label>
-          ))}
-          <p id="token-scopes-error" aria-live="polite" className="text-destructive-text text-sm">
-            {problem === "scopes" ? t("scopesInvalid") : null}
-          </p>
-        </fieldset>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="token-caducidad" className="text-sm font-semibold">
-            {t("expiry")}
-          </label>
-          <select
-            id="token-caducidad"
-            value={expiresInDays ?? "nunca"}
-            onChange={(event) =>
-              setExpiresInDays(event.target.value === "nunca" ? null : Number(event.target.value))
-            }
-            className="border-input bg-card min-h-12 self-start rounded-control border px-3"
+        <HydratedFields>
+          <TextField
+            id="token-nombre"
+            label={t("name")}
+            hint={t("nameHint")}
+            autoComplete="off"
+            maxLength={TOKEN_NAME_MAX}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setProblem(null);
+            }}
+            error={problem === "name" ? t("nameInvalid", { max: TOKEN_NAME_MAX }) : undefined}
+          />
+          <fieldset
+            aria-describedby={problem === "scopes" ? "token-scopes-error" : undefined}
+            className="flex flex-col gap-1"
           >
-            {EXPIRIES.map((days) => (
-              <option key={days ?? "nunca"} value={days ?? "nunca"}>
-                {days === null ? t("noExpiry") : t("inDays", { days })}
-              </option>
+            <legend className="text-sm font-semibold">{t("scopes")}</legend>
+            {SCOPES.map((scope) => (
+              <label key={scope} className="flex min-h-11 items-center gap-3">
+                <input
+                  id={`token-${scope}`}
+                  type="checkbox"
+                  className="size-5 shrink-0"
+                  checked={scopes.includes(scope)}
+                  onChange={(event) => {
+                    setScopes(
+                      SCOPES.filter((one) =>
+                        one === scope ? event.target.checked : scopes.includes(one),
+                      ),
+                    );
+                    setProblem(null);
+                  }}
+                />
+                {t(`scopeHelp.${scope}`)}
+              </label>
             ))}
-          </select>
-        </div>
+            <p id="token-scopes-error" aria-live="polite" className="text-destructive-text text-sm">
+              {problem === "scopes" ? t("scopesInvalid") : null}
+            </p>
+          </fieldset>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="token-caducidad" className="text-sm font-semibold">
+              {t("expiry")}
+            </label>
+            <select
+              id="token-caducidad"
+              value={expiresInDays ?? "nunca"}
+              onChange={(event) =>
+                setExpiresInDays(event.target.value === "nunca" ? null : Number(event.target.value))
+              }
+              className="border-input bg-card min-h-12 self-start rounded-control border px-3"
+            >
+              {EXPIRIES.map((days) => (
+                <option key={days ?? "nunca"} value={days ?? "nunca"}>
+                  {days === null ? t("noExpiry") : t("inDays", { days })}
+                </option>
+              ))}
+            </select>
+          </div>
+        </HydratedFields>
         {problem === "failed" || problem === "too_many" ? (
           <FormMessage kind="error">
             {problem === "failed" ? t("failed") : t("tooMany", { max: MAX_TOKENS })}

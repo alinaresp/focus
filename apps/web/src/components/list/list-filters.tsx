@@ -6,6 +6,7 @@ import type { TaskFilterOptions, TaskListQuery } from "@foco/core";
 import { ArrowDownNarrowWide, ArrowUpNarrowWide } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
+import { useHydrated } from "../account/use-hydrated";
 import { CheckPicker, type PickOption } from "../task/check-picker";
 import { Button } from "../ui/button";
 import { type BoardParams, CHOICES, MAX_IDS } from "./params";
@@ -31,6 +32,7 @@ export function ListFilters({
   const t = useTranslations("list");
   const board = useTranslations("board");
   const id = useId();
+  const hydrated = useHydrated();
   const label = (name: "assignee" | "tag" | "priority" | "category" | "due", count: number) =>
     count === 0 ? t(`filters.${name}`) : t("filterActive", { name: t(`filters.${name}`), count });
 
@@ -132,6 +134,7 @@ export function ListFilters({
         </label>
         <select
           id={`${id}-orden`}
+          disabled={!hydrated}
           value={query.sort ?? "position"}
           onChange={(event) =>
             onChange({ orden: event.target.value as NonNullable<BoardParams["orden"]> })
@@ -160,6 +163,7 @@ export function ListFilters({
             type="checkbox"
             className="size-5"
             checked={query.includeSubtasks === true}
+            disabled={!hydrated}
             onChange={(event) => onChange({ subtareas: event.target.checked ? true : null })}
           />
           {t("includeSubtasks")}
