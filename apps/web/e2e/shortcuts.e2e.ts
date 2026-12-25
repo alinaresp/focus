@@ -120,7 +120,10 @@ test("el tablero se opera con teclado: atajos, «Mover a» y ajustes", async ({ 
   await expect(titlesIn(page, "En progreso")).toHaveText(["Tres", "Uno", "Dos"]);
 
   await page.goto("/ajustes/atajos");
-  await page.getByLabel("Activar los atajos de una sola tecla").check();
+  // Lo guardado en el dispositivo se lee al cargar: hasta entonces, la casilla sale marcada.
+  const singleKey = page.getByLabel("Activar los atajos de una sola tecla");
+  await expect(singleKey).not.toBeChecked();
+  await singleKey.check();
   await page.getByLabel("Tecla para «Mover a»").fill("ñ");
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Escribe una letra sin acento o un número.")).toBeVisible();

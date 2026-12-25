@@ -1,10 +1,11 @@
 // Marco de los ajustes del workspace (FLUJO §5): su nombre, las secciones y la vuelta al inicio.
 // Un guest, alguien de fuera o una dirección inexistente ven la 404 (`settingsFor`).
 import { getTranslations } from "next-intl/server";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActivateWorkspace } from "../../../../components/api/activate-workspace";
-import { HomeLink } from "../../../../components/api/home-link";
 import { SettingsNav } from "../../../../components/settings/settings-nav";
+import { homePath } from "../../../../components/shell/paths";
 import { settingsFor } from "../../../../server/workspace-settings";
 
 export default async function SettingsLayout({
@@ -28,9 +29,12 @@ export default async function SettingsLayout({
           {settings.name}
         </p>
         <h1 className="text-2xl font-semibold">{t("title")}</h1>
-        <HomeLink className="text-link inline-flex min-h-11 items-center self-start underline">
+        <Link
+          href={homePath(settings.slug)}
+          className="text-link inline-flex min-h-11 items-center self-start underline"
+        >
           {t("toMyTasks")}
-        </HomeLink>
+        </Link>
       </div>
       <SettingsNav slug={settings.slug} ownership={settings.allowed.transfer} />
       {children}

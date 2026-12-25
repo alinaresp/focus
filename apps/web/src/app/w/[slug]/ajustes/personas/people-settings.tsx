@@ -9,6 +9,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FormMessage } from "../../../../../components/account/account-shell";
+import { useHydrated } from "../../../../../components/account/use-hydrated";
 import { useTRPC } from "../../../../../components/api/trpc";
 import { Avatar } from "../../../../../components/settings/avatar";
 import { Button } from "../../../../../components/ui/button";
@@ -298,6 +299,7 @@ function RoleControl({
 }) {
   const t = useTranslations("settings.people");
   const tr = useTranslations("roles");
+  const hydrated = useHydrated();
   const [chosen, setChosen] = useState(role);
   const changed = chosen !== role;
   return (
@@ -306,7 +308,7 @@ function RoleControl({
         <select
           aria-label={t("role", { name })}
           value={chosen}
-          disabled={disabled}
+          disabled={disabled || !hydrated}
           onChange={(event) => setChosen(event.target.value as typeof role)}
           className="border-input bg-card min-h-12 rounded-control border px-3 md:min-h-11"
         >

@@ -7,6 +7,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { useHydrated } from "../account/use-hydrated";
 import { useTRPC } from "../api/trpc";
 import { Button } from "../ui/button";
 import { AddLine, EditableLine, smallIconButton } from "./line-form";
@@ -29,6 +30,7 @@ function Checklist({
   change: Change;
 }) {
   const t = useTranslations("task");
+  const hydrated = useHydrated();
   const trpc = useTRPC();
   const rename = useMutation(trpc.checklists.rename.mutationOptions());
   const remove = useMutation(trpc.checklists.delete.mutationOptions());
@@ -162,7 +164,7 @@ function Checklist({
                     type="checkbox"
                     className="size-5 shrink-0"
                     checked={item.done}
-                    disabled={!write}
+                    disabled={!write || !hydrated}
                     onChange={(event) => {
                       const checked = event.target.checked;
                       change(

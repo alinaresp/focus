@@ -146,6 +146,10 @@ for (const scheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Mostrar proyectos" }).click();
       await check("/me en móvil con los proyectos");
       await page.setViewportSize({ width: 1280, height: 720 });
+      await page.goto("/ajustes/cuenta");
+      await check("/ajustes/cuenta");
+      await page.getByRole("button", { name: /^Tu cuenta, / }).click();
+      await check("menú de la cuenta");
       await page.goto("/compartido");
       await check("/compartido");
       await page.goto("/w/nuevo");

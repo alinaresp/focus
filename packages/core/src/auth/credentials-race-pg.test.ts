@@ -58,24 +58,64 @@ test("auth.password-reset-revokes-tokens: un alta que esperaba no nace tras el r
   expect(await live(ana.id)).toBe(0);
 });
 
+test("una sesión que caduca mientras el alta espera ya no crea un token", async () => {
+  const ivan = await person("ivan@foco.test");
+  let late: ReturnType<typeof settled> | undefined;
+  await db.transaction(async (tx) => {
+    await tx.select().from(user).where(eq(user.id, ivan.id)).for("no key update");
+    late = settled(create(ivan));
+    await waitForBackend(db, "transactionid");
+    // Caduca con el alta ya empezada: el instante es posterior al comienzo de su transacción.
+    await tx.execute(
+      sql`UPDATE session SET expires_at = clock_timestamp() WHERE id = ${ivan.sessionId}`,
+    );
+  });
+  expect(await late).toMatchObject({ error: { name: "NotFound", resource: "session" } });
+  expect(await live(ivan.id)).toBe(0);
+});
+
+/**
+ * Ejecuta `run` con una puerta cerrada en cada fila que `trigger` toque; `run` recibe cómo abrirla.
+ * Quien llega a ella espera un candado consultivo, así que la otra operación siempre se cruza.
+ */
+async function withGate(trigger: string, run: (open: () => void) => Promise<void>) {
+  await db.execute(sql`
+    CREATE FUNCTION test_gate() RETURNS trigger LANGUAGE plpgsql AS
+    $$ BEGIN PERFORM pg_advisory_xact_lock(4242); RETURN COALESCE(NEW, OLD); END $$`);
+  await db.execute(
+    sql.raw(`CREATE TRIGGER test_gate ${trigger} FOR EACH ROW EXECUTE FUNCTION test_gate()`),
+  );
+  const closed = Promise.withResolvers<void>();
+  const opened = Promise.withResolvers<void>();
+  const gate = db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(4242)`);
+    closed.resolve();
+    await opened.promise;
+  });
+  await closed.promise;
+  try {
+    await run(opened.resolve);
+  } finally {
+    opened.resolve();
+    await gate;
+    await db.execute(sql`DROP FUNCTION test_gate() CASCADE`);
+  }
+}
+
 test("auth.password-reset-revokes-tokens: uno a medio crear se revoca al confirmarse", async () => {
   const bea = await person("bea@foco.test");
-  await db.execute(sql`
-    CREATE FUNCTION slow_token() RETURNS trigger LANGUAGE plpgsql AS
-    $$ BEGIN PERFORM pg_sleep(0.4); RETURN NEW; END $$`);
-  await db.execute(sql`CREATE TRIGGER slow_token BEFORE INSERT ON api_tokens
-                       FOR EACH ROW EXECUTE FUNCTION slow_token()`);
-  try {
+  await withGate("BEFORE INSERT ON api_tokens", async (open) => {
     const creating = create(bea);
-    await waitForBackend(db, "PgSleep");
-    expect(await resetPassword(t, "bea@foco.test")).toBe(200);
+    await waitForBackend(db, "advisory");
+    const resetting = resetPassword(t, "bea@foco.test");
+    // El restablecimiento espera a la sesión que tiene el alta.
+    await waitForBackend(db, "transactionid");
+    open();
+    expect(await resetting).toBe(200);
     const { value } = await creating;
     expect(await verifyToken(db, value)).toBeNull();
     expect(await live(bea.id)).toBe(0);
-  } finally {
-    await db.execute(sql`DROP TRIGGER slow_token ON api_tokens`);
-    await db.execute(sql`DROP FUNCTION slow_token()`);
-  }
+  });
 });
 
 test("race.activate-vs-delete-workspace: activar espera al borrado y ninguna se aborta", async () => {
@@ -89,25 +129,19 @@ test("race.activate-vs-delete-workspace: activar espera al borrado y ninguna se 
     return rows[0]!.id;
   });
   // El borrado se detiene con el workspace bloqueado y antes de llegar a sus miembros.
-  await db.execute(sql`
-    CREATE FUNCTION slow_delete() RETURNS trigger LANGUAGE plpgsql AS
-    $$ BEGIN PERFORM pg_sleep(0.6); RETURN OLD; END $$`);
-  await db.execute(sql`CREATE TRIGGER slow_delete BEFORE DELETE ON organization
-                       FOR EACH ROW EXECUTE FUNCTION slow_delete()`);
-  try {
+  await withGate("BEFORE DELETE ON organization", async (open) => {
     const deleting = settled(
       deleteWorkspace(db, { actor: sessionActor(eva.id), workspaceId, confirmKey: "BET" }),
     );
-    await waitForBackend(db, "PgSleep");
+    await waitForBackend(db, "advisory");
     const activating = settled(
       setActiveWorkspace(db, { sessionId: eva.sessionId, userId: eva.id, workspaceId }),
     );
+    await waitForBackend(db, "transactionid");
+    open();
     expect(await deleting).toEqual({ value: { workspaceId } });
     expect(await activating).toMatchObject({ error: expect.any(NotFound) });
-  } finally {
-    await db.execute(sql`DROP TRIGGER slow_delete ON organization`);
-    await db.execute(sql`DROP FUNCTION slow_delete()`);
-  }
+  });
   expect(await activeWorkspaceOf(db, eva.sessionId)).toBeNull();
   expect(await db.$count(session, eq(session.id, eva.sessionId))).toBe(1);
 });

@@ -6,12 +6,12 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { AccountShell } from "../../../components/account/account-shell";
+import { SignOutButton } from "../../../components/account/sign-out-button";
 import { buttonClass } from "../../../components/ui/button";
 import { loadFromApi } from "../../../server/api";
 import { SignUpForm } from "../../registro/sign-up-form";
 import { AcceptInvitation } from "./accept-invitation";
 import { OpenWorkspace } from "./open-workspace";
-import { SignOutButton } from "./sign-out-button";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("invitation");
@@ -43,7 +43,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
     return (
       <AccountShell title={t("otherTitle")}>
         <p>{t("otherBody")}</p>
-        <SignOutButton />
+        <SignOutButton stay />
       </AccountShell>
     );
   }

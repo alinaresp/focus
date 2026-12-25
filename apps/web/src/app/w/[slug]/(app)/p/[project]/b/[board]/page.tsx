@@ -57,6 +57,7 @@ export default async function BoardPage(props: Params) {
       <nav aria-label={t("breadcrumb")}>
         <Link
           href={projectPath(structure.slug, project.slug)}
+          prefetch={false}
           className="text-link inline-flex min-h-11 min-w-11 items-center text-sm underline wrap-anywhere"
         >
           <span data-user-content>{project.name}</span>

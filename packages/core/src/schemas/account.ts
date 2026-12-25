@@ -76,6 +76,19 @@ export const newPasswordInput = z.object({
 });
 export type NewPasswordInput = z.output<typeof newPasswordInput>;
 
+/** Los datos de la propia cuenta, en sus ajustes. La zona sale de una lista; que exista lo comprueba
+ * el servidor. */
+export const profileInput = z.object({
+  name: accountName,
+  handle: accountHandle,
+  timezone: z.string().min(1),
+});
+export type ProfileInput = z.output<typeof profileInput>;
+
+/** Cambiar la contraseña con la sesión abierta. */
+export const changePasswordInput = newPasswordInput.extend({ current: z.string().min(1) });
+export type ChangePasswordInput = z.output<typeof changePasswordInput>;
+
 export type { PasswordProblem };
 
 /** Handle sugerido a partir del nombre: sin acentos, en minúsculas y con `_` entre palabras. */

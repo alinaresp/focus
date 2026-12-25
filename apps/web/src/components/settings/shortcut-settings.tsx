@@ -7,6 +7,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { saveShortcutPrefs, useShortcutPrefs, validKey } from "../board/shortcuts";
 import { Button } from "../ui/button";
+import { HydratedFields } from "../ui/hydrated-fields";
 import { TextField } from "../ui/text-field";
 
 export function ShortcutSettings() {
@@ -63,72 +64,74 @@ export function ShortcutSettings() {
   return (
     <form method="post" noValidate onSubmit={submit} className="flex max-w-xl flex-col gap-6">
       <p className="text-muted-foreground">{t("intro")}</p>
-      <label className="flex min-h-11 items-center gap-3">
-        <input
-          type="checkbox"
-          checked={singleKey}
+      <HydratedFields>
+        <label className="flex min-h-11 items-center gap-3">
+          <input
+            type="checkbox"
+            checked={singleKey}
+            onChange={(event) => {
+              setSingleKey(event.target.checked);
+              setState("idle");
+            }}
+            className="size-5"
+          />
+          {t("singleKey")}
+        </label>
+        <TextField
+          id="atajo-mover"
+          label={t("moveKey")}
+          hint={t("moveKeyHint")}
+          autoComplete="off"
+          maxLength={1}
+          disabled={!singleKey}
+          value={moveKey}
           onChange={(event) => {
-            setSingleKey(event.target.checked);
+            setMoveKey(event.target.value);
             setState("idle");
           }}
-          className="size-5"
+          error={state === "invalidMove" ? t("moveKeyInvalid") : undefined}
         />
-        {t("singleKey")}
-      </label>
-      <TextField
-        id="atajo-mover"
-        label={t("moveKey")}
-        hint={t("moveKeyHint")}
-        autoComplete="off"
-        maxLength={1}
-        disabled={!singleKey}
-        value={moveKey}
-        onChange={(event) => {
-          setMoveKey(event.target.value);
-          setState("idle");
-        }}
-        error={state === "invalidMove" ? t("moveKeyInvalid") : undefined}
-      />
-      <TextField
-        id="atajo-editar"
-        label={t("editKey")}
-        hint={t("moveKeyHint")}
-        autoComplete="off"
-        maxLength={1}
-        disabled={!singleKey}
-        value={editKey}
-        onChange={(event) => {
-          setEditKey(event.target.value);
-          setState("idle");
-        }}
-        error={
-          state === "invalidEdit"
-            ? t("moveKeyInvalid")
-            : state === "repeated"
-              ? t("keyRepeated")
-              : undefined
-        }
-      />
-      <TextField
-        id="atajo-papelera"
-        label={t("trashKey")}
-        hint={t("trashKeyHint")}
-        autoComplete="off"
-        maxLength={1}
-        disabled={!singleKey}
-        value={trashKey}
-        onChange={(event) => {
-          setTrashKey(event.target.value);
-          setState("idle");
-        }}
-        error={
-          state === "invalidTrash"
-            ? t("trashKeyInvalid")
-            : state === "repeatedTrash"
-              ? t("trashKeyRepeated")
-              : undefined
-        }
-      />
+        <TextField
+          id="atajo-editar"
+          label={t("editKey")}
+          hint={t("moveKeyHint")}
+          autoComplete="off"
+          maxLength={1}
+          disabled={!singleKey}
+          value={editKey}
+          onChange={(event) => {
+            setEditKey(event.target.value);
+            setState("idle");
+          }}
+          error={
+            state === "invalidEdit"
+              ? t("moveKeyInvalid")
+              : state === "repeated"
+                ? t("keyRepeated")
+                : undefined
+          }
+        />
+        <TextField
+          id="atajo-papelera"
+          label={t("trashKey")}
+          hint={t("trashKeyHint")}
+          autoComplete="off"
+          maxLength={1}
+          disabled={!singleKey}
+          value={trashKey}
+          onChange={(event) => {
+            setTrashKey(event.target.value);
+            setState("idle");
+          }}
+          error={
+            state === "invalidTrash"
+              ? t("trashKeyInvalid")
+              : state === "repeatedTrash"
+                ? t("trashKeyRepeated")
+                : undefined
+          }
+        />
+      </HydratedFields>
       <div className="flex flex-col gap-2">
         <h2 className="font-semibold">{t("alwaysOn")}</h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">

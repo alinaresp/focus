@@ -23,13 +23,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function TaskPage({ params }: Params) {
   const task = await loadTask((await params).key);
-  const { structure, workspaces, wsUrl } = await loadShell(task.workspace.slug);
+  const shell = await loadShell(task.workspace.slug);
+  const { structure } = shell;
   return (
     <>
       {structure.seenActive === structure.workspaceId ? null : (
         <ActivateWorkspace workspaceId={structure.workspaceId} />
       )}
-      <AppShell structure={structure} workspaces={workspaces} wsUrl={wsUrl}>
+      <AppShell {...shell}>
         <div className="w-full max-w-3xl">
           <UnsavedProvider key={task.taskId}>
             <TaskView initial={task} heading="h1" />

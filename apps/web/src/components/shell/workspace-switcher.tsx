@@ -1,16 +1,18 @@
 "use client";
 
 // Selector de workspace de la barra lateral (DESIGN-SYSTEM §5): un botón con el actual que despliega
-// los demás. Elegir uno lo hace el activo de la sesión (`session.setActive`, D38) y lleva a su
-// inicio: Mis tareas, o Compartido conmigo si allí es guest.
+// los demás y, a quien puede, «Nuevo workspace». Elegir uno lo hace el activo de la sesión
+// (`session.setActive`, D38) y lleva a su inicio: Mis tareas, o Compartido conmigo si allí es guest.
 import type { WorkspaceStructure } from "@foco/core";
 import { useMutation } from "@tanstack/react-query";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import { useCallback, useId, useState } from "react";
 import { useEscape } from "./use-escape";
-import { waitForActivation } from "../api/activate-workspace";
+import { enqueueActivation } from "../api/activation-queue";
 import { useTRPC } from "../api/trpc";
+import { homePath } from "./paths";
 
 export interface WorkspaceOption {
   workspaceId: string;
@@ -23,10 +25,12 @@ export interface WorkspaceOption {
 export function WorkspaceSwitcher({
   current,
   workspaces,
+  canCreate,
   compact = false,
 }: {
   current: WorkspaceOption;
   workspaces: readonly WorkspaceOption[];
+  canCreate: boolean;
   /** En la barra de iconos: solo la clave, con el nombre como nombre accesible y tooltip. */
   compact?: boolean;
 }) {
@@ -45,13 +49,9 @@ export function WorkspaceSwitcher({
     if (choosing) return;
     setChoosing(true);
     setOpen(false);
-    // Una activación en curso (abrir un tablero de otro workspace) no puede pisar esta elección.
-    await waitForActivation();
-    if (option.workspaceId !== current.workspaceId) {
-      // Si falla, el inicio decide con el activo que haya.
-      await setActive.mutateAsync({ workspaceId: option.workspaceId }).catch(() => undefined);
-    }
-    window.location.assign(option.role === "guest" ? "/compartido" : "/me");
+    // Tras la que esté en curso (abrir un tablero de otro workspace): esta elección es la última.
+    await enqueueActivation(() => setActive.mutateAsync({ workspaceId: option.workspaceId }));
+    window.location.assign(option.role === "guest" ? "/compartido" : homePath(option.slug));
   }
 
   // Compacto, el nombre accesible empieza por la clave que se ve (WCAG 2.5.3).
@@ -117,6 +117,15 @@ export function WorkspaceSwitcher({
             );
           })}
         </ul>
+        {canCreate ? (
+          <Link
+            href="/w/nuevo"
+            className="border-border mt-1 flex min-h-11 items-center gap-2 border-t px-2 text-sm hover:bg-muted"
+          >
+            <Plus aria-hidden="true" className="size-4 shrink-0" />
+            {t("newWorkspace")}
+          </Link>
+        ) : null}
       </div>
     </div>
   );

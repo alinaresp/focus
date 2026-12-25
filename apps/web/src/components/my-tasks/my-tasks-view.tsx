@@ -69,7 +69,7 @@ export function MyTasksView({
         <div className="flex flex-col items-start gap-3">
           <p className="text-muted-foreground">{t("empty")}</p>
           {lastBoard === null ? null : (
-            <Link href={lastBoard.path} className={buttonClass("secondary")}>
+            <Link href={lastBoard.path} prefetch={false} className={buttonClass("secondary")}>
               {t("openBoard")}
               <span dir="auto" className="min-w-0 truncate" data-user-content>
                 {lastBoard.name}

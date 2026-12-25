@@ -5,12 +5,11 @@
 // con tooltip y nombre accesible; «Proyectos» abre el árbol en un panel. Por debajo de 768 px, barra
 // superior con el selector y el árbol plegable (la navegación inferior llega con su vista). Solo se
 // muestran destinos ya entregados: Buscar y Avisos aparecen en su fase.
-import type { WorkspaceStructure } from "@foco/core";
+import type { AccountSummary, WorkspaceStructure } from "@foco/core";
 import { FolderTree, ListTodo, Settings, Timer, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { SignInAgain } from "../account/sign-in-again";
-import { HomeLink } from "../api/home-link";
 import { FocusProvider } from "../focus/focus-provider";
 import { FocusWidget } from "../focus/focus-widget";
 import { ConnectionChip } from "../realtime/connection-chip";
@@ -20,7 +19,8 @@ import { ToastProvider } from "../ui/toast";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useEscape } from "./use-escape";
-import { trashPath } from "./paths";
+import { AccountMenu } from "./account-menu";
+import { homePath, trashPath } from "./paths";
 import { BottomNav } from "./bottom-nav";
 import { ProjectTree } from "./project-tree";
 import { type WorkspaceOption, WorkspaceSwitcher } from "./workspace-switcher";
@@ -47,11 +47,13 @@ function LiveShell({
 export function AppShell({
   structure,
   workspaces,
+  account,
   wsUrl,
   children,
 }: {
   structure: WorkspaceStructure;
   workspaces: readonly WorkspaceOption[];
+  account: AccountSummary;
   /** WebSocket de tiempo real (`WS_PUBLIC_URL`). */
   wsUrl: string;
   children: ReactNode;
@@ -82,6 +84,8 @@ export function AppShell({
   };
   const settingsHref = `/w/${encodeURIComponent(structure.slug)}/ajustes/general`;
   const trashHref = trashPath(structure.slug);
+  const homeHref = homePath(structure.slug);
+  const switcher = { current, workspaces, canCreate: account.canCreateWorkspace };
   const showSettings = structure.role !== "guest";
   const here = (href: string) => (pathname === href ? "page" : undefined);
 
@@ -96,11 +100,11 @@ export function AppShell({
           <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top))] max-md:has-[[data-board-view]]:h-[calc(100dvh-env(safe-area-inset-top))]">
             <aside className="border-border bg-card hidden w-66 shrink-0 flex-col gap-4 border-r p-3 lg:flex">
               <nav aria-label={t("navLabel")} className="flex flex-1 flex-col gap-4">
-                <WorkspaceSwitcher current={current} workspaces={workspaces} />
-                <HomeLink className={navLinkClass} aria-current={here("/me")}>
+                <WorkspaceSwitcher {...switcher} />
+                <Link href={homeHref} className={navLinkClass} aria-current={here("/me")}>
                   <ListTodo aria-hidden="true" className="size-5" />
                   {t("myTasks")}
-                </HomeLink>
+                </Link>
                 <Link href="/foco" className={navLinkClass} aria-current={here("/foco")}>
                   <Timer aria-hidden="true" className="size-5" />
                   {t("focus")}
@@ -119,20 +123,22 @@ export function AppShell({
                     {t("settings")}
                   </Link>
                 ) : null}
+                <AccountMenu account={account} place="sidebar" />
               </nav>
             </aside>
 
             <aside className="border-border bg-card hidden w-16 shrink-0 flex-col items-center gap-2 border-r py-3 md:flex lg:hidden">
               <nav aria-label={t("navLabel")} className="flex flex-1 flex-col items-center gap-2">
-                <WorkspaceSwitcher current={current} workspaces={workspaces} compact />
-                <HomeLink
+                <WorkspaceSwitcher {...switcher} compact />
+                <Link
+                  href={homeHref}
                   className={railButtonClass}
                   aria-label={t("myTasks")}
                   title={t("myTasks")}
                   aria-current={here("/me")}
                 >
                   <ListTodo aria-hidden="true" className="size-5" />
-                </HomeLink>
+                </Link>
                 <Link
                   href="/foco"
                   className={railButtonClass}
@@ -173,6 +179,7 @@ export function AppShell({
                     <Settings aria-hidden="true" className="size-5" />
                   </Link>
                 ) : null}
+                <AccountMenu account={account} place="rail" />
               </nav>
             </aside>
             {panel === "rail" ? (
@@ -196,7 +203,7 @@ export function AppShell({
               <header className="border-border bg-card flex shrink-0 flex-col gap-2 border-b p-2 md:hidden">
                 <div className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">
-                    <WorkspaceSwitcher current={current} workspaces={workspaces} />
+                    <WorkspaceSwitcher {...switcher} />
                   </div>
                   <ConnectionChip />
                   <button
@@ -210,6 +217,7 @@ export function AppShell({
                   >
                     <FolderTree aria-hidden="true" className="size-5" />
                   </button>
+                  <AccountMenu account={account} place="header" />
                 </div>
                 {panel === "mobile" ? (
                   <nav
@@ -220,10 +228,10 @@ export function AppShell({
                     {/* El resto lo tiene en la navegación inferior. */}
                     {structure.role === "guest" ? (
                       <>
-                        <HomeLink className={navLinkClass} aria-current={here("/me")}>
+                        <Link href={homeHref} className={navLinkClass} aria-current={here("/me")}>
                           <ListTodo aria-hidden="true" className="size-5" />
                           {t("myTasks")}
-                        </HomeLink>
+                        </Link>
                         <Link href="/foco" className={navLinkClass} aria-current={here("/foco")}>
                           <Timer aria-hidden="true" className="size-5" />
                           {t("focus")}

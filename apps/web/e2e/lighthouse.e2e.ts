@@ -63,6 +63,7 @@ test("a11y.lighthouse: 95 o más en accesibilidad en las pantallas con y sin ses
         `${settings}/general`,
         `${settings}/personas`,
         `${settings}/propiedad`,
+        "/ajustes/cuenta",
         "/ajustes/atajos",
       ],
     },

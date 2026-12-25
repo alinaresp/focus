@@ -14,15 +14,14 @@ export default async function WorkspaceLayout({
   children: ReactNode;
 }) {
   const { slug } = await params;
-  const { structure, workspaces, wsUrl } = await loadShell(slug);
+  const shell = await loadShell(slug);
+  const { structure } = shell;
   return (
     <>
       {structure.seenActive === structure.workspaceId ? null : (
         <ActivateWorkspace workspaceId={structure.workspaceId} />
       )}
-      <AppShell structure={structure} workspaces={workspaces} wsUrl={wsUrl}>
-        {children}
-      </AppShell>
+      <AppShell {...shell}>{children}</AppShell>
     </>
   );
 }

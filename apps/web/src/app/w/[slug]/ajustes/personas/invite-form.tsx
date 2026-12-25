@@ -77,7 +77,7 @@ export function InviteForm({
                 : undefined
           }
         />
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex flex-col gap-2" disabled={!hydrated}>
           <legend className="text-sm font-semibold">{t("inviteRole")}</legend>
           <div className="flex flex-wrap gap-4">
             {(["member", "admin"] as const).map((option) => (

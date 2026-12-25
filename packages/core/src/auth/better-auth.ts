@@ -195,6 +195,20 @@ const FRESH_SESSION_ROUTES = new Set([
 ]);
 
 /**
+ * Quita el borrado de la cookie de sesión que Better Auth añade al leer una que ya no vale. Esa
+ * lectura pudo salir antes de cambiar la contraseña, desde otra pestaña o el tiempo real, y contestar
+ * después: borraría la cookie nueva y dejaría fuera a quien la cambió. Una cookie que ya no vale no
+ * abre nada, porque su sesión no está en la base; solo cerrar la sesión la borra.
+ */
+function keepSessionCookie(headers: Headers | undefined, name: string): void {
+  const cookies = headers?.getSetCookie() ?? [];
+  const kept = cookies.filter((cookie) => !cookie.startsWith(`${name}=;`));
+  if (headers === undefined || kept.length === cookies.length) return;
+  headers.delete("set-cookie");
+  for (const cookie of kept) headers.append("set-cookie", cookie);
+}
+
+/**
  * Prueba del alta (D31): un valor aleatorio en una cookie por email del navegador que pidió el
  * alta. Solo el alta que crea la cuenta guarda su hash, en la credencial
  * (`account.signup_proof_hash`); las simuladas no guardan nada. Ambas dejan la misma cookie, con
@@ -712,6 +726,9 @@ export function createAuth(deps: AuthDeps) {
       // El alta responde siempre lo mismo, sin datos de la cuenta: la real y la simulada (email ya
       // registrado o no permitido) no se distinguen ni por sus fechas ni por su id.
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-out") {
+          keepSessionCookie(ctx.context.responseHeaders, ctx.context.authCookies.sessionToken.name);
+        }
         if (ctx.path === "/reset-password") return signInAfterReset(ctx);
         // Solo por HTTP: una llamada desde el servidor (`auth.api.listSessions`) recibe su lista.
         if (ctx.path === "/list-sessions" && ctx.request !== undefined) {

@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const SECTIONS = ["foco", "tokens", "atajos"] as const;
+const SECTIONS = ["cuenta", "foco", "tokens", "atajos"] as const;
 
 export function AccountNav() {
   const t = useTranslations("accountSettings");

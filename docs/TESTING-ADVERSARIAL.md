@@ -59,6 +59,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `auth.list-sessions-without-tokens` | Leer `/api/auth/list-sessions` desde la página (un XSS) para llevarse las sesiones de otros dispositivos | La lista no trae el token de ninguna sesión | F0 |
 | `auth.name-without-controls` | Nombre de cuenta con secuencias ANSI, NUL, saltos de línea o marcas bidi (al registrarse o al editarlo) | 400; la misma regla que el nombre de un workspace | F0 |
 | `auth.password-change-closes-sessions` | Iniciar sesión con la contraseña antigua mientras se restablece, o crear una sesión con un instante anterior al cambio | La sesión no nace o se borra; quien cambia su contraseña sigue dentro | F0 |
+| `auth.stale-read-keeps-session-cookie` | Cambiar la contraseña mientras otra pestaña o el tiempo real leen la sesión con la cookie anterior | Esa respuesta no borra la cookie nueva: quien cambia su contraseña sigue dentro; solo cerrar la sesión la borra | F2 |
 | `auth.unverified-cannot-act` | Crear workspace o aceptar invitación sin verificar | Rechazado | F0 |
 | `auth.organization-http-routes-closed` | Llamar por HTTP a cada ruta del plugin `organization` (incluidas `accept-invitation` y `set-active`), también con un guest | 404; ningún email ni miembro sale | F0 |
 | `auth.organization-new-route-closed` | La lista de endpoints del plugin cambia tras actualizar Better Auth | El test falla si aparece una ruta no clasificada | F0 |
@@ -339,6 +340,11 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `a11y.shortcuts-ignored-in-inputs` | Pulsar `M`, `E` o `Supr` escribiendo en un input o con los atajos de una tecla desactivados | No se dispara ninguna acción | F1 |
 | `adv.url-filters-tampering` | Parámetros de filtros de la lista manipulados (tipos erróneos, ids ajenos, 10 KB) | Se ignoran los inválidos; nunca filtran por recursos ajenos ni rompen la página | F1 |
 | `ui.sign-in-again-keeps-draft` | La sesión se cierra con un borrador abierto; se vuelve a entrar con la misma cuenta y con otra | Con la misma, el borrador sigue y se guarda; con otra, la página se recarga y no enseña lo de la anterior | F1 |
+| `web.account-settings` | Poner el handle de otra persona, cambiar la contraseña sin saber la actual o por una común, y leer la cuenta con un token personal | Cada error en su campo y nada cambia; con la actual, los demás dispositivos quedan fuera y quien la cambia sigue dentro con su workspace; el token recibe 403 | F2 |
+| `web.controls-wait-for-hydration` | Marcar una casilla o cambiar una lista antes de que la página hidrate (ajustes, tokens, vista de lista, tarea) | Ningún control se puede tocar hasta entonces: nada se ve marcado sin estarlo | F2 |
+| `web.links-spend-no-quota` | Un workspace con muchos tableros en la barra lateral: abrir páginas seguidas | Enseñar un enlace a un proyecto, un tablero o una tarea no pide nada al servidor; solo abrirlo | F2 |
+| `web.sign-out-everywhere` | Una sesión olvidada en otro dispositivo; salir con la red caída; una cuenta sin workspace | «Cerrar las demás sesiones» la echa y su página lo dice; si no se pudo salir, se dice; siempre hay cómo cerrar la sesión | F2 |
+| `web.switch-workspace-order` | Abrir B y enseguida C con la respuesta de B retrasada; ir a Mis tareas antes de que llegue la activación, o abrirla en otra pestaña | Gana C; Mis tareas es la del workspace de esa página; una dirección ajena no dice si existe | F2 |
 | `mobile.reference-devices` | Entrar, crear, abrir y mover una tarea en un Pixel 7 (Chromium) y un iPhone SE (WebKit) | Todo funciona, sin controles pequeños ni desbordamiento horizontal | F1 |
 | `mobile.touch-targets-min-size` | Medir todos los controles a 375 px | Ninguno por debajo del mínimo del sistema de diseño | F1 |
 | `a11y.touch-targets` | Medir botones e inputs de las pantallas de cuenta a 375 y 1024 px | Ninguno baja de 44 px de alto | F0 |

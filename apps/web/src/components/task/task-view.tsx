@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
+import { useHydrated } from "../account/use-hydrated";
 import { useTRPC } from "../api/trpc";
 import { CategoryIcon } from "../board/category-icon";
 import { useDuration } from "../focus/duration";
@@ -121,6 +122,7 @@ export function TaskView({
   const t = useTranslations("task");
   const tBoard = useTranslations("board");
   const duration = useDuration();
+  const hydrated = useHydrated();
   const problemText = useProblemText();
   const trpc = useTRPC();
   const id = useId();
@@ -217,6 +219,7 @@ export function TaskView({
                 >
                   <Link
                     href={projectPath(task.workspace.slug, place.project.slug)}
+                    prefetch={false}
                     className={inlineLink}
                   >
                     <span data-user-content>{place.project.name}</span>
@@ -224,6 +227,7 @@ export function TaskView({
                   <ChevronRight aria-hidden="true" className="text-muted-foreground size-4" />
                   <Link
                     href={boardPath(task.workspace.slug, place.project.slug, place.board.slug)}
+                    prefetch={false}
                     className={inlineLink}
                   >
                     <span data-user-content>{place.board.name}</span>
@@ -316,6 +320,7 @@ export function TaskView({
             <Field label={t("column")} htmlFor={`${id}-columna`}>
               <select
                 id={`${id}-columna`}
+                disabled={!hydrated}
                 className={selectClass}
                 value={task.column?.columnId ?? ""}
                 onChange={(event) => {
@@ -348,6 +353,7 @@ export function TaskView({
             <Field label={t("priority")} htmlFor={`${id}-prioridad`}>
               <select
                 id={`${id}-prioridad`}
+                disabled={!hydrated}
                 className={selectClass}
                 value={priority}
                 onChange={(event) => {

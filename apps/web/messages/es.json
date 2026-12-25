@@ -39,6 +39,11 @@
       "sending": "Enviando…",
       "sent": "Si la cuenta está pendiente de confirmar, te llegará un enlace nuevo (como mucho uno por minuto).",
       "wait": "Espera un minuto antes de pedir otro enlace."
+    },
+    "signOut": {
+      "action": "Cerrar sesión",
+      "pending": "Cerrando sesión…",
+      "failed": "No se ha podido cerrar la sesión. Vuelve a intentarlo."
     }
   },
   "signUp": {
@@ -253,9 +258,6 @@
     "invalidBody": "Puede que la hayan cancelado, que haya caducado o que ya se haya usado. Pide a quien te invitó que te envíe otra.",
     "otherTitle": "Esta invitación es para otra cuenta",
     "otherBody": "Cierra sesión y entra con la cuenta del email invitado.",
-    "signOut": "Cerrar sesión",
-    "signingOut": "Cerrando sesión…",
-    "signOutFailed": "No se ha podido cerrar la sesión. Vuelve a intentarlo.",
     "acceptedTitle": "Ya formas parte de {workspace}",
     "toHome": "Ir al inicio",
     "openFailed": "Ya formas parte del workspace, pero no se ha podido abrir. Vuelve a intentarlo.",
@@ -276,6 +278,8 @@
     "workspaces": "Tus workspaces",
     "switchWorkspace": "Cambiar de workspace, ahora {name}",
     "newWorkspace": "Nuevo workspace",
+    "accountMenu": "Tu cuenta, {name}",
+    "accountSettings": "Ajustes de la cuenta",
     "projects": "Proyectos",
     "showProjects": "Mostrar proyectos",
     "hideProjects": "Ocultar proyectos",
@@ -751,9 +755,59 @@
   },
   "accountSettings": {
     "label": "Secciones de los ajustes de la cuenta",
+    "cuenta": "Cuenta",
     "foco": "Foco",
     "tokens": "Tokens",
     "atajos": "Atajos"
+  },
+  "ownAccount": {
+    "title": "Tu cuenta",
+    "profile": "Tus datos",
+    "emailHint": "Con el que entras. Solo lo ven quienes administran tus workspaces.",
+    "timeZone": "Zona horaria",
+    "timeZoneHint": "Con ella se calculan «hoy», «esta semana» y tus estadísticas de foco.",
+    "timeZoneInvalid": "Elige una zona de la lista.",
+    "save": "Guardar cambios",
+    "saving": "Guardando…",
+    "saved": "Cambios guardados.",
+    "password": "Contraseña",
+    "passwordNote": "Al cambiarla se cierran tus demás sesiones. Los tokens personales siguen valiendo hasta que los revoques.",
+    "currentPassword": "Contraseña actual",
+    "currentRequired": "Escribe tu contraseña actual.",
+    "currentWrong": "No es tu contraseña actual.",
+    "newPassword": "Contraseña nueva",
+    "change": "Cambiar contraseña",
+    "changing": "Cambiando…",
+    "changed": "Contraseña cambiada. Tus demás sesiones se han cerrado.",
+    "noPassword": "Tu cuenta aún no tiene contraseña. Créala con un enlace por email.",
+    "askLink": "Recuperar contraseña",
+    "sessions": "Sesiones abiertas",
+    "current": "Esta sesión",
+    "opened": "Abierta el {date}",
+    "device": "{browser} en {system}",
+    "unknownDevice": "Dispositivo sin identificar",
+    "browsers": {
+      "edge": "Edge",
+      "opera": "Opera",
+      "samsung": "Samsung Internet",
+      "firefox": "Firefox",
+      "chrome": "Chrome",
+      "safari": "Safari",
+      "unknown": "Un navegador"
+    },
+    "systems": {
+      "windows": "Windows",
+      "android": "Android",
+      "iphone": "iPhone",
+      "ipad": "iPad",
+      "mac": "Mac",
+      "chromeos": "ChromeOS",
+      "linux": "Linux",
+      "unknown": "un sistema sin identificar"
+    },
+    "closeOthers": "Cerrar las demás sesiones",
+    "closing": "Cerrando…",
+    "closedOthers": "Tus demás sesiones se han cerrado."
   },
   "tokens": {
     "title": "Tokens personales",
