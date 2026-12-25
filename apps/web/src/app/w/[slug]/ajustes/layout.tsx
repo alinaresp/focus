@@ -21,9 +21,10 @@ export default async function SettingsLayout({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-6 p-4 md:p-8">
       {/* Abrir los ajustes de un workspace lo hace el activo (FLUJO, regla de acceso). */}
-      {settings.seenActive === settings.workspaceId ? null : (
-        <ActivateWorkspace workspaceId={settings.workspaceId} />
-      )}
+      <ActivateWorkspace
+        workspaceId={settings.workspaceId}
+        active={settings.seenActive === settings.workspaceId}
+      />
       <div className="flex flex-col gap-1">
         <p className="text-muted-foreground text-sm font-semibold wrap-anywhere" data-user-content>
           {settings.name}

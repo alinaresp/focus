@@ -46,9 +46,13 @@ test("web.security-headers: todos los scripts llevan el nonce de su petición, q
     "/registro",
     "/recuperar",
     "/verificar",
+    // Sin sesión lleva a entrar; en una ruta pública, la 404 de verdad.
     "/no/existe",
+    "/missing.html",
+    "/registro/no-existe",
   ]) {
     const response = await request.get(path);
+    if (path === "/registro/no-existe") expect(response.status()).toBe(404);
     const policy = response.headers()["content-security-policy"] ?? "";
     const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
     expect(nonce, path).toBeDefined();
@@ -59,7 +63,7 @@ test("web.security-headers: todos los scripts llevan el nonce de su petición, q
     expect(scripts.length, path).toBeGreaterThan(0);
     for (const script of scripts) expect(script, path).toContain(`nonce="${nonce}"`);
   }
-  expect(nonces.size).toBe(6);
+  expect(nonces.size).toBe(8);
 });
 
 test("web.security-headers: un script colado en la página no se ejecuta", async ({

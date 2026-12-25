@@ -10,12 +10,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function FocusPage() {
-  const { slug, own } = await accountHome();
+  const { slug, workspaceId } = await accountHome();
   const t = await getTranslations("focus");
   return (
     <AccountFrame slug={slug}>
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
-      <FocusScreen workspaceId={own} />
+      <FocusScreen workspaceId={workspaceId} />
     </AccountFrame>
   );
 }

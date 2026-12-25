@@ -10,6 +10,7 @@ import { workspaceCreator } from "../workspaces/creators";
 import type { Actor } from "./can";
 
 export interface AccountSummary {
+  userId: string;
   name: string;
   handle: string;
   image: string | null;
@@ -30,7 +31,7 @@ export async function accountSummary(
   return db.transaction(
     async (tx) => {
       const [row] = await tx
-        .select({ name: user.name, handle: user.handle, image: user.image })
+        .select({ userId: user.id, name: user.name, handle: user.handle, image: user.image })
         .from(user)
         .where(eq(user.id, userId));
       if (row === undefined) throw new NotFound("account");

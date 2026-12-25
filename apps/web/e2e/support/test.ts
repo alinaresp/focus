@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { test as base } from "@playwright/test";
+import { type BrowserContext, test as base } from "@playwright/test";
 import { emptyDatabase } from "./sql";
 
 /** Un enlace de verificación por minuto y dirección (`RATE_LIMITS.verificationEmailsPerEmail`). */
@@ -42,12 +42,18 @@ export const test = base.extend<{ blocked: string[]; fresh: void }>({
   },
   /** Lo que el navegador no dejó cargar o ejecutar. Quien lo provoca a propósito lo vacía. */
   blocked: [
-    async ({ context }, use) => {
+    async ({ browser, context }, use) => {
       const blocked: string[] = [];
-      context.on("console", (message) => {
-        if (/content security policy/i.test(message.text())) blocked.push(message.text());
-      });
+      const watch = (one: BrowserContext) => {
+        one.on("console", (message) => {
+          if (/content security policy/i.test(message.text())) blocked.push(message.text());
+        });
+      };
+      watch(context);
+      // Y los que abre el propio test, para otra persona o sin JavaScript.
+      browser.on("context", watch);
       await use(blocked);
+      browser.off("context", watch);
       base.expect(blocked, "frenado por la política de contenido").toEqual([]);
     },
     { auto: true },

@@ -28,6 +28,7 @@ import { useReconnect } from "../realtime/realtime-provider";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
 import { deviceOf } from "./device";
+import { keepEdits } from "./keep-edits";
 
 export function AccountSettingsView({
   account,
@@ -36,7 +37,7 @@ export function AccountSettingsView({
 }: {
   account: AccountSettings;
   timeZones: readonly string[];
-  /** El workspace del inicio, si tiene: una sesión nueva empieza sin activo. */
+  /** El workspace de la página, si tiene: una sesión nueva empieza sin activo. */
   workspaceId: string | null;
 }) {
   return (
@@ -94,10 +95,12 @@ function Profile({
 
   async function onSubmit(values: ProfileInput) {
     setOutcome(null);
+    const sent = getValues();
     const result = await authPost("/update-user", values);
     if (result.status === 200) {
-      reset(values);
-      setOutcome("saved");
+      const { kept, edited } = keepEdits(values, sent, getValues());
+      reset(kept);
+      setOutcome(edited ? null : "saved");
       router.refresh();
       return;
     }
@@ -177,6 +180,9 @@ function Profile({
             className="border-input bg-card min-h-12 w-full max-w-sm rounded-control border px-3"
             data-user-content
             {...register("timezone")}
+            // Hasta que el formulario se registra, la elegida es esta y no la primera de la lista.
+            defaultValue={account.timeZone}
+            disabled={!hydrated}
           >
             {timeZones.map((zone) => (
               <option key={zone} value={zone}>
@@ -236,7 +242,9 @@ function Password({ email, workspaceId }: { email: string; workspaceId: string |
       reset();
       setOutcome("changed");
       // Quien la cambia sigue dentro con una sesión nueva, que nace sin workspace activo.
-      if (workspaceId !== null) await enqueueActivation(() => setActive({ workspaceId }));
+      if (workspaceId !== null) {
+        await enqueueActivation({ workspaceId, send: () => setActive({ workspaceId }) });
+      }
       reconnect();
       router.refresh();
       return;

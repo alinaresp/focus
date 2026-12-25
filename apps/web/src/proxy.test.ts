@@ -102,21 +102,29 @@ describe("auth.protected-route-redirects", () => {
   });
 
   test("web.security-headers: solo en producción pide HTTPS para siempre", () => {
-    const before = process.env["FOCO_ENV"];
+    const { FOCO_ENV, NODE_ENV } = process.env;
+    const set = (values: Record<string, string | undefined>) => {
+      for (const [name, value] of Object.entries(values)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    };
     try {
-      for (const [env, value] of [
-        ["production", "max-age=31536000"],
-        ["test", null],
+      for (const [env, build, value] of [
+        ["production", "test", "max-age=31536000"],
+        ["test", "production", null],
+        // Sin poner, manda NODE_ENV (D30).
+        ["", "production", "max-age=31536000"],
+        [undefined, "development", null],
       ] as const) {
-        process.env["FOCO_ENV"] = env;
+        set({ FOCO_ENV: env, NODE_ENV: build });
         // También en la redirección a entrar, que es lo primero que ve quien no tiene sesión.
         for (const path of ["/entrar", "/me"]) {
           expect(proxy(request(path)).headers.get("strict-transport-security")).toBe(value);
         }
       }
     } finally {
-      if (before === undefined) delete process.env["FOCO_ENV"];
-      else process.env["FOCO_ENV"] = before;
+      set({ FOCO_ENV, NODE_ENV });
     }
   });
 
@@ -127,13 +135,24 @@ describe("auth.protected-route-redirects", () => {
   });
 
   test("el matcher deja fuera la API, los recursos de Next y el buzón, y cubre las páginas", () => {
-    const pages = ["/", "/me", "/w/estudio/ajustes/general", "/t/FOC-42", "/entrar"];
+    const pages = [
+      "/",
+      "/me",
+      "/w/estudio/ajustes/general",
+      "/t/FOC-42",
+      "/entrar",
+      // No es ningún archivo: su 404 lleva la política como cualquier página.
+      "/missing.html",
+      "/w/avisos-sw.js",
+    ];
     const outside = [
       "/api/trpc/workspaces.list",
       "/api/auth/get-session",
       "/_next/static/a.js",
       "/dev/buzon",
       "/favicon.ico",
+      "/robots.txt",
+      "/avisos-sw.js",
     ];
     const run = Bun.spawnSync(
       ["bun", join(import.meta.dir, "..", "test", "proxy-matcher.ts"), ...pages, ...outside],

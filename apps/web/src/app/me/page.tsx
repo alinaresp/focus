@@ -41,12 +41,13 @@ export default async function MyTasksPage({
   ]);
   return (
     <AppShell {...shell}>
-      {home.activate ? (
-        // Pedido en la dirección es lo que se quiere; si no, solo si nadie lo cambió entretanto.
-        <ActivateWorkspace
-          workspaceId={workspaceId}
-          {...(slug === asked ? {} : { expected: home.seenActive })}
-        />
+      {slug === asked ? (
+        // Pedido en la dirección es lo que se quiere, aunque ya lo sea: el cambio a otro que pidió la
+        // página anterior puede estar aún en camino.
+        <ActivateWorkspace workspaceId={workspaceId} />
+      ) : home.activate ? (
+        // Sin pedirlo, solo si nadie lo cambió entretanto.
+        <ActivateWorkspace workspaceId={workspaceId} expected={home.seenActive} />
       ) : null}
       <p className="text-muted-foreground text-sm font-semibold wrap-anywhere" data-user-content>
         {home.workspace.name}

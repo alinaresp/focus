@@ -18,9 +18,10 @@ export default async function WorkspaceLayout({
   const { structure } = shell;
   return (
     <>
-      {structure.seenActive === structure.workspaceId ? null : (
-        <ActivateWorkspace workspaceId={structure.workspaceId} />
-      )}
+      <ActivateWorkspace
+        workspaceId={structure.workspaceId}
+        active={structure.seenActive === structure.workspaceId}
+      />
       <AppShell {...shell}>{children}</AppShell>
     </>
   );

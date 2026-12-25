@@ -1,6 +1,6 @@
 // web.switch-workspace-order (filas 78 y 80): abrir B y enseguida C acaba siempre en C.
 import { expect, test } from "bun:test";
-import { enqueueActivation, waitForActivation } from "./activation-queue";
+import { enqueueActivation, needsActivation, waitForActivation } from "./activation-queue";
 
 /** Un servidor que contesta cuando se le dice y guarda el último activo que confirmó. */
 function server() {
@@ -10,14 +10,17 @@ function server() {
   return {
     sent,
     active: () => active,
-    activate: (workspace: string) => () => {
-      sent.push(workspace);
-      const answer = Promise.withResolvers<void>();
-      answers.set(workspace, answer);
-      return answer.promise.then(() => {
-        active = workspace;
-      });
-    },
+    activate: (workspaceId: string) => ({
+      workspaceId,
+      send: () => {
+        sent.push(workspaceId);
+        const answer = Promise.withResolvers<void>();
+        answers.set(workspaceId, answer);
+        return answer.promise.then(() => {
+          active = workspaceId;
+        });
+      },
+    }),
     answer: (workspace: string) => answers.get(workspace)!.resolve(),
     fail: (workspace: string) => answers.get(workspace)!.reject(new Error("sin red")),
   };
@@ -69,4 +72,27 @@ test("una colgada no detiene a las siguientes", async () => {
   api.answer("C");
   await second;
   expect(api.active()).toBe("C");
+  // La colgada se guarda al final y pisa a la última: se repite la última, y solo una vez.
+  api.answer("B");
+  await settle();
+  expect(api.active()).toBe("B");
+  expect(api.sent).toEqual(["B", "C", "C"]);
+  api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("C");
+  await settle();
+  expect(api.sent).toHaveLength(3);
+});
+
+test("web.switch-workspace-order: volver a uno que ya era el activo cuenta si se pidió otro después", async () => {
+  const api = server();
+  const pending = enqueueActivation(api.activate("B"));
+  await settle();
+  // La página de A se cargó antes de que B se guardara: lo vio activo y dejará de serlo.
+  expect(needsActivation("A", true)).toBe(true);
+  expect(needsActivation("B", true)).toBe(false);
+  expect(needsActivation("B", false)).toBe(true);
+  api.answer("B");
+  await pending;
+  expect(needsActivation("A", true)).toBe(true);
 });
