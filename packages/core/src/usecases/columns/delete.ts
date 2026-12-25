@@ -4,7 +4,7 @@
 // decisión sobre cada tarea. Las de la papelera se quedan sin columna (`ON DELETE SET NULL`) y al
 // restaurarlas van a la primera. La última columna no se borra: un tablero sin columnas no admite
 // tareas.
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import type { Actor } from "../../auth/can";
 import { columns, tasks } from "../../db/schema/work";
@@ -16,7 +16,7 @@ import { writeUseCase } from "../define";
 export const deleteColumn = writeUseCase(
   "columns.delete",
   async (
-    { tx, emit },
+    { tx, emit, emitAll },
     input: { actor: Actor; columnId: string; targetColumnId?: string | null },
   ): Promise<{ movedTasks: number }> => {
     const { scope, column } = await manageColumn(tx, input.actor, input.columnId);
@@ -38,7 +38,7 @@ export const deleteColumn = writeUseCase(
       })
       .from(tasks)
       .where(and(eq(tasks.columnId, column.id), isNull(tasks.deletedAt)))
-      .orderBy(asc(tasks.position));
+      .orderBy(asc(tasks.position), asc(tasks.id));
 
     const targetId = input.targetColumnId ?? null;
     let target: { id: string } | undefined;
@@ -63,30 +63,35 @@ export const deleteColumn = writeUseCase(
         .limit(1);
       const keys = generateNKeysBetween(last?.position ?? null, null, cards.length);
       const positions = new Map(cards.map((task, i) => [task.id, keys[i]!]));
-      for (const task of inside) {
-        const position = positions.get(task.id) ?? task.position;
-        // El título de la fila recién escrita: una edición que confirmó mientras se esperaba el
-        // bloqueo de la tarea ya está en ella.
-        const [moved] = await tx
-          .update(tasks)
-          .set({ columnId: target.id, position })
-          .where(eq(tasks.id, task.id))
-          .returning({ title: tasks.title });
-        await emit({
-          type: "task.moved",
+      const places = inside.map(({ id, position }) => ({
+        id,
+        position: positions.get(id) ?? position,
+      }));
+      // Todas de una vez: con una consulta por tarea, una columna larga tenía el tablero bloqueado
+      // varios segundos.
+      const written = await tx
+        .update(tasks)
+        .set({ columnId: target.id, position: sql`place.position` })
+        .from(
+          sql`jsonb_to_recordset(${JSON.stringify(places)}::jsonb) AS place(id uuid, position text)`,
+        )
+        .where(eq(tasks.id, sql`place.id`))
+        .returning({ id: tasks.id, title: tasks.title });
+      // El título de la fila recién escrita: una edición que confirmó mientras se esperaba el
+      // bloqueo de la tarea ya está en ella.
+      const titles = new Map(written.map(({ id, title }) => [id, title]));
+      const toColumnId = target.id;
+      await emitAll(
+        places.map(({ id, position }) => ({
+          type: "task.moved" as const,
           workspaceId: scope.workspaceId,
           projectId: scope.projectId,
           boardId: scope.boardId,
-          taskId: task.id,
+          taskId: id,
           actor: eventActor({ via: "system" }),
-          payload: {
-            title: moved!.title,
-            fromColumnId: column.id,
-            toColumnId: target.id,
-            position,
-          },
-        });
-      }
+          payload: { title: titles.get(id)!, fromColumnId: column.id, toColumnId, position },
+        })),
+      );
     }
     await tx.delete(columns).where(eq(columns.id, column.id));
     await emit({

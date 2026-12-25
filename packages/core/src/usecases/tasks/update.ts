@@ -4,7 +4,7 @@
 import { eq } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { tasks } from "../../db/schema/work";
-import { Invalid, NotFound } from "../../errors";
+import { Conflict, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { type TaskFields, scheduleProblem, taskFields } from "../../schemas/task";
 import { shortTime, writableTask } from "../../work/tasks";
@@ -14,7 +14,14 @@ export const updateTask = writeUseCase(
   "tasks.update",
   async (
     { tx, emit },
-    input: { actor: Actor; taskId: string; changes: TaskFields },
+    input: {
+      actor: Actor;
+      taskId: string;
+      changes: TaskFields;
+      /** La descripción de la que parte quien la reescribe: si ya es otra, no se guarda nada. Es lo
+       * único que se reemplaza entero y no se puede rehacer de memoria. */
+      expected?: { descriptionMd: string };
+    },
     // Sin nada de lo guardado: quien puede escribir puede no poder leer (un token con solo `write`).
   ): Promise<{ changed: boolean }> => {
     // Los datos se validan antes de tomar bloqueos: una entrada enorme no los retiene.
@@ -58,6 +65,13 @@ export const updateTask = writeUseCase(
       ),
     ) as typeof requested;
     if (Object.keys(changes).length === 0) throw new NothingChanged({ changed: false });
+    if (
+      changes.descriptionMd !== undefined &&
+      input.expected !== undefined &&
+      input.expected.descriptionMd !== current.descriptionMd
+    ) {
+      throw new Conflict("description_changed");
+    }
     const schedule = {
       startDate: changes.startDate === undefined ? current.startDate : changes.startDate,
       startTime: changes.startTime === undefined ? current.startTime : changes.startTime,

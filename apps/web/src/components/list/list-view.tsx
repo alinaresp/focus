@@ -145,7 +145,15 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
           <output className="text-muted-foreground text-sm">
             {isPlaceholderData
               ? t("loading")
-              : t(data.truncated ? "countTruncated" : "count", { count: data.tasks.length })}
+              : data.truncated
+                ? t("countTruncated", {
+                    count: data.tasks.length,
+                    total: data.columns.reduce(
+                      (sum, column) => sum + column.hidden,
+                      data.tasks.length,
+                    ),
+                  })
+                : t("count", { count: data.tasks.length })}
           </output>
         )}
         {filtered ? (

@@ -233,7 +233,7 @@ móvil (una columna por pantalla)        escritorio
 └──────────────────────────────────┘
 ```
 
-- Cada columna muestra icono de categoría, nombre y número de tareas; la siguiente asoma por la derecha.
+- Cada columna muestra icono de categoría, nombre y número de tareas; la siguiente asoma por la derecha. Si el tablero no cabe entero, la columna dice cuántas muestra ("Se muestran 400 de 1200.").
 - Un cambio de otra persona aparece en vivo con la animación de recolocación; si la tarjeta que se mueve es la que tienes abierta, el panel se actualiza sin cerrarse.
 - **Lista** (`?vista=lista`): una fila por tarea con clave, título, columna, prioridad, vencimiento, tags y asignados; por debajo de 1280 px, los metadatos van bajo el título. Se filtra por asignado, tag, prioridad, categoría de columna y vencimiento, con o sin subtareas, y se ordena por la cabecera o por «Ordenar por». Todo está en la URL (`asignado`, `tag`, `prioridad`, `categoria`, `vence`, `subtareas`, `orden`, `sentido`): quien la recibe ve lo mismo, dentro de lo que puede leer. Lo que no se entiende se ignora. Cada fila ofrece «Mover a», y al cerrar una tarea abierta desde la lista se vuelve a la misma vista.
 - Sin conexión: chip "Reconectando…"; los controles siguen activos, y un cambio que no se guarda se deshace, lo explica y ofrece "Reintentar", o deja lo escrito en su formulario.
@@ -292,6 +292,7 @@ flowchart LR
 ```
 
 - Vencimiento e inicio: selector de fecha con "Añadir hora" opcional.
+- Descripción: si otra persona la guarda mientras la editas, al guardar se avisa, se conserva lo escrito, se enseña la guardada y el botón pasa a "Reemplazar la guardada". Si cambia otra vez antes de pulsarlo, se avisa de nuevo con la última: nunca se pisa algo que no se ha visto.
 - Subtareas: lista dentro de la tarea con su columna; "+ Subtarea" crea una en la primera columna del tablero. Una subtarea no ofrece "+ Subtarea".
 - En escritorio se abre como panel lateral sobre el tablero (la URL cambia a `/t/<clave>`) y como página completa si se entra por el enlace.
 - La clave se copia con un toque; "Copiar enlace" copia la URL `/t/<clave>`.

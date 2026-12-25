@@ -22,8 +22,16 @@ export interface TaskList {
   allowed: { write: boolean; manageColumns: boolean };
   /** Los asignados de las tareas devueltas. */
   people: TaskPerson[];
-  columns: { id: string; name: string; category: string; position: string }[];
+  columns: {
+    id: string;
+    name: string;
+    category: string;
+    position: string;
+    /** Tareas suyas que cumplen los filtros y no caben en `tasks`. */
+    hidden: number;
+  }[];
   tasks: TaskCard[];
+  /** Falta alguna: la suma de `hidden` no es cero. */
   truncated: boolean;
   today: string;
 }
@@ -142,16 +150,50 @@ export const listTasks = readUseCase(
       }
     })();
 
-    const rows = await tx
-      .select(cardFields)
-      .from(tasks)
-      .innerJoin(organization, eq(organization.id, tasks.workspaceId))
-      .innerJoin(columns, eq(columns.id, tasks.columnId))
-      .where(and(...filters))
-      .orderBy(...order, asc(tasks.number))
-      .limit(LIST_LIMIT + 1);
-    const truncated = rows.length > LIST_LIMIT;
-    const page = rows.slice(0, LIST_LIMIT);
+    const matching = (only?: SQL) =>
+      tx
+        .select(cardFields)
+        .from(tasks)
+        .innerJoin(organization, eq(organization.id, tasks.workspaceId))
+        .innerJoin(columns, eq(columns.id, tasks.columnId))
+        .where(and(...filters, only))
+        .orderBy(...order, asc(tasks.number));
+    let page = await matching().limit(LIST_LIMIT + 1);
+    const truncated = page.length > LIST_LIMIT;
+    const hidden = new Map<string, number>();
+    if (truncated) {
+      page = page.slice(0, LIST_LIMIT);
+      // En el orden del tablero, las primeras serían las de las primeras columnas y las demás
+      // saldrían vacías sin estarlo. Entran por turnos, una de cada columna: la que tiene pocas sale
+      // entera y las largas se reparten el resto.
+      if ((query.sort ?? "position") === "position") {
+        const turns = tx
+          .select({
+            id: tasks.id,
+            turn: sql<number>`row_number() OVER (PARTITION BY ${tasks.columnId}
+              ORDER BY ${sql.join([...order, asc(tasks.number)], sql`, `)})`.as("turn"),
+          })
+          .from(tasks)
+          .innerJoin(columns, eq(columns.id, tasks.columnId))
+          .where(and(...filters))
+          .as("turns");
+        const chosen = tx
+          .select({ id: turns.id })
+          .from(turns)
+          .orderBy(asc(turns.turn), asc(turns.id))
+          .limit(LIST_LIMIT);
+        page = await matching(inArray(tasks.id, chosen));
+      }
+      const totals = await tx
+        .select({ columnId: columns.id, total: sql<number>`count(*)::int` })
+        .from(tasks)
+        .innerJoin(columns, eq(columns.id, tasks.columnId))
+        .where(and(...filters))
+        .groupBy(columns.id);
+      for (const { columnId, total } of totals) {
+        hidden.set(columnId, total - page.filter((row) => row.columnId === columnId).length);
+      }
+    }
     const extras = await cardExtras(
       tx,
       page.map((row) => row.id),
@@ -173,7 +215,7 @@ export const listTasks = readUseCase(
         projectId: board.projectId,
         archived: project.archived,
       },
-      columns: boardColumns,
+      columns: boardColumns.map((column) => ({ ...column, hidden: hidden.get(column.id) ?? 0 })),
       tasks: page.map((row) => ({
         ...row,
         ...extras.get(row.id)!,

@@ -2,11 +2,12 @@
 // propia transacción y debe emitir al menos un evento: si no lo hace, lanza `MissingEventError` y
 // la transacción se deshace, así que ningún cambio de dominio queda sin su evento. Los de lectura
 // no pueden escribir.
-import { inArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/client";
+import { inUuids } from "../db/in-uuids";
 import { events } from "../db/schema/events";
 import type { EventType } from "../events/catalog";
-import { emit, type EmittedEvent, type NewEvent } from "../events/emit";
+import { emit, emitAll, type EmittedEvent, type NewEvent } from "../events/emit";
 
 export const USE_CASE = Symbol.for("foco.useCase");
 
@@ -18,6 +19,7 @@ export interface UseCaseInfo {
 export interface WriteContext {
   tx: Tx;
   emit: <T extends EventType>(event: NewEvent<T>) => Promise<EmittedEvent>;
+  emitAll: <T extends EventType>(list: readonly NewEvent<T>[]) => Promise<EmittedEvent[]>;
 }
 
 export class MissingEventError extends Error {
@@ -61,6 +63,11 @@ export function writeUseCase<I, O>(
           emitted.push(result.id);
           return result;
         },
+        emitAll: async (list) => {
+          const results = await emitAll(tx, list);
+          for (const { id } of results) emitted.push(id);
+          return results;
+        },
       };
       const result = await run(ctx, input);
       // Se cuenta en la base, no en memoria: un savepoint deshecho pudo borrar lo emitido.
@@ -70,7 +77,7 @@ export function writeUseCase<I, O>(
           : await tx
               .select({ n: sql<number>`count(*)::int` })
               .from(events)
-              .where(inArray(events.id, emitted));
+              .where(inUuids(events.id, emitted));
       if ((kept?.n ?? 0) === 0) throw new MissingEventError(name);
       return result;
     }).catch((error: unknown) => {

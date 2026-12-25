@@ -51,7 +51,7 @@ const actorSchema = z
     message: "solo system y automation actúan sin cuenta",
   });
 
-export async function emit<T extends EventType>(tx: Tx, event: NewEvent<T>): Promise<EmittedEvent> {
+function rowOf<T extends EventType>(event: NewEvent<T>) {
   const payload = eventPayloads[event.type].parse(event.payload);
   const actor = actorSchema.parse(event.actor);
   if (event.workspaceId === null && !isAccountScoped(event.type)) {
@@ -60,21 +60,44 @@ export async function emit<T extends EventType>(tx: Tx, event: NewEvent<T>): Pro
   if (event.type === "workspace.deleted" && event.workspaceId !== null) {
     throw new Error("workspace.deleted va sin workspace: debe sobrevivir a la cascada");
   }
-  const [row] = await tx
-    .insert(events)
-    .values({
-      type: event.type,
-      workspaceId: event.workspaceId,
-      projectId: event.projectId,
-      boardId: event.boardId,
-      taskId: event.taskId,
-      actorId: actor.userId,
-      actorClient: actor.client,
-      tokenId: actor.tokenId,
-      clientLabel: actor.clientLabel,
-      payload,
-    })
-    .returning({ id: events.id, seq: events.seq });
+  return {
+    type: event.type,
+    workspaceId: event.workspaceId,
+    projectId: event.projectId,
+    boardId: event.boardId,
+    taskId: event.taskId,
+    actorId: actor.userId,
+    actorClient: actor.client,
+    tokenId: actor.tokenId,
+    clientLabel: actor.clientLabel,
+    payload,
+  };
+}
+
+export async function emit<T extends EventType>(tx: Tx, event: NewEvent<T>): Promise<EmittedEvent> {
+  const [row] = await emitAll(tx, [event]);
   if (row === undefined) throw new Error("el evento no se insertó");
   return row;
+}
+
+/** Por `INSERT`: con sus diez datos por evento, lejos del tope de 65.535 parámetros. */
+const BATCH = 1000;
+
+/** Varios eventos en el orden dado, en lotes: un cambio que afecta a miles de tareas no hace una
+ * consulta por cada una. */
+export async function emitAll<T extends EventType>(
+  tx: Tx,
+  list: readonly NewEvent<T>[],
+): Promise<EmittedEvent[]> {
+  const rows = list.map(rowOf);
+  const emitted: EmittedEvent[] = [];
+  for (let i = 0; i < rows.length; i += BATCH) {
+    emitted.push(
+      ...(await tx
+        .insert(events)
+        .values(rows.slice(i, i + BATCH))
+        .returning({ id: events.id, seq: events.seq })),
+    );
+  }
+  return emitted;
 }

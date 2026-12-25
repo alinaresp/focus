@@ -219,6 +219,26 @@ describe("Markdown", () => {
     expect(html).not.toContain("<img");
   });
 
+  // Lo escrito y lo guardado se comparan en la misma página.
+  test("dos textos con la misma nota no se cruzan: cada una lleva a la suya", () => {
+    const source = "nota[^1]\n\n[^1]: texto";
+    const html = renderToStaticMarkup(
+      <>
+        <Markdown source={source} labels={labels} />
+        <Markdown source={source} labels={labels} />
+      </>,
+    );
+    const all = (name: string) =>
+      [...html.matchAll(new RegExp(` ${name}="#?([^"]*)"`, "g"))].map(([, value]) => value!);
+    const ids = all("id");
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    // Cada enlace y cada referencia, a un `id` que existe, y las dos mitades sin repetirse.
+    const targets = [...all("href"), ...all("aria-describedby")];
+    for (const target of targets) expect(ids).toContain(target);
+    expect(new Set(targets).size).toBe(targets.length);
+  });
+
   test("las notas al pie salen en español", () => {
     const html = render("nota[^1]\n\n[^1]: texto");
     expect(html).toContain("Notas");

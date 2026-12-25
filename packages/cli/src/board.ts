@@ -10,10 +10,12 @@ export async function boardContent(session: Session, found: Board, signal?: Abor
     "No existe el tablero o ya no tienes acceso.",
   );
   const handles = new Map(list.people.map(({ userId, handle }) => [userId, handle]));
-  const columns = list.columns.map(({ id, name, category }) => ({
+  const columns = list.columns.map(({ id, name, category, hidden }) => ({
     columnId: id,
     name,
     category,
+    /** Tareas suyas que no caben en la lista. */
+    hidden,
     tasks: list.tasks
       .filter((task) => task.columnId === id)
       .map((task) => ({
@@ -36,3 +38,7 @@ export async function boardContent(session: Session, found: Board, signal?: Abor
   };
 }
 export type BoardContent = Awaited<ReturnType<typeof boardContent>>;
+
+/** Las tareas de una columna: `3`, o `400 de 1200` si no se enseñan todas. */
+export const countOf = ({ tasks, hidden }: BoardContent["columns"][number]) =>
+  hidden === 0 ? String(tasks.length) : `${tasks.length} de ${tasks.length + hidden}`;

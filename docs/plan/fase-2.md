@@ -236,9 +236,9 @@ prd: docs/PRD.md
 - **Commit:** `fix(worker): 🐛 detectar y apartar lo que detiene la entrega`
 
 #### F2-T14h · Tableros grandes y ediciones a la vez
-- [ ] Hecha
-- **Hace:** un tablero con más de 1.000 tareas reparte el tope por columna y dice cuándo falta algo; borrar una columna mueve sus tareas con un número fijo de consultas; dos personas que editan campos distintos de una tarea no se pisan; se retiran las columnas de la base que nadie escribe.
-- **Tests primero:** `task.list-large-board`, `race.edit-different-fields`, tests de comportamiento de `columns.delete`.
+- [x] Hecha
+- **Hace:** un tablero con más de 1.000 tareas reparte el tope por columna y dice cuándo falta algo; borrar una columna mueve sus tareas en bloque, no una a una; dos personas que editan campos distintos de una tarea no se pisan, y quien reescribe una descripción que otra persona cambió entretanto lo sabe antes de reemplazarla; se retiran las columnas de la base que nadie escribe.
+- **Tests primero:** `task.list-large-board`, `race.edit-different-fields`, `race.edit-same-description`, tests de comportamiento de `columns.delete`.
 - **Commit:** `fix(core): 🐛 no perder columnas ni ediciones en tableros grandes`
 
 #### F2-T14i · Terminal completa
@@ -276,6 +276,12 @@ prd: docs/PRD.md
 - **Hace:** las filas 33 y 34 de §4: empezar un foco bloquea también el proyecto de destino si la tarea se transfirió entretanto, en el orden de siempre; y quien solo tiene la tarea se entera de que su proyecto se archiva o se desarchiva, sin saber cuál es.
 - **Tests primero:** `adv.pomodoro.archived-project` con la transferencia y el archivado a la vez; `ws.archived-reaches-task`.
 - **Commit:** `fix(core): 🐛 no iniciar foco en un proyecto que se archiva`
+
+#### F2-T14o · Fallos de toda la cola y tope exacto de los sockets
+- [ ] Hecha
+- **Hace:** las filas 36 y 37 de §4: si falla la cola entera, ningún evento gasta sus intentos ni se aparta, y `/health` lo enseña; y el socket que cruza el tope de memoria pendiente se corta en ese envío, no en el siguiente.
+- **Tests primero:** `outbox.shared-failure-not-quarantined`; `ws.slow-reader-closed` con un último mensaje que cruza el tope.
+- **Commit:** `fix(worker): 🐛 no apartar eventos si falla la cola entera`
 
 #### F2-T15 · Servidor MCP y tools de lectura
 - [ ] Hecha
@@ -359,6 +365,10 @@ prd: docs/PRD.md
 | 35 | Revisión de F2-T14g (P2): la política de reintentos se aplica a los jobs nuevos; los que ya estuvieran en la cola antes de actualizar conservan la anterior (dos reintentos seguidos). | No hay ninguna instalación con jobs anteriores: el primer despliegue (F0-T22) ya crea las colas así. **Descartado.** | F2-T14g |
 | 36 | Revisión de F2-T14g (P2): si la cola rechaza todos los eventos (un permiso retirado, por ejemplo), cada uno gasta sus intentos y acaba apartado, y `/health` sigue en 200 porque los lotes se confirman. | Cuando falla todo un lote no cuenta como intento de cada evento, y la entrega se da por parada; test que rechaza todos y luego los acepta. | F2-T14o |
 | 37 | Revisión de F2-T14g (P2): Bun mira el tope de memoria de un socket antes de encolar; el mensaje que lo cruza se acepta, y el socket sigue abierto por encima hasta el siguiente envío. | Mirar lo pendiente tras enviar y cortar ahí; test con un último mensaje que cruza el tope. | F2-T14o |
+| 38 | Revisión de F2-T14h (P2): con un servidor anterior, que no dice `hidden` por columna, `board show` y `board watch` pintarían «3 de NaN». | Nada: no hay ningún servidor desplegado ni binario publicado anterior a ese campo. | Descartado |
+| 39 | Revisión de F2-T14h (P2): en un tablero con más tareas de las que se enseñan, mover una al final de su columna con «Mover a» la saca de la lista, y el foco se pierde. | Llevar el foco a un control visible de la columna de destino; caso con un tablero recortado. | F2-T14p |
+| 40 | Revisión de F2-T14h (P2): Alt+↓ sobre la última tarjeta que se enseña no hace nada, aunque la columna siga. | Que el servidor resuelva la siguiente cuando la columna tiene tareas sin enseñar. | F2-T14p |
+| 41 | Revisión de F2-T14h (P2): en `live.e2e.ts`, la relectura que sigue a la suscripción puede gastar la respuesta retocada antes de que llegue el cambio que se comprueba. | Mantener la ruta hasta ver la respuesta con ese cambio. | F2-T14p |
 
 ---
 

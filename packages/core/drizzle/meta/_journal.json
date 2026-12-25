@@ -127,6 +127,13 @@
       "when": 1798172111558,
       "tag": "0017_outbox_retries",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798172470456,
+      "tag": "0018_retire_unused_columns",
+      "breakpoints": true
     }
   ]
 }

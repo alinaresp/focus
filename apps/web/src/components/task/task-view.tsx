@@ -484,8 +484,14 @@ export function TaskView({
         <Description
           value={task.descriptionMd}
           enabled={write}
-          onSave={(descriptionMd) =>
-            save(() => update.mutateAsync({ taskId, changes: { descriptionMd } }))
+          onSave={(descriptionMd, from) =>
+            save(() =>
+              update.mutateAsync({
+                taskId,
+                changes: { descriptionMd },
+                expected: { descriptionMd: from },
+              }),
+            )
           }
         />
 

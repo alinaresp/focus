@@ -140,6 +140,9 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `race.create-subtask-then-transfer` | Transferir el padre mientras se crea una subtarea | La transferencia espera y se la lleva | F1 |
 | `race.trash-and-restore-concurrently` | Papelera y restaurar a la vez | Estado final coherente | F1 |
 | `race.activate-vs-delete-workspace` | Activar un workspace mientras su owner lo borra | El borrado termina, activar responde que no existe y ninguna de las dos se aborta por deadlock | F2 |
+| `race.edit-different-fields` | Dos personas guardan a la vez datos distintos de una tarea | Quedan los dos, con su evento cada uno; si juntos no valen (inicio tras el vencimiento), el segundo se rechaza | F2 |
+| `race.edit-same-description` | Dos personas reescriben a la vez la misma descripción | La segunda recibe el conflicto y no se guarda nada suyo hasta que decide reemplazarla | F2 |
+| `task.list-large-board` | Un tablero con más de 1000 tareas, casi todas en una columna | Ninguna columna con tareas sale vacía; se devuelven 1000, en orden, y cada columna dice cuántas faltan | F2 |
 | `race.property-random-interleaving` | Propiedad: secuencias al azar de operaciones en paralelo | Invariantes (orden total por columna, claves únicas, un evento por cambio) | F1 |
 | `tasks.subtask-single-level` | Crear una subtarea de una subtarea por tRPC, CLI y MCP, o mover el padre bajo otra tarea | Rechazado por el caso de uso y por el trigger | F1 |
 | `dates.today-uses-account-timezone` | Misma tarea vista por cuentas en UTC−6 y UTC+9 al filo de medianoche | Cada una la agrupa según su zona; web, CLI y MCP coinciden | F1 |

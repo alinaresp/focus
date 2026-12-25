@@ -3,7 +3,7 @@
 import { boardChannel } from "@foco/core/realtime-protocol";
 import { Box, render, Text, useInput, useStdin } from "ink";
 import { useSyncExternalStore } from "react";
-import { type BoardContent, boardContent, TRUNCATED } from "./board";
+import { type BoardContent, boardContent, countOf, TRUNCATED } from "./board";
 import { listenTo } from "./channel";
 import { passing } from "./errors";
 import { dueText } from "./fields";
@@ -42,7 +42,7 @@ function Screen(props: {
       {board.columns.map((column) => (
         <Box key={column.columnId} flexDirection="column" marginTop={1}>
           <Text wrap="truncate-end">
-            {plain(column.name)} ({column.tasks.length})
+            {plain(column.name)} ({countOf(column)})
           </Text>
           {column.tasks.map((task) => (
             <Text key={task.taskId} wrap="truncate-end">
