@@ -52,7 +52,17 @@ SH
 #!/usr/bin/env bash
 echo "gh $*" >> calls
 [ "$1 $2" = "pr list" ] && cat fake-pr 2>/dev/null
-exit 0
+# `pr checks` da los del commit que GitHub crea que es el último: aquí, siempre los del anterior en verde.
+# fake-ci: el estado de la CI del commit por el que se pregunta, una línea por consulta.
+case "$*" in
+  "pr view"*) cat fake-head ;;
+  "pr checks"*) echo "checks de GitHub" ;;
+  "api graphql"*"sha=$(git rev-parse HEAD) "*)
+    [ ! -f fake-down ] || { echo "HTTP 502" >&2; exit 1; }
+    head -n 1 fake-ci
+    [ "$(wc -l < fake-ci)" = 1 ] || sed -i 1d fake-ci ;;
+  "api "*) echo "FALLO: pregunta por otro commit" >&2; exit 1 ;;
+esac
 SH
   chmod +x "$repo"/bin/*
   git -C "$repo" init -q -b fase-2/hito-3
@@ -320,6 +330,24 @@ expect "el permiso sirve una vez" 1 "no lo ha autorizado" pr fase-2/hito-3
 task allow-pr fase-2/hito-3; echo https://example.invalid/7 > "$repo/fake-pr"
 expect "un PR abierto a develop se reutiliza" 0 "PR ya abierto" pr fase-2/hito-3
 grep -q "gh pr list --head fase-2/hito-3 --base develop --state open" "$repo/calls" || { echo "FALLO: no filtra el PR" >&2; fails=1; }
+
+# Al actualizar un PR, GitHub sigue dando un momento los checks del commit anterior, o ninguno: solo
+# cuenta lo que dice del commit subido.
+export CI_PAUSE=0
+git -C "$repo" rev-parse HEAD > "$repo/fake-head"
+printf '%s\n' PENDING PENDING FAILURE > "$repo/fake-ci"
+expect "la CI del commit anterior no cuenta como la del subido" 1 "no está en verde" ci fase-2/hito-3
+printf '%s\n' NONE PENDING PENDING SUCCESS > "$repo/fake-ci"
+expect "espera a que GitHub registre los del subido" 0 "CI en verde" ci fase-2/hito-3
+echo NONE > "$repo/fake-ci"
+expect "si no los registra, no hay CI en verde" 1 "no ha registrado" ci fase-2/hito-3
+echo SUCCESS > "$repo/fake-ci"; touch "$repo/fake-down"
+expect "si GitHub no responde, lo dice" 1 "GitHub no responde" ci fase-2/hito-3
+rm "$repo/fake-down"; git -C "$repo" rev-parse HEAD~1 > "$repo/fake-head"
+expect "si el PR está en otro commit, tampoco" 1 "cambió" ci fase-2/hito-3
+git -C "$repo" commit -q --allow-empty -m "sin subir"
+expect "ni vale para commits sin subir" 1 "sin subir" ci fase-2/hito-3
+unset CI_PAUSE
 
 new_repo
 echo 'sleep 60' > "$repo/fake-slow"

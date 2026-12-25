@@ -356,6 +356,12 @@ prd: docs/PRD.md
 - **Tests primero:** los que salgan de la sesión manual.
 - **Commit:** `test(mcp): ✅ cerrar F2 con criterios 2, 3 y 6 y el ataque manual`
 
+#### F2-T19b · La CI que se espera es la del commit subido
+- [x] Hecha
+- **Hace:** lo que se vio al actualizar el PR del hito 3: `scripts/task.sh ci` miraba los checks antes de que GitHub registrara el commit nuevo, así que podía cortarse o dar por buena la CI del anterior. Pregunta por la CI del commit subido, exige que sea el local y comprueba al acabar que el PR sigue en él; si GitHub no responde, lo dice. La hace la sesión principal.
+- **Tests primero:** `repo.task-gate`.
+- **Commit:** `fix(repo): 🐛 esperar a la CI del commit subido`
+
 **Listo cuando:** T14c–T19 marcadas; `mcp.tools-scope-table` coincide con [TRD §10](../TRD.md#10-cli-y-mcp); `scripts/smoke-cli.sh` y el test del MCP real pasan en CI; la checklist de §5 está completa.
 
 ---
@@ -483,6 +489,8 @@ prd: docs/PRD.md
 | 116 | Al repetir la puerta de F2-T19: el caso de `repo.task-gate` que prepara algo tras la foto fallaba a veces, porque lo disparaban dos `git show` a la vez. | Que solo lo haga uno. **Resuelto.** | F2-T19 |
 | 117 | Revisión de F2-T19 (P2): si dos cambios de workspace viejos pudieron pisar al último, se prueba con uno y luego con el otro: si entre las dos pruebas otra pestaña elige el segundo, se lo quita; y si la primera se pierde por la red, no se prueba la segunda. | Mandar todas las candidatas y que el servidor decida en una sola escritura. | F3-T02 |
 | 118 | Revisión de F2-T19 (P3): si una respuesta de la API repitiera el token, el barrido con un token filtrado lo escribiría al fallar; es un token de prueba. | Taparlo en lo que se imprime. | F3-T01 |
+| 119 | Revisión de F2-T19b (P2): `scripts/task.sh ci` aún puede equivocarse en tres casos raros: un check que se relanza justo al terminar, un PR que se actualiza durante la espera (espera también a los del commit nuevo) y un commit local hecho entre dos llamadas de la misma espera. | Consultar solo el commit subido, sin `gh pr checks --watch`, y comparar con el local al recoger el resultado. | F3-T01 |
+| 120 | Revisión de F2-T19b (P3): si GitHub falla en la última consulta, `scripts/task.sh ci` dice que el PR cambió. | Distinguir el error de un cambio real. | F3-T01 |
 
 ---
 
@@ -528,5 +536,6 @@ prd: docs/PRD.md
 |---|---|---|---|---|---|---|
 | DV-F2-01 | 2026-12-23 | Este plan, §0 y §1 | F2 empieza con F1 cerrada, su casilla marcada y `develop` fusionada a `main`. | F2 empieza desde `develop` con F1-T26 hecha y las pruebas del autor pendientes. | Decisión del autor: ver [DV-F1-01 y DV-F1-02](./fase-1.md#9-desvíos). | Ninguno: se cumple al hacerlas. |
 | DV-F2-02 | 2026-12-24 | [ESTANDARES §9](../ESTANDARES.md#ramas-y-pull-requests) | La rama de un hito se crea desde `develop`. | `fase-2/hito-4` sale de la punta de `fase-2/hito-3`. | El PR del hito 3 espera al autor y el hito 4 se apoya en su código. | Ninguno: al fusionar el hito 3, el 4 se rebasa sobre `develop`. |
+| DV-F2-03 | 2026-12-25 | [ESTANDARES §9](../ESTANDARES.md#ramas-y-pull-requests) | Un hito se fusiona a `develop` con rebase, sin commit de fusión. | El PR del hito 3 entró con un commit de fusión, sin los pies obligatorios. | Se eligió así en GitHub al fusionar; quitarlo pediría reescribir `develop`. Los commits de las tareas están intactos. | Ninguno: los siguientes, con rebase. |
 
 Los desvíos de esta fase se numeran `DV-F2-01`, `DV-F2-02`…
