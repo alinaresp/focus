@@ -47,8 +47,11 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `auth.rate-limit-sign-in` | 50 intentos de contraseña seguidos; y 25 desde una IP a un ritmo menor que el límite | 429 tras el límite, por IP y por email; el ritmo menor no se bloquea nunca | F0 |
 | `auth.password-policy` | Contraseñas cortas o filtradas comunes | Rechazadas | F0 |
 | `auth.password-reset-flow` | Pedir recuperación con un email existente y con uno inexistente; usar el enlace dos veces y caducado | Mismo mensaje para ambos emails; el enlace sirve una sola vez y caduca; cambiar la contraseña cierra las demás sesiones | F0 |
+| `auth.password-reset-signs-in-only-verified` | Fijar la contraseña nueva con el email sin verificar | La contraseña cambia, pero no se abre sesión; con el email verificado, sí | F0 |
 | `auth.sign-up-no-email-enumeration` | Registrar un email existente | Misma respuesta que con uno nuevo | F0 |
+| `auth.handle-available-rate-limited` | Preguntar en bucle qué handles están libres | Responde solo libre o en uso y corta con 429 por IP | F0 |
 | `auth.signup-password-needs-mailbox` | Registrar un email ajeno de la lista con una contraseña conocida y que su dueño abra el enlace en su navegador | La cuenta se verifica y entra, pero la contraseña del alta ya no abre la cuenta | F0 |
+| `auth.signup-proof-per-browser` | Dos pestañas del mismo navegador envían el alta a la vez | Las dos proponen la misma prueba del alta: ninguna deja sin contraseña a la otra | F0 |
 | `auth.verify-email-same-origin` | Abrir la API de verificación desde otro sitio, sin navegador o con un escáner | 403; ni verifica ni abre sesión | F0 |
 | `api.mutation-same-origin` | Mutación tRPC con la cookie de sesión desde otro origen (incluido un subdominio hermano), con `Origin: null` o sin `Origin` | 403 sin ejecutarse; solo vale el `Origin` de `APP_URL` | F0 |
 | `auth.list-sessions-without-tokens` | Leer `/api/auth/list-sessions` desde la página (un XSS) para llevarse las sesiones de otros dispositivos | La lista no trae el token de ninguna sesión | F0 |
@@ -72,6 +75,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `auth.accept-invitation-adds-grants` | Aceptar dos invitaciones a recursos distintos | Ambos grants existen | F0 |
 | `auth.transfer-only-to-admin` | Transferir a un member, a un guest o a alguien de otro workspace | Rechazado | F0 |
 | `auth.handle-unique-case-insensitive` | Registrar `@Angel` con `@angel` existente; handles con homógrafos Unicode | Rechazado; solo `[a-z0-9_]` | F0 |
+| `workspace.create-and-land` | Crear el primer workspace con una cuenta de la lista, con una de fuera y con una sin verificar | Solo la primera lo crea; queda activo y se aterriza en su inicio | F0 |
 
 ### 4.2 Permisos (`can`) y escalada
 
@@ -127,6 +131,8 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `race.concurrent-moves-same-slot` | Dos clientes sueltan en la misma posición | Ambas quedan, orden estable, sin claves de orden iguales | F1 |
 | `race.move-and-delete-column-concurrently` | Mover a una columna mientras se borra | La tarea acaba en una columna existente | F1 |
 | `race.transfer-and-move-concurrently` | Transferir y mover a la vez | Un estado final válido y sus eventos coherentes | F1 |
+| `race.create-subtask-while-transferring-parent` | Crear una subtarea mientras su padre se transfiere | El alta espera y nace en el tablero nuevo | F1 |
+| `race.create-subtask-then-transfer` | Transferir el padre mientras se crea una subtarea | La transferencia espera y se la lleva | F1 |
 | `race.trash-and-restore-concurrently` | Papelera y restaurar a la vez | Estado final coherente | F1 |
 | `race.property-random-interleaving` | Propiedad: secuencias al azar de operaciones en paralelo | Invariantes (orden total por columna, claves únicas, un evento por cambio) | F1 |
 | `tasks.subtask-single-level` | Crear una subtarea de una subtarea por tRPC, CLI y MCP, o mover el padre bajo otra tarea | Rechazado por el caso de uso y por el trigger | F1 |
@@ -301,6 +307,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `repo.commit-msg-rejects-invalid` | Mensajes sin gitmoji, con tipo o ámbito inventados, sin cuerpo, sin pies o con `!` sin `BREAKING CHANGE` | El hook `commit-msg` y la CI los rechazan | F0 |
 | `repo.task-gate` | Commitear una tarea sin comprobaciones, con un P1 de Codex, con Codex caído o con el código cambiado después de revisarlo; subir la rama con tareas pendientes, con un secreto o sin `develop` en el remoto; un agente del workflow que falla o debilita los tests | `scripts/task.sh` se niega y no commitea ni sube nada; el workflow se detiene | F2 |
 | `repo.agent-guard` | Un agente intenta commitear, subir, saltarse un hook, escribir siendo de solo lectura o cambiar su propia puerta | El hook lo bloquea; el trabajo normal y la sesión del autor pasan | F2 |
+| `repo.docs-links` | Un documento enlaza a algo que no existe, o anuncia una variable de entorno que nadie lee | El test falla y nombra el enlace o la variable | F2 |
 | `infra.dev-container-non-root` | Crear archivos y procesos en el contenedor `dev` | Todo con uid 1000; nada queda con dueño root en el repo | F0 |
 | `infra.images-non-root` | Inspeccionar las imágenes de web, worker y migrate | Usuario sin privilegios, sin herramientas de compilación ni `.env` dentro | F0 |
 | `lint.a11y-violations-fail` | Componente de prueba con `onClick` en un `div`, imagen sin `alt` y hook condicional | `bun lint` falla con salida 1 | F0 |
@@ -313,6 +320,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `ui.sign-in-again-keeps-draft` | La sesión se cierra con un borrador abierto; se vuelve a entrar con la misma cuenta y con otra | Con la misma, el borrador sigue y se guarda; con otra, la página se recarga y no enseña lo de la anterior | F1 |
 | `mobile.reference-devices` | Entrar, crear, abrir y mover una tarea en un Pixel 7 (Chromium) y un iPhone SE (WebKit) | Todo funciona, sin controles pequeños ni desbordamiento horizontal | F1 |
 | `mobile.touch-targets-min-size` | Medir todos los controles a 375 px | Ninguno por debajo del mínimo del sistema de diseño | F1 |
+| `a11y.touch-targets` | Medir botones e inputs de las pantallas de cuenta a 375 y 1024 px | Ninguno baja de 44 px de alto | F0 |
 | `can.guest-people-list-limited` | Guest pide asignables o mencionables de un recurso compartido y de uno ajeno | Solo personas con acceso a ese recurso, sin emails; el ajeno no existe | F3 |
 | `fields.type-tampering` | Valor de campo personalizado con tipo erróneo, opción inexistente o definición de otro proyecto | Rechazado; definición ajena no existe | F4 |
 | `calendar.drag-without-permission` | Guest `view` arrastra una tarea en el calendario o el gantt | Sin cambios; la tarjeta vuelve a su sitio | F4 |

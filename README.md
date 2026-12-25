@@ -2,7 +2,7 @@
 
 Gestor de proyectos y tareas con **Kanban en tiempo real**, **Pomodoro ligado a tareas** y un **CLI y servidor MCP** para operar el tablero desde la terminal o desde un asistente de IA, con claves de tarea dictables como `FOC-42`.
 
-> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)), y las sesiones de foco con estadísticas (fase 2, en curso). Todavía no están el CLI `foco` ni el servidor MCP. El stack y sus decisiones, en el [TRD](docs/TRD.md).
+> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)); y, de la fase 2, en curso, las sesiones de foco con estadísticas, los tokens personales y el CLI `foco`. Todavía no están el servidor MCP ni el primer despliegue en producción, y no hay ninguna release con los binarios. El stack y sus decisiones, en el [TRD](docs/TRD.md).
 
 ## Documentos
 
@@ -80,23 +80,22 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | Comando | Qué hace |
 |---|---|
 | `bun run dev` | Web y worker en modo desarrollo |
-| `bun run build` | Build de producción de web y worker |
+| `bun run build` | Build de producción de la web. El worker no se compila: Bun ejecuta su TypeScript |
 | `bun run typecheck` | TypeScript en todo el monorepo |
 | `bun lint` | Lint (accesibilidad, hooks, Next, texto literal) |
 | `bun fmt` · `bun fmt --check` | Formatear · comprobar formato |
-| `bun run test` | Tests de dominio, API y worker (con `--timeout 30000` por PGlite; `bunfig.toml` no admite ese ajuste) |
+| `bun run test` | Tests de todo el monorepo: dominio, API, worker, CLI, web y scripts (con `--timeout 30000` por PGlite; `bunfig.toml` no admite ese ajuste) |
 | `docker compose -f compose.dev.yml --profile e2e run --build --rm e2e` | E2E, lanzados **desde el equipo** (no desde `dev`): el servicio `e2e` (Playwright + Bun) ejecuta `bun run test:e2e`, que crea una base efímera, construye la web, la arranca con `FOCO_ENV=test` y con `FOCO_ENV=production` y corre Playwright contra ellas ([TRD D35](docs/TRD.md#15-decisiones)) |
 | `bun run db:generate` · `bun run db:migrate` | Generar y aplicar migraciones de Drizzle |
 | `bun run db:auth-schema` | Regenera las tablas de Better Auth en `packages/core/src/db/schema/auth.generated.ts` (ignorado por git) para trasladar a mano a `auth.ts` lo que cambie |
 | `bun run db:seed` | Cuenta demo y workspace `FOC` con ejemplos (se niega en producción o contra una base o web no locales) |
-| `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` (desde F2) |
+| `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` |
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
 | `scripts/ci.sh <comprobación>` | Una comprobación de la CI tal como la corre GitHub Actions, **desde el equipo** (necesita Docker): `prepare` primero; luego `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets`, `e2e`, `images` o `commits` (con `CI_BASE`) |
 | `scripts/task.sh <paso> [tarea o rama]` | La puerta del [ciclo de una tarea](docs/plan/README.md#con-el-workflow), **desde el equipo**: `status`, `red`, `tests-changed`, `check`, `e2e`, `review`, `commit`, `allow-pr`, `pr`, `ci` y `stop`. Si sale con 75, sigue en marcha: se repite la misma orden |
 | `scripts/ci.test.sh` | Prueba la CI en un clon completo en `.ci-test/`, **desde el equipo**: todas pasan en limpio y cada una falla con un fallo plantado de su tipo (lento) |
 | `scripts/restore.test.sh` | `ops.restore-roundtrip`, **desde el equipo** (necesita Docker): copia la base y los adjuntos de una instalación de prueba, los cambia o los borra, y comprueba que `scripts/restore.sh` los deja idénticos a la copia; con una copia rota no cambia nada |
 | `scripts/check-images.sh` | Construye las imágenes de producción y arranca `compose.coolify.yml` con un Postgres de prueba, **desde el equipo** (necesita Docker): usuario sin privilegios, sin `.env` ni herramientas de compilación, salida con 1 si falta una variable, `migrate` antes de web y worker y `/api/health` en 200 |
-| `scripts/smoke-cli.sh` | Flujo completo con el binario contra una instancia efímera (desde F2) |
 
 Los hooks de git (lefthook) ejecutan `bun lint --staged` y `bun fmt --staged` antes de cada commit.
 
@@ -108,11 +107,9 @@ foco workspace use FOC
 foco task list --mine --due today
 foco pomodoro start --task FOC-42 --wait
 foco board watch Desarrollo
-
-claude mcp add foco -- foco mcp       # Claude Code usa las tools de Foco
 ```
 
-Los binarios para Linux, macOS y Windows se publican en cada release desde CI (un job por sistema operativo). `board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
+`foco mcp`, para que un asistente como Claude use las mismas operaciones, llega en F2-T15. Los binarios para Linux, macOS y Windows se adjuntan a cada release desde CI (un job por sistema operativo); mientras no haya ninguna, el del sistema actual sale de `bun run cli:build`. `board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
 
 ## Variables de entorno
 
@@ -131,10 +128,9 @@ Lista única. Se validan al arrancar: si falta una obligatoria, el servicio no a
 | `WS_PATH` | worker | No | Prefijo del WebSocket (`/ws`); `/` si el proxy recorta el prefijo |
 | `WORKER_URL` | web | No | URL interna del worker para la salud agregada de `/api/health` (`http://localhost:3001`; en Coolify, `http://worker:3001`) |
 | `WS_PUBLIC_URL` | web | No | URL del WebSocket que usa el navegador. Por defecto, `/ws` en el mismo origen (como en Coolify); en desarrollo, `ws://localhost:3001/ws`, porque web y worker escuchan en puertos distintos y Next no reenvía WebSockets |
-| `ATTACHMENTS_DIR` | web, worker | No | Directorio de adjuntos (`/data/attachments`) |
-| `ATTACHMENTS_QUOTA_MB` | web | No | Cuota por workspace (2048) |
+| `ATTACHMENTS_DIR` | web, worker | No | Directorio de adjuntos (`/data/attachments`). Los adjuntos llegan en F3; hasta entonces está vacío |
+| `ATTACHMENTS_QUOTA_MB` | web | No | Cuota por workspace (2048), desde F3 |
 | `LOG_LEVEL` | todos | No | `info` por defecto |
-| `SENTRY_DSN` | web, worker | No | Activa Sentry |
 
 Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WORKSPACE` sustituyen la configuración guardada por `foco auth login` y `foco workspace use`. El token guardado solo se envía a la dirección con la que se guardó: con otra `FOCO_URL` hace falta también `FOCO_TOKEN`. La dirección debe ser `https://`, salvo en el propio equipo.
 
@@ -157,7 +153,7 @@ Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una 
 7. Primer despliegue: el servicio `migrate` aplica las migraciones y termina; `web` y `worker` esperan a que termine bien (hipótesis H10 del TRD: comprobada en Docker Compose con `scripts/check-images.sh`; en Coolify se verifica en el primer despliegue, F0-T22). `migrate` lleva `exclude_from_hc`, que Coolify entiende y Docker Compose no: no cuenta para la salud de la aplicación.
 8. Comprueba `https://<dominio>/api/health`: debe responder 200 con base y worker activos.
 
-Coolify vigila `/api/health?scope=self` en la web y `/health` en el worker, y reinicia el que falle.
+Coolify vigila `/api/health?scope=self` en la web y `/health` en el worker: a uno que falla deja de mandarle tráfico. Según su documentación no lo reinicia por eso; lo que reinicia solo un contenedor que termina es `restart: unless-stopped`.
 
 ## Copias de seguridad
 
@@ -178,4 +174,4 @@ Las dos copias quedan en el servidor; para tenerlas fuera de él, Coolify puede 
 
 ## Licencia
 
-Pendiente de decidir antes de publicar el repositorio.
+[MIT](LICENSE).

@@ -100,7 +100,6 @@ const app = {
   RESEND_API_KEY: fromEnv(str(512).optional()),
   ATTACHMENTS_DIR: fromEnv(str(1024).default("/data/attachments")),
   LOG_LEVEL: fromEnv(z.enum(LOG_LEVELS).default("info")),
-  SENTRY_DSN: fromEnv(url(/^https?$/).optional()),
 };
 
 const schemas = {

@@ -5,8 +5,8 @@ tipo: prd
 
 # PRD — Foco
 
-**Producto:** Foco · **Alcance:** fases F0 a F5 · **Última actualización:** 2026-12-21
-**Estado:** fuente única normativa de producto. Código entregado: F0, hito 1 (repositorio y entorno).
+**Producto:** Foco · **Alcance:** fases F0 a F5 · **Última actualización:** 2026-12-24
+**Estado:** fuente única normativa de producto. Qué está construido, en el [README](../README.md); qué fase está cerrada, en §22.
 
 > **Enmienda de formato (2026-12-21):** el PRD adopta la estructura de documento normativo: objetivos con identificador y métrica, reglas por área con su fase, criterios de aceptación, checklist de salida y tabla de decisiones de producto (`DP`). Las reglas no cambian, salvo la que añade DP-18 (papelera mínima en F1).
 
@@ -171,7 +171,7 @@ Recorridos: [FLUJO §1 a §5](./FLUJO.md#f0--acceso).
 2. Solo se registran los emails de la lista permitida de la instancia o con una invitación pendiente y no caducada; el resto recibe el mismo mensaje neutro que un registro correcto (DP-01, DP-13). *(F0)*
 3. Ninguna respuesta revela si un email tiene cuenta: registro y recuperación de contraseña responden siempre lo mismo. *(F0)*
 4. Mientras el email no está verificado, cualquier ruta lleva a verificar, con reenvío limitado a uno por minuto. *(F0)*
-5. Recuperar contraseña: el enlace sirve una vez y caduca a la hora; fijar la contraseña nueva cierra las demás sesiones. *(F0)*
+5. Recuperar contraseña: el enlace sirve una vez y caduca a la hora; fijar la contraseña nueva cierra las demás sesiones *(F0)* y revoca los tokens personales (DP-21) *(F2)*.
 6. Los emails de cuenta (verificación, invitación, recuperación, transferencia de propiedad) no son notificaciones: se envían siempre. *(F0)*
 
 ### 6.2. Workspaces
@@ -264,6 +264,7 @@ Recorridos: [FLUJO §12](./FLUJO.md#12-foco-en-la-web).
 4. Aviso al terminar: sonido y notificación del navegador si la pestaña está abierta; campana y notificación del sistema en el CLI. *(F2)*
 5. Estadísticas por cuenta en todos sus workspaces, con filtros por workspace, tarea y rango de fechas, y exportación CSV. Solo muestran lo que la cuenta todavía puede ver. *(F2)*
 6. Disponible desde web, CLI y MCP. *(F2)*
+7. Las sesiones son privadas: ningún otro, tampoco quien administra el workspace, ve quién está en foco ni en qué. De una tarea se ve su tiempo dedicado total (DP-20). *(F2)*
 
 Cálculo: [TRD §11](./TRD.md#11-foco).
 
@@ -313,7 +314,7 @@ Recorridos: [FLUJO §13 a §15](./FLUJO.md#13-token-personal). Comandos y tools:
 
 | Capacidad | Web | CLI | MCP |
 |---|---|---|---|
-| Workspaces, proyectos, carpetas, tableros | Completo | Listar y elegir activo; crear proyecto | Listar (incluidas carpetas) |
+| Workspaces, proyectos, carpetas, tableros | Completo | Listar y elegir activo; crear proyecto, carpeta y tablero (DP-22) | Listar (incluidas carpetas); crear carpeta y tablero (DP-22) |
 | Tareas: crear, editar, mover, transferir, papelera, asignar, tags, checklists | Completo | Completo | Completo |
 | Comentarios | Completo | Listar y crear | Listar y crear |
 | Foco: sesiones, ajustes, estadísticas | Completo | Completo | Completo |
@@ -414,7 +415,7 @@ Cada criterio tiene sus tests en el catálogo (§21).
 
 | Riesgo | Mitigación |
 |---|---|
-| El alcance total tarda demasiado y el proyecto se abandona. | Cada fase es entregable y demostrable. Al cerrar F2 ya existen los tres diferenciadores. Cada fase fija un plazo al empezar. |
+| El alcance total tarda demasiado y el proyecto se abandona. | Cada fase es entregable y demostrable. Al cerrar F2 ya existen los tres diferenciadores. ~~Cada fase fija un plazo al empezar.~~ Ninguna lo fijó: el avance se ve en los planes, tarea a tarea (2026-12-24). |
 | Herramientas muy recientes (las versiones de Bun y TypeScript del TRD) cambian o fallan. | Cada elección del TRD tiene una salida probada; los spikes de diciembre de 2026 validaron el camino principal. |
 | Un token filtrado expone datos. | Scopes, caducidad, revocación, prefijo detectable por escáneres de secretos, sin capacidad administrativa ni de purga. |
 | Contenido de tareas usado para inyectar instrucciones en el asistente. | Las tools devuelven el contenido escrito por personas delimitado y marcado como datos; batería adversarial propia. |
@@ -452,9 +453,9 @@ Un fallo encontrado a mano se convierte en test antes de corregirse ([TESTING-AD
 
 Una fase está cerrada cuando su tarea de cierre lo está ([plan](./plan/README.md#cierre-de-un-hito-y-de-una-fase)) y su casilla aquí se marca.
 
-- [ ] **F0.** Registro, invitación y despliegue funcionando; todos los tests F0 en verde; hipótesis H1–H7 y H10 resueltas en el TRD. _Hito 1 (repositorio y entorno) hecho._
-- [ ] **F1.** C1, C4 y C5 verificados; papelera mínima (DP-18); prueba en un teléfono real.
-- [ ] **F2.** C2, C3 y C6 verificados; los tres diferenciadores completos.
+- [ ] **F0.** Registro, invitación y despliegue funcionando; todos los tests F0 en verde; hipótesis H1–H7 y H10 resueltas en el TRD. _Falta el despliegue en Coolify (F0-T22), con H10._
+- [ ] **F1.** C1, C4 y C5 verificados; papelera mínima (DP-18); prueba en un teléfono real. _Faltan las dos pruebas del autor: el teléfono real y la persona externa de C5._
+- [ ] **F2.** C2, C3 y C6 verificados; los tres diferenciadores completos. _Falta el servidor MCP y el cierre ([plan](./plan/fase-2.md))._
 - [ ] **F3.** Historia H4 de punta a punta.
 - [ ] **F4.** Alcance completo; F5 decidida.
 
@@ -485,3 +486,7 @@ Cada decisión con su fecha y motivo. Cambiar una es tachar la entrada y añadir
 | DP-17 | 2026-12-20 | Los proyectos no se borran, se archivan; tableros y carpetas solo se borran vacíos. | Ninguna tarea se pierde por borrar su contenedor. | D27 |
 | DP-18 | 2026-12-21 | Vista de papelera mínima en F1 (lista y "Restaurar"); purga y "Eliminar para siempre" en F3. | Sin vista, una tarea enviada sin querer es inalcanzable si no se recuerda su clave. | — |
 | DP-19 | 2026-12-22 | "Mis tareas" añade el grupo "Más adelante" (vence después de este domingo) y oculta lo terminado (columnas de categoría hecha o cerrada). | Nada asignado y pendiente queda fuera de `/me`, y lo hecho no ocupa sitio en "Vencidas". | Solo los cuatro grupos; mostrar lo terminado en su grupo. |
+| DP-20 | 2026-12-24 | Las sesiones de foco son privadas: el aviso en tiempo real llega solo a los dispositivos de la propia cuenta; los demás ven el tiempo total de la tarea. | Decisión del autor: cumple lo que ya decía el TRD §11 y el código no hacía. | §8, §11 |
+| DP-21 | 2026-12-24 | Restablecer la contraseña revoca también los tokens personales. | Decisión del autor: si se restablece porque robaron la cuenta, nadie conserva acceso. | §9 |
+| DP-22 | 2026-12-24 | El CLI y el MCP crean carpetas y tableros, y renombran y borran checklists e ítems. | Decisión del autor: §5.7 y §16 ya lo prometían, y un proyecto creado en la terminal nacía sin tablero. | §10 |
+| DP-23 | 2026-12-24 | Licencia MIT. | Decisión del autor: es un portafolio de código abierto (§2.2) y sin licencia nadie puede reutilizarlo. | — |

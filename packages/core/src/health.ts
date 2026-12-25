@@ -1,5 +1,5 @@
 // Salud de los procesos (TRD §13, D18). Coolify vigila `/api/health?scope=self` en la web (web y
-// base) y `/health` en el worker, y reinicia el que falle; `/api/health` agrega ambos para el smoke
+// base) y `/health` en el worker, y no manda tráfico al que falle; `/api/health` agrega ambos para el smoke
 // y el README. La respuesta no lleva detalles de errores: solo qué parte falla.
 import { sql } from "drizzle-orm";
 import { Pool, type QueryConfig } from "pg";

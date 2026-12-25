@@ -188,14 +188,12 @@ describe("valores", () => {
   test("las opcionales vacías (VAR= en un .env) se aceptan y toman su valor por defecto", () => {
     const env = loadEnv("worker", {
       ...base,
-      SENTRY_DSN: "",
       RESEND_API_KEY: "",
       WS_PATH: "",
       WORKER_PORT: "",
       LOG_LEVEL: "",
       ATTACHMENTS_DIR: "",
     });
-    expect(env.SENTRY_DSN).toBeUndefined();
     expect(env.RESEND_API_KEY).toBeUndefined();
     expect(env.WS_PATH).toBe("/ws");
     expect(env.WORKER_PORT).toBe(3001);
