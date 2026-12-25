@@ -5,14 +5,13 @@ import {
   MAX_SESSION_MINUTES,
 } from "@foco/core/focus-forms";
 import { type Command, Option } from "commander";
-import { clockText, durationText, type FocusSession, type FocusState } from "../clock";
+import { clockText, durationText, type FocusState } from "../clock";
 import { kindName, sessionTitle, watch } from "../countdown";
 import { CliError, EXIT } from "../errors";
+import { closed, focusRange, focusStatus, startFocus, stopFocus } from "../focus-operations";
 import type { Io } from "../io";
 import { json, plain, table } from "../output";
-import { workspaceIdOf } from "../refs";
-import { openSession, type Outputs, parseKey, type Session } from "../session";
-import { noTask } from "../task-ref";
+import { openSession, type Outputs, type Session } from "../session";
 
 /** Un número entero entre límites, como opción. */
 const integer =
@@ -25,9 +24,6 @@ const integer =
 const minutes = (name: string) => integer(name, MAX_SESSION_MINUTES);
 const onOff = (flags: string, description: string) =>
   new Option(flags, description).choices(["on", "off"]);
-
-const noSession = () =>
-  new CliError(EXIT.notFound, "No hay ninguna sesión en marcha.", "no_focus_session");
 
 function described(state: FocusState): string {
   const { session, next } = state;
@@ -42,17 +38,9 @@ function described(state: FocusState): string {
 const stepText = ({ kind, minutes: length }: FocusState["next"]) =>
   `${kind === "focus" ? "un foco" : "un descanso"} de ${length} min`;
 
-/** Una sesión que acabó, con los minutos y la tarea que dice el servidor: el acceso a ella pudo
- * perderse mientras tanto. */
-function closed({ id, kind, plannedMinutes }: FocusSession, { ended }: FocusState) {
-  const known = ended?.id === id ? ended : null;
-  return { id, kind, plannedMinutes, elapsedMs: known?.ms ?? null, task: known?.task ?? null };
-}
-
 export function pomodoroCommands(program: Command, io: Io, asJson: () => boolean): void {
   const print = (value: unknown, text: () => string) => io.out(asJson() ? json(value) : text());
   const pomodoro = program.command("pomodoro").description("Tu sesión de foco y tus descansos");
-  const status = (session: Session) => session.focus((api) => api.focus.status.query());
 
   /** Espera a que termine y avisa. Tras un foco sigue con su descanso, si empieza solo o se quiere. */
   async function waitFor(session: Session, first: FocusState): Promise<void> {
@@ -129,16 +117,11 @@ export function pomodoroCommands(program: Command, io: Io, asJson: () => boolean
     .option("--wait", "espera a que termine y avisa con campana y notificación")
     .action(async (options: { task?: string; minutes?: number; break?: true; wait?: true }) => {
       const session = await openSession(io);
-      const { task, minutes: length } = options;
-      const state = await session.focus(
-        (api) =>
-          api.focus.start.mutate({
-            kind: options.break === true ? "break" : "focus",
-            ...(task === undefined ? {} : { taskId: task }),
-            ...(length === undefined ? {} : { minutes: length }),
-          }),
-        task === undefined ? {} : { missing: noTask(task), alsoRead: true },
-      );
+      const state = await startFocus(session, {
+        kind: options.break === true ? "break" : "focus",
+        task: options.task,
+        minutes: options.minutes,
+      });
       if (options.wait === true) await waitFor(session, state);
       else print(state, () => described(state));
     });
@@ -162,20 +145,12 @@ export function pomodoroCommands(program: Command, io: Io, asJson: () => boolean
     .description("Termina la sesión y cuenta sus minutos reales")
     .option("--discard", "la anula: no cuenta nada")
     .action(async (options: { discard?: true }) => {
-      const session = await openSession(io);
-      // Se detiene la que se ha visto: si entre medias empieza otra, esa no se toca.
-      const { session: active } = await status(session);
-      if (active === null) throw noSession();
-      const target = { sessionId: active.id };
-      const discard = options.discard === true;
-      const state = await session.focus((api) =>
-        discard ? api.focus.discard.mutate(target) : api.focus.stop.mutate(target),
-      );
+      const { active, result } = await stopFocus(await openSession(io), options.discard === true);
+      const { discarded, session: ended, now: state } = result;
       const name = kindName(active.kind);
-      const ended = closed(active, state);
-      print({ discarded: discard, session: ended, now: state }, () =>
+      print(result, () =>
         [
-          discard
+          discarded
             ? `✔ ${name} descartado: no cuenta.\n`
             : `✔ ${name} terminado: ${durationText(ended.elapsedMs ?? active.elapsedMs)}.\n`,
           state.session === null ? "" : `● Ya ha empezado: ${sessionTitle(state.session)}\n`,
@@ -188,7 +163,7 @@ export function pomodoroCommands(program: Command, io: Io, asJson: () => boolean
     .option("--watch", "la sigue hasta que termina")
     .action(async (options: { watch?: true }) => {
       const session = await openSession(io);
-      const state = await status(session);
+      const state = await focusStatus(session);
       if (options.watch === true && state.session !== null) await waitFor(session, state);
       else print(state, () => described(state));
     });
@@ -213,21 +188,12 @@ export function pomodoroCommands(program: Command, io: Io, asJson: () => boolean
         task?: string;
         csv?: true;
       }) => {
-        const opened = await openSession(io);
-        const { from, to, task } = options;
-        const session =
-          options.workspace === undefined ? opened : opened.within(parseKey(options.workspace));
-        const workspaceId = options.workspace === undefined ? null : await workspaceIdOf(session);
-        const range = {
-          ...(options.day === true ? { days: 1 } : options.week === true ? { days: 7 } : {}),
-          ...(from === undefined ? {} : { from }),
-          ...(to === undefined ? {} : { to }),
-          ...(workspaceId === null ? {} : { workspaceId }),
-          ...(task === undefined ? {} : { taskId: task }),
-        };
-        const context =
-          task === undefined ? {} : { missing: noTask(task), alsoRead: true as const };
-        if (options.csv === true) {
+        const { day, week, csv: asCsv, ...rest } = options;
+        const { session, range, context } = await focusRange(await openSession(io), {
+          ...rest,
+          days: day === true ? 1 : week === true ? 7 : undefined,
+        });
+        if (asCsv === true) {
           const { csv } = await session.focus((api) => api.focus.export.query(range), context);
           io.out(csv);
           return;

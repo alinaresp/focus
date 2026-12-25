@@ -120,25 +120,34 @@ export async function trashRows(session: Session) {
   return { tasks, timeZone };
 }
 
-/** Mis tareas enteras: cada grupo llega por páginas. */
-async function mine(session: Session, workspaceId: string, due: DueChoice | undefined) {
+type MinePage = Outputs["tasks"]["mine"];
+type Mine = { task: MinePage["groups"]["today"][number]; people: MinePage["people"] };
+
+/** Da a `take` mis tareas según se leen: cada grupo llega por páginas. No pide otra página si ya hay
+ * bastantes (`enough`), y entonces devuelve `true`. */
+async function mine(
+  session: Session,
+  { workspaceId, due }: { workspaceId: string; due: DueChoice | undefined },
+  take: (found: Mine[]) => void,
+  enough: () => boolean,
+): Promise<boolean> {
   const first = await session.read((api) =>
     api.tasks.mine.query({ workspaceId, ...(due === undefined ? {} : { group: due }) }),
   );
-  const found: { task: (typeof first.groups)["today"][number]; people: typeof first.people }[] = [];
   for (const group of ["overdue", "today", "week", "later", "none"] as const) {
     let page = first;
     let seen = 0;
     for (;;) {
       const { people } = page;
-      found.push(...page.groups[group].map((task) => ({ task, people })));
+      take(page.groups[group].map((task) => ({ task, people })));
       seen += page.groups[group].length;
       if (!page.more[group]) break;
+      if (enough()) return true;
       const offset = seen;
       page = await session.read((api) => api.tasks.mine.query({ workspaceId, group, offset }));
     }
   }
-  return found;
+  return false;
 }
 
 export interface TaskFilters {
@@ -149,8 +158,15 @@ export interface TaskFilters {
   project?: string | undefined;
 }
 
-/** Las tareas que cumplen los filtros; `truncated` si alguna no cabía en lo que da el servidor. */
-export async function taskRows(session: Session, options: TaskFilters) {
+/**
+ * Las tareas que cumplen los filtros; `truncated` si alguna no cabía en lo que da el servidor o si se
+ * dejó de leer al pasar de `most`.
+ */
+export async function taskRows(
+  session: Session,
+  options: TaskFilters,
+  most = Number.POSITIVE_INFINITY,
+) {
   const structure = await structureOf(session);
   const project =
     options.project === undefined ? undefined : listedProject(structure, options.project);
@@ -167,26 +183,35 @@ export async function taskRows(session: Session, options: TaskFilters) {
   const isWanted = (id: string | null, name: string) =>
     wanted === undefined || id === wanted.trim() || same(name) === same(wanted);
 
-  let rows: Row[] = [];
+  const rows: Row[] = [];
+  const enough = () => rows.length > most;
   let truncated = false;
   if (options.mine === true) {
-    const found = await mine(session, structure.workspaceId, options.due);
     const everywhere = project === undefined && chosen === undefined;
-    rows = found
-      .filter(
+    const take = (page: Mine[]) => {
+      const found = page.filter(
         ({ task: { boardId, columnId, columnName } }) =>
           (everywhere || within.some((board) => board.boardId === boardId)) &&
           isWanted(columnId, columnName),
-      )
-      .map(({ task: item, people }) =>
-        rowOf(item, people, {
-          column: item.columnName,
-          board: live.find((board) => board.boardId === item.boardId),
-        }),
       );
+      rows.push(
+        ...found.map(({ task: item, people }) =>
+          rowOf(item, people, {
+            column: item.columnName,
+            board: live.find((board) => board.boardId === item.boardId),
+          }),
+        ),
+      );
+    };
+    const { workspaceId } = structure;
+    truncated = await mine(session, { workspaceId, due: options.due }, take, enough);
   } else {
     // De cuatro en cuatro: un workspace con muchos tableros no agota el cupo de golpe.
     for (let i = 0; i < within.length; i += 4) {
+      if (enough()) {
+        truncated = true;
+        break;
+      }
       const lists = await Promise.all(
         within.slice(i, i + 4).map(async (board) => {
           const ask = (columnIds: string[]) =>

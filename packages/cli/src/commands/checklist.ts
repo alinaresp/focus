@@ -2,29 +2,22 @@
 import type { Command } from "commander";
 import { CliError, EXIT } from "../errors";
 import type { Io } from "../io";
+import {
+  addChecklist,
+  addChecklistItem,
+  deleteChecklist,
+  deleteChecklistItem,
+  renameChecklist,
+  renameChecklistItem,
+  toggleChecklistItem,
+} from "../operations";
 import { json, plain } from "../output";
-import { pick, quoted } from "../refs";
-import { editable, REF, type Task } from "../task-ref";
+import { quoted } from "../refs";
+import { openSession } from "../session";
+import { REF } from "../task-ref";
 
 const LIST = "su nombre o su id";
 const ITEM = "su texto o su id";
-
-const listBy = (task: Task, typed: string) =>
-  pick(
-    task.checklists,
-    typed,
-    "la checklist",
-    (list) => ({ id: list.checklistId, name: list.name }),
-    { list: true },
-  );
-/** Con dos iguales se dicen los ids: el nombre de su checklist también puede repetirse. */
-const itemBy = (task: Task, typed: string) =>
-  pick(
-    task.checklists.flatMap(({ items }) => items),
-    typed,
-    "el ítem",
-    (one) => ({ id: one.itemId, name: one.text }),
-  );
 
 export function checklistCommands(program: Command, io: Io, asJson: () => boolean): void {
   const print = (value: unknown, text: () => string) => io.out(asJson() ? json(value) : text());
@@ -36,11 +29,8 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
     .argument("<tarea>", REF)
     .argument("<título>", "nombre de la checklist")
     .action(async (ref: string, name: string) => {
-      const { session, found } = await editable(io, ref);
-      const made = await session.write((api) =>
-        api.checklists.create.mutate({ taskId: found.taskId, name }),
-      );
-      print({ key: found.key, ...made }, () => `✔ ${found.key}: checklist ${quoted(name)}\n`);
+      const made = await addChecklist(await openSession(io), ref, name);
+      print(made, () => `✔ ${made.key}: checklist ${quoted(name)}\n`);
     });
 
   checklist
@@ -50,15 +40,8 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
     .argument("<checklist>", LIST)
     .argument("<título>", "el nombre nuevo")
     .action(async (ref: string, typed: string, name: string) => {
-      const { session, found } = await editable(io, ref);
-      const { checklistId } = listBy(found, typed);
-      await session.write((api) =>
-        api.checklists.rename.mutate({ taskId: found.taskId, checklistId, name }),
-      );
-      print(
-        { key: found.key, checklistId, name },
-        () => `✔ ${found.key}: checklist ${quoted(name)}\n`,
-      );
+      const now = await renameChecklist(await openSession(io), ref, typed, name);
+      print(now, () => `✔ ${now.key}: checklist ${quoted(name)}\n`);
     });
   checklist
     .command("delete")
@@ -67,28 +50,20 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
     .argument("<checklist>", LIST)
     .option("--yes", "sin preguntar, aunque tenga ítems")
     .action(async (ref: string, typed: string, options: { yes?: boolean }) => {
-      const { session, found } = await editable(io, ref);
-      const { checklistId, name, items } = listBy(found, typed);
-      const what = `${quoted(name)}, con ${items.length === 1 ? "su ítem" : `sus ${items.length} ítems`}`;
-      if (items.length > 0 && options.yes !== true) {
-        if (!io.interactive) {
-          throw new CliError(
-            EXIT.usage,
-            `Se borraría ${what}. Repite con --yes si es lo que quieres.`,
-            "confirmation_required",
-          );
-        }
-        if (!(await io.confirm(`¿Borrar ${what}?`))) {
-          print({ key: found.key, checklistId, deleted: false }, () => "No se ha borrado nada.\n");
-          return;
-        }
-      }
-      await session.write((api) =>
-        api.checklists.delete.mutate({ taskId: found.taskId, checklistId }),
-      );
-      print(
-        { key: found.key, checklistId, deleted: true },
-        () => `✔ ${found.key}: checklist ${quoted(name)} borrada\n`,
+      const gone = await deleteChecklist(await openSession(io), ref, typed, async (list) => {
+        if (options.yes === true) return true;
+        const what = `${quoted(list.name)}, con ${list.items === 1 ? "su ítem" : `sus ${list.items} ítems`}`;
+        if (io.interactive) return io.confirm(`¿Borrar ${what}?`);
+        throw new CliError(
+          EXIT.usage,
+          `Se borraría ${what}. Repite con --yes si es lo que quieres.`,
+          "confirmation_required",
+        );
+      });
+      print(gone, () =>
+        gone.deleted
+          ? `✔ ${gone.key}: checklist ${quoted(gone.name)} borrada\n`
+          : "No se ha borrado nada.\n",
       );
     });
 
@@ -100,12 +75,8 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
     .argument("<checklist>", LIST)
     .argument("<texto>", "lo que hay que hacer")
     .action(async (ref: string, typed: string, text: string) => {
-      const { session, found } = await editable(io, ref);
-      const { checklistId, name } = listBy(found, typed);
-      const made = await session.write((api) =>
-        api.checklists.addItem.mutate({ taskId: found.taskId, checklistId, text }),
-      );
-      print({ key: found.key, ...made }, () => `✔ ${found.key} · ${plain(name)}: ${plain(text)}\n`);
+      const made = await addChecklistItem(await openSession(io), ref, typed, text);
+      print(made, () => `✔ ${made.key} · ${plain(made.checklist)}: ${plain(text)}\n`);
     });
   item
     .command("toggle")
@@ -113,16 +84,7 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
     .argument("<tarea>", REF)
     .argument("<ítem>", ITEM)
     .action(async (ref: string, typed: string) => {
-      const { session, found } = await editable(io, ref);
-      const { itemId, text, done } = itemBy(found, typed);
-      // Se manda cómo debe quedar, no «lo contrario»: si dos lo marcan a la vez, queda marcado.
-      await session.write((api) =>
-        api.checklists.updateItem.mutate({ taskId: found.taskId, itemId, done: !done }),
-      );
-      print(
-        { key: found.key, itemId, done: !done },
-        () => `✔ ${found.key}: [${done ? " " : "x"}] ${plain(text)}\n`,
-      );
+      print(...lineOf(await toggleChecklistItem(await openSession(io), ref, typed)));
     });
   item
     .command("rename")
@@ -131,15 +93,7 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
     .argument("<ítem>", ITEM)
     .argument("<texto>", "el texto nuevo")
     .action(async (ref: string, typed: string, text: string) => {
-      const { session, found } = await editable(io, ref);
-      const { itemId, done } = itemBy(found, typed);
-      await session.write((api) =>
-        api.checklists.updateItem.mutate({ taskId: found.taskId, itemId, text }),
-      );
-      print(
-        { key: found.key, itemId, text },
-        () => `✔ ${found.key}: [${done ? "x" : " "}] ${plain(text)}\n`,
-      );
+      print(...lineOf(await renameChecklistItem(await openSession(io), ref, typed, text)));
     });
   item
     .command("delete")
@@ -147,14 +101,11 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
     .argument("<tarea>", REF)
     .argument("<ítem>", ITEM)
     .action(async (ref: string, typed: string) => {
-      const { session, found } = await editable(io, ref);
-      const { itemId, text } = itemBy(found, typed);
-      await session.write((api) =>
-        api.checklists.deleteItem.mutate({ taskId: found.taskId, itemId }),
-      );
-      print(
-        { key: found.key, itemId, deleted: true },
-        () => `✔ ${found.key}: ítem ${quoted(text)} borrado\n`,
-      );
+      const gone = await deleteChecklistItem(await openSession(io), ref, typed);
+      print(gone, () => `✔ ${gone.key}: ítem ${quoted(gone.text)} borrado\n`);
     });
 }
+
+/** Un ítem tal como ha quedado, para `print`. */
+const lineOf = (item: { key: string; text: string; done: boolean }) =>
+  [item, () => `✔ ${item.key}: [${item.done ? "x" : " "}] ${plain(item.text)}\n`] as const;

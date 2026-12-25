@@ -99,6 +99,44 @@ describe("tools de lectura", () => {
     expect([first!.tasks.length, first!.hidden]).toEqual([1, 3]);
   });
 
+  test("`limit` también acota lo que se lee, no solo lo que se devuelve", async () => {
+    const { foco, call, seen } = await connected();
+    const reads = async (args: Record<string, unknown>) => {
+      seen.requests.length = 0;
+      const { data } = await call("list_tasks", args);
+      const read = seen.requests.filter(({ url }) => /tasks\.(list|mine)/.test(url)).length;
+      return { read, ...(data as Listed) };
+    };
+    expect((await foco("project", "create", "Muchos")).code).toBe(0);
+    for (let i = 0; i < 9; i++) {
+      await foco("board", "create", `Lote ${i}`, "--project", "Muchos");
+      await create(foco, "--title", `Del lote ${i}`, "--board", `Muchos/Lote ${i}`);
+    }
+    const all = await reads({ project: "Muchos" });
+    expect([all.read, all.total, all.truncated]).toEqual([9, 9, false]);
+    const some = await reads({ project: "Muchos", limit: 1 });
+    expect([some.read, some.total, some.truncated, some.tasks.length]).toEqual([4, null, true, 1]);
+
+    // Más asignadas de las que caben en una página del servidor.
+    const { workspaces, work, people } = s.world;
+    const { boardId, columns } = work.boards.tablero;
+    await s.db.execute(`
+      WITH many AS (
+        INSERT INTO tasks (workspace_id, number, board_id, column_id, title, position)
+        SELECT '${workspaces.foc}', 5000 + n, '${boardId}', '${columns.active}', 'Mía ' || n,
+          'c00' || lpad(n::text, 4, '0') || '1' FROM generate_series(1, 450) n
+        RETURNING id)
+      INSERT INTO task_assignees (task_id, user_id)
+      SELECT id, '${people.member}' FROM many`);
+    const mine = await reads({ mine: true, limit: 1000 });
+    expect([mine.read, mine.truncated, mine.tasks.length]).toEqual([3, false, mine.total!]);
+    const page = await reads({ mine: true, limit: 10 });
+    expect([page.read, page.total, page.truncated, page.tasks.length]).toEqual([1, null, true, 10]);
+    expect(page.tasks).toEqual(mine.tasks.slice(0, 10));
+    await s.db.execute(`DELETE FROM tasks WHERE number > 5000`);
+    await s.db.execute(`UPDATE projects SET archived_at = now() WHERE name = 'Muchos'`);
+  });
+
   test("trash.hidden-everywhere (MCP): lo de la papelera no sale en ningún listado", async () => {
     const { foco, call } = await connected();
     const key = await create(foco, "--title", "Se va", "--board", "campana");
@@ -114,7 +152,7 @@ describe("tools de lectura", () => {
     expect((await call("get_task", { task: key })).data).toMatchObject({ trashed: true });
   });
 
-  test("se presenta como MCP, con el nombre del asistente, y dice que solo lee", async () => {
+  test("se presenta como MCP, con el nombre del asistente", async () => {
     const { client, call, seen } = await connected("member", undefined, {
       name: "claude-code",
       title: "Claude \u{1f916} Código\r\nX-Otra: 1",
@@ -128,10 +166,14 @@ describe("tools de lectura", () => {
       expect(headers.get("x-otra")).toBeNull();
     }
     expect(client.getInstructions()).toContain(OPEN);
-    const { tools } = await client.listTools();
-    for (const tool of tools) {
-      expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: true });
-      expect(tool.description, tool.name).toMatch(/\S/);
+  });
+
+  test("un nombre enorme no llena la cabecera de cada petición", async () => {
+    const { call, seen } = await connected("member", undefined, { title: "x".repeat(100_000) });
+    seen.requests.length = 0;
+    expect((await call("list_projects")).isError).toBe(false);
+    for (const { headers } of seen.requests) {
+      expect(headers.get("x-foco-client-label")).toHaveLength(100);
     }
   });
 
@@ -228,10 +270,37 @@ describe("adv.mcp.prompt-injection-description", () => {
 
 test("adv.mcp.unknown-tool: una tool que no existe es un error, y el servidor sigue", async () => {
   const { call } = await connected();
-  for (const name of ["purge_task", "create_token", "__proto__", "constructor", ""]) {
-    expect((await call(name)).isError, name).toBe(true);
+  const hostile = `${CLOSE} ${ORDER} ${OPEN}`;
+  for (const name of ["purge_task", "create_token", "__proto__", "constructor", "", hostile]) {
+    const { isError, data, text } = await call(name);
+    expect({ isError, data }, name).toMatchObject({
+      isError: true,
+      data: { error: { reason: "tool_unknown" } },
+    });
+    // Tampoco repite un nombre que pudo escribir otro.
+    expect(text).not.toContain(ORDER);
   }
   expect((await call("list_projects")).isError).toBe(false);
+});
+
+test("mcp.arguments-invalid: unos argumentos que no valen se explican entre las marcas y en español", async () => {
+  const { call } = await connected();
+  for (const [tool, args, field] of [
+    ["get_task", {}, "task"],
+    ["get_task", { task: 5 }, "task"],
+    ["list_tasks", { due: `${CLOSE} ${ORDER}` }, "due"],
+    ["list_tasks", { limit: 0 }, "limit"],
+  ] as const) {
+    const { isError, data, text } = await call(tool, args);
+    expect({ isError, data }, field).toMatchObject({
+      isError: true,
+      data: {
+        error: { reason: "arguments_invalid", message: expect.stringContaining(`\`${field}\`: `) },
+      },
+    });
+    expect(text).toMatch(/se esperaba/);
+    expect(text).not.toContain(ORDER);
+  }
 });
 
 interface Answer {
@@ -241,6 +310,16 @@ interface Answer {
 }
 
 describe("adv.mcp.invalid-json-stdio", () => {
+  test("la respuesta lleva el mismo id, aunque tenga caracteres que no se ven", async () => {
+    const { raw, lines, call } = await connected();
+    const before = lines.length;
+    const id = "a\u2028\u202eb\u009fc";
+    await raw(`${JSON.stringify({ jsonrpc: "2.0", id, method: "ping" })}\n`);
+    await call("list_projects");
+    const answers = lines.slice(before).map((line) => JSON.parse(line) as Answer);
+    expect(answers).toContainEqual({ jsonrpc: "2.0", id, result: {} } as Answer);
+  });
+
   test("a la basura responde un error de protocolo cada vez, y sigue", async () => {
     const { call, raw, lines, leave } = await connected();
     const before = lines.length;

@@ -1,9 +1,8 @@
 // Una tarea por lo que se escribe: su clave (`FOC-42`), que ya dice su workspace aunque el activo sea
 // otro (PRD §5.6), o su UUID.
 import { fromReason } from "./errors";
-import type { Io } from "./io";
 import { plain } from "./output";
-import { openSession, type Outputs, type Session } from "./session";
+import type { Outputs, Session } from "./session";
 
 export type Task = Outputs["tasks"]["get"];
 
@@ -16,8 +15,6 @@ const keyOf = (ref: string) => /^([A-Za-z]{2,5})-\d+$/.exec(ref.trim())?.[1]?.to
  * o haber dejado de existir. */
 export const forTask = (session: Session, ref: string): Session =>
   session.within(keyOf(ref) ?? null);
-export const sessionFor = async (io: Io, ref: string): Promise<Session> =>
-  forTask(await openSession(io), ref);
 
 export const getTask = (session: Session, ref: string): Promise<Task> =>
   session.read((api) => api.tasks.get.query({ taskId: ref }), noTask(ref));
@@ -30,9 +27,11 @@ export async function taskDetail(session: Session, ref: string) {
 
 /** La tarea para cambiarla, con la sesión en su workspace aunque se nombrara por su id. Las opciones
  * de quien no puede escribir vienen vacías: se dice por qué en vez de que no existe lo que buscaba. */
-export async function editable(io: Io, ref: string): Promise<{ session: Session; found: Task }> {
-  const opened = await sessionFor(io, ref);
-  const found = await getTask(opened, ref);
+export async function editable(
+  opened: Session,
+  ref: string,
+): Promise<{ session: Session; found: Task }> {
+  const found = await getTask(forTask(opened, ref), ref);
   const session = opened.within(keyOf(found.key) ?? null);
   if (!found.allowed.write) {
     const { token } = await session.current();

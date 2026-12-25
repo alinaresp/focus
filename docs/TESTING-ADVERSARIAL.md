@@ -191,7 +191,8 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `adv.mcp.prompt-injection-comment` | Igual en comentarios | Igual | F3 |
 | `adv.mcp.injection-roundtrip` | Contenido malicioso escrito por una tool y leído por otra | Sigue delimitado | F2 |
 | `adv.mcp.trash-not-destructive` | Enviar a la papelera por MCP | Se puede restaurar; no hay tool de purga | F2 |
-| `adv.mcp.unknown-tool` | Llamar a una tool que no existe | Error MCP, sin caída | F2 |
+| `adv.mcp.unknown-tool` | Llamar a una tool que no existe, también con marcas falsas en el nombre | Error entre marcas que no repite el nombre, sin caída | F2 |
+| `mcp.arguments-invalid` | Argumentos que faltan o no valen | Error entre marcas y en español que nombra el parámetro, sin repetir su valor | F2 |
 | `adv.mcp.invalid-json-stdio` | Basura por stdin | Error de protocolo, el proceso sigue | F2 |
 | `adv.mcp.oversized-input` | Entradas de varios MB | Rechazadas por límite | F2 |
 | `mcp.logs-to-stderr` | — | Nada que no sea JSON-RPC sale por stdout | F2 |

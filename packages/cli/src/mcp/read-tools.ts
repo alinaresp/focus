@@ -1,20 +1,21 @@
-// Las tools que solo leen (scope `read`): lo mismo que enseña el CLI con `--json`.
+// Las tools con el scope `read`: lo mismo que enseña el CLI con `--json`.
 import { z } from "zod";
 import { boardContent, fitTasks } from "../board";
+import { CliError, EXIT } from "../errors";
 import { DUE_CHOICES } from "../fields";
-import { boardRows, folderRows, projectRows, taskRows, workspaceRows } from "../listings";
+import {
+  boardRows,
+  folderRows,
+  projectRows,
+  taskRows,
+  trashRows,
+  workspaceRows,
+} from "../listings";
 import { boardBy, boardsOf, structureOf } from "../refs";
 import { taskDetail } from "../task-ref";
+import { ref, task, workspace } from "./inputs";
 import type { AddTool } from "./server";
 
-/** Un nombre, `proyecto/tablero`, una clave o un id. */
-const REF_MAX = 500;
-const ref = (what: string) => z.string().trim().min(1).max(REF_MAX).describe(what);
-const workspace = z
-  .string()
-  .max(20)
-  .optional()
-  .describe("Clave del workspace, como FOC. Sin ella, el activo.");
 const project = ref("Nombre o id de un proyecto.").optional();
 const limit = z
   .number()
@@ -27,30 +28,35 @@ const limit = z
 export function readTools(add: AddTool): void {
   add({
     name: "list_workspaces",
+    effect: "read",
     description: "Lista los workspaces de la cuenta, con su clave, tu rol y cuál es el activo.",
     input: {},
     run: (session) => workspaceRows(session),
   });
   add({
     name: "list_projects",
+    effect: "read",
     description: "Lista los proyectos sin archivar de un workspace.",
     input: { workspace },
     run: async (session) => projectRows(await structureOf(session)),
   });
   add({
     name: "list_folders",
+    effect: "read",
     description: "Lista las carpetas de un workspace o de un proyecto.",
     input: { workspace, project },
     run: async (session, args) => folderRows(await structureOf(session), args.project),
   });
   add({
     name: "list_boards",
+    effect: "read",
     description: "Lista los tableros de un workspace o de un proyecto.",
     input: { workspace, project },
     run: async (session, args) => boardRows(await structureOf(session), args.project),
   });
   add({
     name: "get_board",
+    effect: "read",
     description:
       "Muestra un tablero: sus columnas, en orden, con sus tareas. `hidden` son las tareas de una columna que no caben.",
     input: {
@@ -67,6 +73,7 @@ export function readTools(add: AddTool): void {
   });
   add({
     name: "list_tasks",
+    effect: "read",
     description:
       "Lista tareas de un workspace, con los filtros que se den. Si `truncated`, hay más: usa otro filtro o sube `limit`. `total` es cuántas cumplen los filtros, o null si no se sabe.",
     input: {
@@ -79,10 +86,20 @@ export function readTools(add: AddTool): void {
       project,
       board: ref("Nombre o id de un tablero.").optional(),
       column: ref("Nombre o id de una columna.").optional(),
+      trashed: z
+        .boolean()
+        .optional()
+        .describe("Las que están en la papelera. No se combina con los demás filtros."),
       limit,
     },
-    run: async (session, { limit: most, ...filters }) => {
-      const { tasks, truncated } = await taskRows(session, filters);
+    run: async (session, { limit: most, workspace: _, trashed, ...filters }) => {
+      if (trashed === true && Object.values(filters).some((filter) => filter !== undefined)) {
+        throw new CliError(EXIT.usage, "`trashed` no se combina con otros filtros.", "usage");
+      }
+      const { tasks, truncated } =
+        trashed === true
+          ? { ...(await trashRows(session)), truncated: false }
+          : await taskRows(session, filters, most);
       return {
         tasks: tasks.slice(0, most),
         total: truncated ? null : tasks.length,
@@ -92,9 +109,10 @@ export function readTools(add: AddTool): void {
   });
   add({
     name: "get_task",
+    effect: "read",
     description:
       "Muestra una tarea entera: descripción, fechas, personas, tags, checklists y subtareas.",
-    input: { task: ref("Clave de la tarea, como FOC-42, o su id.") },
+    input: { task },
     run: (session, args) => taskDetail(session, args.task),
   });
 }

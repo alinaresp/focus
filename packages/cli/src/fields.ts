@@ -37,7 +37,7 @@ export const withFields = (command: Command): Command =>
     .option("--due <fecha>", "vencimiento, con el mismo formato")
     .option("--estimate <minutos>", "estimación en minutos; «none» la quita");
 
-function moment(typed: string, option: string): { date: string | null; time: string | null } {
+function moment(typed: string, option: string): Moment {
   if (typed.trim() === CLEAR) return { date: null, time: null };
   const [, date, time] = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?$/.exec(typed.trim()) ?? [];
   if (date === undefined) {
@@ -62,20 +62,42 @@ function minutes(typed: string): number | null {
   return Number(typed);
 }
 
-/** Las opciones escritas, como campos de la API; las que faltan no se tocan. */
-export async function fieldsFrom(io: Io, options: FieldOptions) {
-  const start = options.start === undefined ? undefined : moment(options.start, "--start");
-  const due = options.due === undefined ? undefined : moment(options.due, "--due");
-  const description =
-    options.description === "-" ? (await io.readStdin()).trimEnd() : options.description;
-  return {
-    ...(options.title === undefined ? {} : { title: options.title }),
-    ...(description === undefined ? {} : { descriptionMd: description }),
-    ...(options.priority === undefined ? {} : { priority: options.priority }),
-    ...(start === undefined ? {} : { startDate: start.date, startTime: start.time }),
-    ...(due === undefined ? {} : { dueDate: due.date, dueTime: due.time }),
-    ...(options.estimate === undefined ? {} : { estimateMinutes: minutes(options.estimate) }),
-  };
+interface Moment {
+  date: string | null;
+  time: string | null;
+}
+interface Values {
+  title?: string | undefined;
+  description?: string | undefined;
+  priority?: Priority | undefined;
+  start?: Moment | undefined;
+  due?: Moment | undefined;
+  estimate?: number | null | undefined;
+}
+
+/** Los campos como los pide la API; los que faltan no se tocan. */
+export const apiFields = ({ title, description, priority, start, due, estimate }: Values) => ({
+  ...(title === undefined ? {} : { title }),
+  ...(description === undefined ? {} : { descriptionMd: description }),
+  ...(priority === undefined ? {} : { priority }),
+  ...(start === undefined ? {} : { startDate: start.date, startTime: start.time }),
+  ...(due === undefined ? {} : { dueDate: due.date, dueTime: due.time }),
+  ...(estimate === undefined ? {} : { estimateMinutes: estimate }),
+});
+export type Fields = ReturnType<typeof apiFields>;
+
+/** Las opciones escritas en la terminal, como campos de la API. */
+export async function fieldsFrom(io: Io, options: FieldOptions): Promise<Fields> {
+  const { title, priority, start, due, estimate } = options;
+  return apiFields({
+    title,
+    priority,
+    start: start === undefined ? undefined : moment(start, "--start"),
+    due: due === undefined ? undefined : moment(due, "--due"),
+    description:
+      options.description === "-" ? (await io.readStdin()).trimEnd() : options.description,
+    estimate: estimate === undefined ? undefined : minutes(estimate),
+  });
 }
 
 export const priorityName = (priority: string): string =>
