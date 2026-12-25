@@ -218,7 +218,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `ws.reconnect-out-of-order-commit` | Dos transacciones que se confirman en orden inverso a su `seq` durante una reconexión | El cliente recibe ambos eventos una sola vez | F1 |
 | `ws.sub-flood-limited-to-50` | 1.000 suscripciones | Máximo 50 por socket | F1 |
 | `ws.sockets-per-account` | Una cuenta abre sockets sin parar, con su cookie y con un token | Pasado el tope se cierra el nuevo (1013); los suyos de antes y los de otras cuentas siguen | F2 |
-| `ws.slow-reader-closed` | Un cliente se suscribe y deja de leer | Se le guarda hasta 1 MiB y se corta | F2 |
+| `ws.slow-reader-closed` | Un cliente se suscribe y deja de leer | Se le guarda hasta 1 MiB; el mensaje que lo cruza ya lo corta | F2 |
 | `ws.message-over-64kb-closed` | Mensaje de 1 MB | Cierre | F1 |
 | `ws.binary-frame-closed` | Marco binario | Cierre | F1 |
 | `ws.unknown-message-type-closed` | Tipo inventado | Cierre | F1 |
@@ -313,6 +313,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `ops.expired-credentials-purged` | Sesiones y verificaciones caducadas que nadie vuelve a presentar | El worker las borra solo; las vigentes siguen | F2 |
 | `ops.delivery-stall-detected` | La base responde pero el consumidor del outbox lleva rato esperando; y una pasada muy larga que sí avanza | `/health` del worker da 503 y dice que la entrega está parada; al reanudarse, 200. Mientras confirma lotes, 200 | F2 |
 | `outbox.poison-event-quarantined` | Un evento que falla siempre al entregarse o encolarse, entre otros sanos | Los demás se entregan y encolan una vez; el malo se reintenta cada vez más tarde y al final se aparta, sin perderse | F2 |
+| `outbox.shared-failure-not-quarantined` | La base rechaza todos los jobs durante un rato, con eventos pendientes | Ninguno gasta sus intentos ni se aparta; `/health` da 503 y, al volver la cola, salen todos una vez sin reiniciar el worker | F2 |
 | `jobs.failure-logged` | Un job que lanza un error con datos privados en el mensaje | Queda en el log sin ese mensaje y se reintenta con espera | F2 |
 | `db.silent-connection-cut` | La red corta una conexión sin cerrarla, con una consulta en marcha o antes de empezar una transacción | La consulta falla en su plazo y la conexión ni vuelve al pool ni ocupa sitio en él | F2 |
 | `email.dev-mailbox-absent-in-production` | Un mismo build de producción arrancado con `FOCO_ENV=production`, o con `NODE_ENV=production` y sin `FOCO_ENV`: pedir `/dev/buzon`; arrancar sin `RESEND_API_KEY`; y ese mismo build con `FOCO_ENV=test` | En producción, 404 y el arranque falla nombrando la variable; con `test`, el buzón responde | F0 |

@@ -75,3 +75,21 @@ export async function waitForBackend(
   }
   throw new Error(`ninguna conexión esperando ${what}`);
 }
+
+/** Espera a que otra conexión esté parada por el candado de esta transacción, y no por otro. */
+export async function waitForBlockedBy(
+  db: Awaited<ReturnType<typeof createPgTestDb>>,
+  blocker: Parameters<Parameters<typeof db.transaction>[0]>[0],
+): Promise<void> {
+  const own = await blocker.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`);
+  const pid = own.rows[0]!.pid;
+  for (let i = 0; i < 500; i++) {
+    const result = await db.execute<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE datname = current_database() AND ${pid} = ANY (pg_blocking_pids(pid))`,
+    );
+    if ((result.rows[0]?.n ?? 0) > 0) return;
+    await Bun.sleep(10);
+  }
+  throw new Error(`ninguna conexión parada por la transacción ${pid}`);
+}

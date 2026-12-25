@@ -9,7 +9,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { createPgTestDb } from "../../test/pg";
 import { PgBoss } from "pg-boss";
-import { createJobs, EVENT_PROCESS, type Jobs } from "../jobs/queue";
+import { createJobs, EVENT_PROCESS, type Jobs, QueueUnavailable } from "../jobs/queue";
 import { createLogger } from "../log";
 import { schema } from "../db/client";
 import { session, user } from "../db/schema/auth";
@@ -423,6 +423,59 @@ describe("outbox.poison-event-quarantined", () => {
     expect(await db.select().from(eventOutbox)).toMatchObject([
       { eventId: id, attempts: 0, retryAt: null },
     ]);
+  });
+});
+
+describe("outbox.shared-failure-not-quarantined", () => {
+  const failures: string[] = [];
+  const options: DrainOptions = {
+    onInvalid: noInvalid,
+    onFailed: (event) => void failures.push(event.id),
+    enqueue,
+  };
+  beforeEach(() => void failures.splice(0));
+  /** La base rechaza los jobs que cumplan `condition` mientras dura `run`. */
+  const rejecting = async (condition: string, run: () => Promise<void>) => {
+    await db.execute(sql`CREATE FUNCTION no_jobs() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE insufficient_privilege; END $$`);
+    await db.execute(sql`CREATE TRIGGER no_jobs BEFORE INSERT ON pgboss.job
+      FOR EACH ROW WHEN (${sql.raw(condition)}) EXECUTE FUNCTION no_jobs()`);
+    try {
+      await run();
+    } finally {
+      await db.execute(sql`DROP FUNCTION no_jobs() CASCADE`);
+    }
+  };
+  const drain = () => drainOutbox(db, async () => undefined, options);
+
+  test("si la cola no admite nada, ninguno gasta sus intentos y al volver salen todos", async () => {
+    const ids = await emitDeleted(3);
+    await rejecting("true", async () => {
+      for (let i = 0; i <= OUTBOX_MAX_ATTEMPTS; i += 1) {
+        await expect(drain()).rejects.toBeInstanceOf(QueueUnavailable);
+      }
+    });
+    expect(failures).toEqual([]);
+    expect(await db.select().from(eventOutbox)).toMatchObject(
+      ids.map(() => ({ attempts: 0, retryAt: null })),
+    );
+    // Sin reiniciar el worker, y una vez cada uno.
+    await drain();
+    expect(await enqueued(ids)).toEqual([1, 1, 1]);
+    expect(await pending()).toEqual([]);
+  });
+
+  test("si la cola funciona y solo rechaza un evento, la culpa es suya", async () => {
+    const [before, bad, after] = (await emitDeleted(3)) as [string, string, string];
+    await rejecting(`NEW.data->>'eventId' = '${bad}'`, async () => void (await drain()));
+    expect(failures).toEqual([bad]);
+    expect(await enqueued([before, bad, after])).toEqual([1, 0, 1]);
+    expect(await pending()).toEqual([bad]);
+    // La prueba de la cola no deja nada.
+    const { rows } = await db.execute<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM pgboss.job j
+      WHERE name = ${EVENT_PROCESS} AND NOT EXISTS (SELECT 1 FROM events e WHERE e.id::text = j.data->>'eventId')`);
+    expect(rows[0]!.n).toBe(0);
   });
 });
 

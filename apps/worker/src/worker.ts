@@ -34,7 +34,7 @@ import {
 } from "@foco/core/realtime-protocol";
 import { deliver, recheck } from "./delivery";
 import { CLOSE_TRY_AGAIN, createHub, type Socket, type SocketData } from "./hub";
-import { isIdle, newLimits } from "./limits";
+import { isIdle, MAX_BUFFERED_BYTES, newLimits } from "./limits";
 import { CLOSE_POLICY, handleMessage, receive } from "./messages";
 import { createPresence } from "./presence";
 
@@ -83,8 +83,6 @@ export interface Worker {
 /** setTimeout no admite más de 2^31−1 ms; una espera más larga se reprograma al cumplirse. */
 const MAX_TIMER_MS = 2_147_483_647;
 
-/** Lo que se guarda para un socket que no lee; pasado, se corta y al volver recarga (TRD §8). */
-export const MAX_BUFFERED_BYTES = 1024 * 1024;
 export const SOCKET_LIMITS = {
   maxPayloadLength: MAX_CLIENT_MESSAGE_BYTES,
   backpressureLimit: MAX_BUFFERED_BYTES,

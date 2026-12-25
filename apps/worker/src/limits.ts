@@ -2,6 +2,9 @@
 // ráfaga no hace crecer la cola ni llega a la base.
 import { IDLE_TIMEOUT_MS, MAX_MESSAGES_PER_SECOND } from "@foco/core/realtime-protocol";
 
+/** Lo que se guarda para un socket que no lee; pasado, se corta y al volver recarga (TRD §8). */
+export const MAX_BUFFERED_BYTES = 1024 * 1024;
+
 export interface SocketLimits {
   /** Mensajes que aún puede enviar ahora; se rellena a `MAX_MESSAGES_PER_SECOND` por segundo. */
   tokens: number;

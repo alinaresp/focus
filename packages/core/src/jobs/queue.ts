@@ -7,7 +7,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Tx } from "../db/client";
 import { errorDiagnostics } from "../error-diagnostics";
-import type { StoredEvent } from "../events/outbox";
+import { DeliveryStopped, type StoredEvent } from "../events/outbox";
 import { runningTimer } from "../focus/timer";
 import type { createLogger } from "../log";
 
@@ -29,6 +29,12 @@ export const focusCompleteData = z.object({
 });
 export type FocusCompleteData = z.infer<typeof focusCompleteData>;
 
+/** La cola no admite ningún job: el fallo no es del evento que se iba a encolar, así que no cuenta como
+ * intento suyo y la pasada del outbox se deshace entera (D95). */
+export class QueueUnavailable extends DeliveryStopped {
+  override name = "QueueUnavailable";
+}
+
 /** Un solo job por tramo, aunque varios eventos atrasados vean la misma generación. */
 const timerKey = (timer: FocusCompleteData) => `${timer.sessionId}:${timer.generation}`;
 
@@ -46,7 +52,8 @@ export interface Jobs {
   start(): Promise<void>;
   stop(): Promise<void>;
   /** Encola los jobs de un evento dentro de `tx` (si se deshace, ellos también): `event.process`
-   * siempre y, si una sesión de foco echa a andar, `pomodoro.complete` para cuando llegue a cero. */
+   * siempre y, si una sesión de foco echa a andar, `pomodoro.complete` para cuando llegue a cero.
+   * Lanza `QueueUnavailable` si la cola no admite tampoco otro job. */
   enqueueEvent(tx: Tx, event: QueuedEvent): Promise<void>;
   /** Procesa `event.process`; un job cuya carga no valida falla sin llamar a `handler`. */
   onEventProcess(handler: (data: EventProcessData) => Promise<void>): Promise<void>;
@@ -107,6 +114,47 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
     burstWhenBatchFull: true,
     includeMetadata: true,
   } as const;
+  /** La conexión de `tx`, como la pide pg-boss. */
+  const within = (tx: Tx) =>
+    fromDrizzle(
+      {
+        // node-postgres y PGlite devuelven `rows`; el tipo genérico de Drizzle no lo sabe.
+        execute: async (query: unknown) =>
+          (await tx.execute(query as SQL)) as unknown as { rows: unknown[] },
+      },
+      sql,
+    );
+  const sendJobs = async (tx: Tx, event: QueuedEvent): Promise<void> => {
+    const data: EventProcessData = { eventId: event.id, seq: event.seq };
+    const db = within(tx);
+    // `null`: una política de la cola descartó el job. Sin job no se puede borrar la fila.
+    const id = await boss.send(EVENT_PROCESS, data, { db });
+    if (id === null) throw new Error(`event.process no se encoló (evento ${event.id})`);
+    if (event.type !== "pomodoro.started" && event.type !== "pomodoro.resumed") return;
+    // La sesión como está ahora: si ya se pausó o se cerró, no hay nada que programar.
+    const { sessionId } = event.payload as { sessionId: string };
+    const timer = await runningTimer(tx, sessionId);
+    if (timer === null) return;
+    const complete: FocusCompleteData = { sessionId, generation: timer.generation };
+    await boss.send(FOCUS_COMPLETE, complete, {
+      db,
+      startAfter: timer.at,
+      singletonKey: timerKey(complete),
+    });
+  };
+  /** Encola el job de un evento que no existe y lo deshace: falla si la base no deja encolar nada. */
+  const probe = async (tx: Tx): Promise<void> => {
+    const undo = new Error("prueba de la cola");
+    const other: EventProcessData = { eventId: crypto.randomUUID(), seq: 1 };
+    await tx
+      .transaction(async (inner) => {
+        await boss.send(EVENT_PROCESS, other, { db: within(inner) });
+        throw undo;
+      })
+      .catch((error: unknown) => {
+        if (error !== undo) throw error;
+      });
+  };
   return {
     async start() {
       await boss.start();
@@ -127,27 +175,17 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
       await boss.stop({ graceful: true, timeout: 5_000 });
     },
     async enqueueEvent(tx, event) {
-      const data: EventProcessData = { eventId: event.id, seq: event.seq };
-      // node-postgres y PGlite devuelven `rows`; el tipo genérico de Drizzle no lo sabe.
-      const inTx = {
-        execute: async (query: unknown) =>
-          (await tx.execute(query as SQL)) as unknown as { rows: unknown[] },
-      };
-      // `null`: una política de la cola descartó el job. Sin job no se puede borrar la fila.
-      const db = fromDrizzle(inTx, sql);
-      const id = await boss.send(EVENT_PROCESS, data, { db });
-      if (id === null) throw new Error(`event.process no se encoló (evento ${event.id})`);
-      if (event.type !== "pomodoro.started" && event.type !== "pomodoro.resumed") return;
-      // La sesión como está ahora: si ya se pausó o se cerró, no hay nada que programar.
-      const { sessionId } = event.payload as { sessionId: string };
-      const timer = await runningTimer(tx, sessionId);
-      if (timer === null) return;
-      const complete: FocusCompleteData = { sessionId, generation: timer.generation };
-      await boss.send(FOCUS_COMPLETE, complete, {
-        db,
-        startAfter: timer.at,
-        singletonKey: timerKey(complete),
-      });
+      try {
+        // En su propio punto de guardado: tras un error de la base, `tx` aún sirve para probar la cola.
+        await tx.transaction((inner) => sendJobs(inner, event));
+      } catch (error) {
+        try {
+          await probe(tx);
+        } catch (cause) {
+          throw new QueueUnavailable("la cola no admite jobs", { cause });
+        }
+        throw error;
+      }
     },
     async onEventProcess(handler) {
       await boss.work(EVENT_PROCESS, work, async (jobs) => {
