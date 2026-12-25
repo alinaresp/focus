@@ -8,7 +8,7 @@ COPY --from=oven/bun:1.5 /usr/local/bin/bun /usr/local/bin/bun
 # postgresql-client de Debian es más antiguo que el servidor: vale para psql, no para pg_dump.
 # Copias y restauración usan las herramientas de la imagen postgres (docs/plan/fase-0.md, F0-T22).
 RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx \
- && apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates postgresql-client \
+ && apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates jq postgresql-client \
  && rm -rf /var/lib/apt/lists/*
 
 # gitleaks: binario oficial verificado contra el archivo de sumas de su release.

@@ -240,6 +240,8 @@ describe("workspace por cabecera", () => {
 
 /** Lo que cada scope abre. Un procedimiento nuevo nace cerrado a los tokens: abrirlo pasa por aquí. */
 const BOTH = ["tasks.destinations"];
+/** De cualquier token, tenga el scope que tenga: solo dice quién es. */
+const ANY = ["tokens.current"];
 const OPEN: Record<Scope, string[]> = {
   read: [
     "people.list",
@@ -295,7 +297,9 @@ const PUBLIC = ["invitations.preview"];
 
 describe("scopes", () => {
   const paths = () =>
-    Object.keys(appRouter._def.procedures).filter((path) => !PUBLIC.includes(path));
+    Object.keys(appRouter._def.procedures).filter(
+      (path) => !PUBLIC.includes(path) && !ANY.includes(path),
+    );
   const scopesOf = (path: string): readonly Scope[] =>
     BOTH.includes(path) ? ["read", "write"] : ALL.filter((scope) => OPEN[scope].includes(path));
 
@@ -325,6 +329,21 @@ describe("scopes", () => {
       expect([path, res.status, res.reason]).toEqual([path, 403, "session_only"]);
     }
     expect(await eventCount()).toBe(before);
+  });
+
+  test("cualquier token puede preguntar de quién es; una sesión no tiene token por el que preguntar", async () => {
+    for (const path of ANY) {
+      for (const scope of ALL) {
+        const value = await issue(world.people.member, [scope]);
+        const res = await call(path, undefined, cli(value));
+        expect(res.status).toBe(200);
+        expect(res.data).toMatchObject({ token: { name: "CLI", scopes: [scope] } });
+        expect(res.text).not.toContain(value);
+        const away = await call(path, undefined, cli(value, { "x-foco-workspace": "OTR" }));
+        expect(away.status).toBe(404);
+      }
+      expect((await call(path, undefined, {})).status).toBe(400);
+    }
   });
 
   test("adv.token.pomodoro-scope-task-mutation: cada scope abre lo suyo y nada más", async () => {

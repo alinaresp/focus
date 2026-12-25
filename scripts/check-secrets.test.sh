@@ -25,7 +25,15 @@ new_repo() {
 #   pass: el script termina bien.
 #   leak: falla y gitleaks informa de hallazgos (no vale fallar por otra razón).
 #   git-error: falla con un error de git y sin decir que el repo está limpio.
+# Los escenarios no comparten nada: corren de cuatro en cuatro y sus resultados se leen al final.
+results="$(mktemp -d)"
+cases=0
 expect() {
+  cases=$((cases + 1))
+  while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done
+  { run_case "$@" && touch "$results/$cases.ok"; } > "$results/$cases" 2>&1 &
+}
+run_case() {
   local name="$1" want="$2" repo="$3" got out
   if out="$(bash "$repo/scripts/check-secrets.sh" 2>&1)"; then
     got=pass
@@ -47,10 +55,10 @@ expect() {
   else
     echo "FALLO: $name (se esperaba $want y dio $got)" >&2
     printf '%s\n' "$out" | tail -n 5 >&2
-    fails=$((fails + 1))
   fi
   chmod -R u+w "$repo"   # algún escenario deja carpetas de solo lectura
   rm -rf "$repo"
+  [ "$got" = "$want" ]
 }
 
 # Repo limpio.
@@ -91,7 +99,7 @@ expect "secreto en un binario del historial" leak "$r"
 # Carpeta versionada sustituida por un enlace que sale del repo: no se lee lo de fuera.
 r="$(new_repo)"; mkdir -p "$r/docs"; echo hola > "$r/docs/a.txt"; git -C "$r" add -A; git -C "$r" commit -qm base
 fuera="$(mktemp -d)"; echo "x $(new_token)" > "$fuera/a.txt"; rm -rf "$r/docs"; ln -s "$fuera" "$r/docs"
-expect "carpeta sustituida por un enlace externo" pass "$r"; rm -rf "$fuera"
+expect "carpeta sustituida por un enlace externo" pass "$r"; wait; rm -rf "$fuera"
 
 # Carpeta versionada sustituida por un enlace a otra carpeta del repo: el análisis no se rompe.
 r="$(new_repo)"; mkdir -p "$r/a" "$r/b"; echo hola > "$r/a/x.txt"; echo adios > "$r/b/y.txt"
@@ -277,5 +285,51 @@ chmod -R u+w "$r"; rm -rf "$r"
 r="$(new_repo)"; rm -rf "$r/.git"; echo "gitdir: /no/existe" > "$r/.git"
 expect "git roto" git-error "$r"
 
-if [ "$fails" -ne 0 ]; then exit 1; fi
+# Artefactos de una release (F2-T14): `check-secrets.sh <carpeta>` analiza lo que se va a adjuntar.
+# gitleaks puede saltarse un ejecutable por su cabecera: un token dentro de uno debe detectarse igual.
+binary() {   # binary <archivo> <cabecera> [texto escondido]
+  { printf "$2"; head -c 4096 /dev/zero; printf '%s' "${3:-}"; head -c 4096 /dev/zero; } > "$1"
+}
+artifacts() {   # artifacts <nombre> <pass|leak|refused> <carpeta>
+  local name="$1" want="$2" dir="$3" r out rc=0 got="otro fallo"
+  r="$(new_repo)"
+  out="$(bash "$r/scripts/check-secrets.sh" "$dir" 2>&1)" || rc=$?
+  if grep -E "leaks found: [1-9]" <<< "$out" > /dev/null; then
+    [ "$rc" -eq 0 ] || got=leak
+  elif [ "$rc" -eq 0 ]; then
+    got=pass
+  else
+    got=refused
+  fi
+  if [ "$got" = "$want" ]; then
+    echo "ok: $name"
+  else
+    echo "FALLO: $name (se esperaba $want y dio $got)" >&2
+    printf '%s\n' "$out" | tail -n 5 >&2
+    fails=$((fails + 1))
+  fi
+  rm -rf "$r"
+}
+for format in 'ELF:\x7fELF\x02\x01\x01' 'Mach-O:\xcf\xfa\xed\xfe' 'PE:MZ\x90\x00'; do
+  a="$(mktemp -d)"; binary "$a/foco" "${format#*:}" "$(new_token)"
+  artifacts "token escondido en un artefacto ${format%%:*}" leak "$a"
+  rm -rf "$a"
+  a="$(mktemp -d)"; binary "$a/foco" "${format#*:}"
+  artifacts "artefacto ${format%%:*} limpio" pass "$a"
+  rm -rf "$a"
+done
+# Sin artefactos no se ha analizado nada: no vale como limpio.
+a="$(mktemp -d)"
+artifacts "carpeta de artefactos vacía" refused "$a"
+artifacts "carpeta de artefactos que no existe" refused "$a/no-esta"
+rm -rf "$a"
+
+wait
+for n in $(seq "$cases"); do
+  cat "$results/$n"
+  # Un escenario que muere a medias tampoco deja su marca: cuenta como fallo.
+  [ -e "$results/$n.ok" ] || fails=$((fails + 1))
+done
+rm -rf "$results"
+if [ "$fails" -ne 0 ]; then echo "FALLO: $fails escenarios de check-secrets" >&2; exit 1; fi
 echo "ok: todos los escenarios de check-secrets"

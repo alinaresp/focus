@@ -19,7 +19,7 @@ Los criterios `C1`–`C6` están en [PRD §19.1](../PRD.md#191-criterios-de-éxi
 3. **Revisión de Codex antes de cada commit.** Ningún commit sin pasar por `codex review --uncommitted` con el criterio del paso 5.
 4. **Orden.** Las tareas de una fase van en orden salvo que su campo *Depende de* permita otra cosa. No se empieza una fase sin cerrar la anterior ([TESTING-ADVERSARIAL §5](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase)).
 5. **Ramas.** `main` es lo desplegable y `develop` lo integrado. Cada hito se trabaja en `fase-N/hito-M`, creada desde `develop`; al cerrar el hito se fusiona a `develop` y la rama se borra. Al cerrar una fase, `develop` se fusiona a `main`. Detalle en [ESTANDARES §9](../ESTANDARES.md#ramas-y-pull-requests).
-6. **Push y PR solo con permiso del autor.** Pedir que se ejecute una tarea del plan autoriza su commit local; subirlo o abrir el PR se pide aparte.
+6. **Push y PR solo con permiso del autor.** Pedir que se ejecute una tarea del plan autoriza su commit local; subirlo o abrir el PR se pide aparte, o se autoriza para el workflow con `scripts/task.sh allow-pr <rama>` ([abajo](#con-el-workflow)).
 7. **Desvíos antes de implementarlos.** Si algo no puede hacerse como dicen el PRD, el TRD o el plan, se anota en el §9 del plan antes de hacerlo distinto. Si toca una regla de producto, se pregunta al autor.
 
 ## Preparación (una vez, en F0-T01)
@@ -69,6 +69,25 @@ Se ejecuta completo para cada tarea. Todos los comandos corren en el contenedor 
    ```
    El hook `commit-msg` valida tipo, ámbito, gitmoji, cuerpo y pies. El pie `Revisión` dice el resultado real, por ejemplo `Codex (sin hallazgos)` o `Codex (3 rondas; última sin P0 ni P1, 1 P2 anotado en el plan)`.
 
+### Con el workflow
+
+`/orquestar` decide quién hace cada trabajo; en Claude Code, `/foco-hito` recorre este ciclo en la rama del hito, con el árbol limpio y `dev` levantado. Está en `.claude/workflows/foco-hito.js` y usa los dos agentes de `.claude/agents/`: `Explore` (Haiku) lee y `coder` (Sonnet) escribe. Quien escribe los tests en rojo no es quien escribe el código.
+
+| Orden | Qué hace |
+|---|---|
+| `/foco-hito` | La siguiente tarea pendiente del hito, hasta su commit local |
+| `/foco-hito {"todas":true}` | Todas las pendientes del hito, en orden |
+| `/foco-hito {"todas":true,"tope":200000}` | Lo mismo, y se detiene si una tarea pasa de esos tokens de salida |
+| `/foco-hito {"nota":"…"}` | Además, da a los agentes esa indicación: por ejemplo, una decisión técnica ya tomada |
+| `/foco-hito {"pr":true}` | Lo anterior y, con el hito cerrado, sube su rama, abre el PR a `develop` y espera a la CI. No fusiona. Antes, el autor ejecuta en su terminal `scripts/task.sh allow-pr <rama>`; vale una vez y ningún agente puede hacerlo |
+
+Se detiene y lo cuenta, sin commitear, si hay una duda de producto, la tarea necesita al autor, los tests no fallan por la razón esperada o se han debilitado, las comprobaciones siguen en rojo, Codex no está disponible quedan P0 o P1 tras cuatro rondas o Codex repite los mismos dos veces seguidas. Al acabar da los tokens de salida de cada tarea.
+
+Lo que un agente diga no basta: los pasos 4, 5 y 7 pasan por `scripts/task.sh`, que guarda sobre qué contenido pasaron las comprobaciones y Codex y no commitea otro. Sirve igual sin el workflow; `check` reparte los tests en paralelo y `stop` para lo que siga corriendo.
+
+- **Vigilador** (`scripts/agent-guard.sh`, hook en `.claude/settings.json`): mira cada orden de los dos agentes antes de ejecutarla y bloquea los atajos (commit o push directos, saltarse hooks, herramientas en el equipo, cambiar la propia puerta). No usa ningún modelo y de la sesión principal solo bloquea darse permiso para el PR. Necesita `jq` en el equipo; la imagen `dev` ya lo lleva.
+- **Cerebro** ([lecciones.md](./lecciones.md)): lo que ya costó una ronda. `Explore` lo lee en cada tarea y pasa solo lo que aplica; al commitear se añade, si acaso, una lección.
+
 ## Formato de un plan
 
 Cada `fase-N.md` tiene estas secciones, en este orden:
@@ -100,5 +119,5 @@ La cabecera del commit es la propuesta; el cuerpo y los pies se escriben al comm
 
 ## Cierre de un hito y de una fase
 
-- **Hito:** todas sus tareas marcadas y su «Listo cuando» cumplido; CI en verde en la rama (hasta que F0-T20 crea la CI, el paso 4 completo en el contenedor sobre la punta de la rama). Se fusiona a `develop` sin commit de fusión (avance rápido, rebasando antes si hace falta) para que cada tarea conserve su commit, y la rama se borra. Con remoto, la fusión va por PR y el PR se abre solo si el autor lo pide.
+- **Hito:** todas sus tareas marcadas y su «Listo cuando» cumplido; CI en verde en la rama (hasta que F0-T20 crea la CI, el paso 4 completo en el contenedor sobre la punta de la rama). Se fusiona a `develop` sin commit de fusión (avance rápido, rebasando antes si hace falta) para que cada tarea conserve su commit, y la rama se borra. Con remoto, la fusión va por PR y el PR se abre solo si el autor lo pide ([ESTANDARES §9](../ESTANDARES.md#ramas-y-pull-requests)).
 - **Fase:** la última tarea de cada plan es el cierre: verifica los criterios del PRD que cierra la fase, todos los tests con fase igual o anterior en verde, la checklist de §5, la revisión de seguridad de §6 y una sesión de ataque manual cuyos hallazgos entran al catálogo como tests. En su mismo commit marca §5, §6 y la casilla de la fase en [PRD §22](../PRD.md#22-checklist-de-salida). Después, como cualquier hito, su rama se fusiona a `develop`, y entonces `develop` se fusiona a `main` por avance rápido, de modo que ese commit llega a las dos ramas sin commitear en ninguna directamente.

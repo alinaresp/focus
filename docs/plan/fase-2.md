@@ -64,7 +64,7 @@ prd: docs/PRD.md
 |---|---|---|
 | 1 · Foco | T01–T05 | `fase-2/hito-1` |
 | 2 · Tokens y API para clientes | T06–T09 | `fase-2/hito-2` |
-| 3 · Binario `foco` | T10–T14 | `fase-2/hito-3` |
+| 3 · Binario `foco` | T10–T14 (con T12b) | `fase-2/hito-3` |
 | 4 · Servidor MCP y cierre | T15–T19 | `fase-2/hito-4` |
 
 ### Hito 1 · Foco
@@ -143,34 +143,59 @@ prd: docs/PRD.md
 **Objetivo:** el binario `foco` opera tareas, checklists y foco desde la terminal, y la CI lo compila para Linux, macOS y Windows.
 
 #### F2-T10 · Esqueleto del CLI, sesión y configuración
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `packages/cli` con commander, `auth login|logout|whoami`, `workspace list|use`, archivo de credenciales 0600 con `env-paths`, variables `FOCO_*`, `--json` por defecto fuera de terminal y códigos de salida de [TRD §10](../TRD.md#10-cli-y-mcp). El token nunca aparece en ninguna salida.
 - **Tests primero:** `adv.cli.config-world-readable`, `adv.cli.token-never-in-output`, `adv.cli.args-injection`.
 - **Commit:** `feat(cli): ✨ binario foco con login, workspaces y códigos de salida`
 
 #### F2-T11 · Comandos de proyectos, tableros y tareas
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `project`, `folder`, `board list|show`, `task list|show|create|update|move|transfer|assign|unassign|done|tag|trash|restore` con clave o UUID; textos de terceros sin secuencias de control.
 - **Tests primero:** `adv.token.read-scope-writes-cli`, `adv.cli.terminal-escapes`.
 - **Commit:** `feat(cli): ✨ comandos de proyectos, tableros y tareas por clave`
 
 #### F2-T12 · Checklists y foco en el CLI
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `checklist`, `pomodoro start|pause|resume|stop [--discard]|status|stats|settings`; `--wait` con cuenta atrás en Ink, campana y notificación del sistema con el módulo propio (`notify-send`, `osascript`, PowerShell). El aviso no empaqueta binarios externos.
 - **Tests primero:** `adv.pomodoro.concurrent-start` (web y CLI a la vez), `adv.token.pomodoro-start-with-task-needs-read` (salida 4).
 - **Commit:** `feat(cli): ✨ gestionar checklists y sesiones de foco con aviso`
 
+#### F2-T12b · Orquestar el ciclo de una tarea
+- [x] Hecha
+- **Hace:** workflow `/foco-hito` de Claude Code con los agentes `Explore` (Haiku) y `coder` (Sonnet), y `scripts/task.sh` como puerta de comprobaciones, revisión, commit y PR; skill `/orquestar`, vigilador de agentes y cerebro de lecciones ([README del plan](./README.md#con-el-workflow), TRD D82). Push y PR solo con el permiso del autor, dado en su terminal.
+- **Tests primero:** `repo.task-gate`, `repo.agent-guard`.
+- **Commit:** `chore(repo): 🧑‍💻 orquestar las tareas del plan con dos agentes`
+
 #### F2-T13 · Tablero en vivo en la terminal
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `foco board watch` con Ink sobre el WebSocket autenticado por token, reconexión y salida con `q`. Las columnas se redibujan con cada evento y la reconexión se pone al día.
 - **Tests primero:** `ws.token-auth-first-message` (desde el binario), `adv.cli.terminal-escapes` (eventos en vivo).
 - **Commit:** `feat(cli): ✨ foco board watch con el tablero en vivo`
 
+#### F2-T13b · Cerrar los huecos de la puerta y del vigilador
+- [x] Hecha
+- **Hace:** las filas 8 a 11 y 14 de §4: `jq` en la imagen `dev`, el vigilador solo protege su propio repo, `check` encuentra los tests con tildes, un import nuevo en un test pasa por otro agente y no se sube nada si la carpeta cambia durante `pre-push`. El vigilador deja de bloquear lecturas y llamadas normales a la puerta, vistas al hacer F2-T13. El test de `board watch` sin conexión deja de fallar según el momento (7 de 45 al variar cuándo llega el evento). La hace la sesión principal: los agentes no cambian su puerta.
+- **Tests primero:** `repo.task-gate`, `repo.agent-guard`.
+- **Commit:** `fix(repo): 🐛 cerrar los huecos de la puerta y del vigilador`
+
 #### F2-T14 · Binarios AOT por sistema operativo
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `bun run cli:build` y job de CI en matriz Linux, macOS y Windows con `bun build --compile --aot` (S1), adjuntando los binarios a cada release. Un job por sistema operativo, porque el AOT no compila para otro.
 - **Tests primero:** `adv.cli.token-never-in-output` (contra cada binario compilado), `repo.no-secrets-in-history` (artefactos).
+- **Sin comprobar:** los runners de macOS y Windows y el adjuntado a una release no se pueden probar en local; se ven en la primera subida, que hace el autor. En local solo se ha compilado y probado el binario de Linux.
 - **Commit:** `ci(cli): 👷 compilar foco con AOT en Linux, macOS y Windows`
+
+#### F2-T14b · Arreglar la CI y la imagen web tras la primera subida
+- [x] Hecha
+- **Hace:** lo que descubrió la primera CI en GitHub: `scripts/ci.sh` no arranca con el `tr` de GNU y la imagen web de producción no se construye, porque `next build` comprueba los tipos de los E2E y uno importa `scripts/`, que no se copia. El test de los mensajes de commit ya no rechaza la fusión que GitHub crea para probar cada PR. En `/foco-hito`: una decisión técnica no detiene la tarea, un campo con `""` cuenta como vacío y `nota` lleva una indicación de quien lo lanza. La hace la sesión principal.
+- **Tests primero:** `repo.task-gate` (`scripts/foco-hito.test.ts`), `scripts/ci.test.ts`, `infra.images-non-root` (`scripts/check-images.sh` en un clon limpio).
+- **Commit:** `ci(ci): 💚 arrancar en los runners y construir la imagen web`
+
+#### F2-T14s · El binario de Windows en su runner
+- [x] Hecha
+- **Hace:** lo que descubrió el primer PR en GitHub: el runner de Windows no trae `unzip`, así que gitleaks se extrae con 7-Zip, que sí trae; y un `.gitattributes` deja LF en todos los sistemas, porque Git en Windows pone CRLF y bash no entiende así `check-secrets.sh`. La hace la sesión principal.
+- **Tests primero:** `scripts/binaries-workflow.test.ts`.
+- **Commit:** `ci(ci): 💚 analizar el binario de Windows en su runner`
 
 **Listo cuando:** T10–T14 marcadas; los tests de las tareas del hito en verde, también contra los binarios compilados; la CI produce el binario de Linux, macOS y Windows.
 
@@ -221,6 +246,27 @@ prd: docs/PRD.md
 | H9 | pg-boss descarta (no reemplaza) jobs con el mismo `singletonKey` ([TRD §16](../TRD.md#16-hipótesis-por-verificar)). El diseño de [TRD §11](../TRD.md#11-foco) ya no usa `singletonKey`: un job por tramo con `timer_generation`. | Test contra Postgres real que encola dos jobs con el mismo `singletonKey` y comprueba cuál sobrevive; `pomodoro.autocomplete.survives-pause-resume` cubre el diseño elegido. El resultado se anota en TRD §16. **Resuelto:** confirmada; la clave lleva la generación, así que nunca hace falta reemplazar un job. | F2-T03 |
 | 1 | Revisión de F0-T06: los eventos `pomodoro.*` deben llevar siempre `actor_id` (la cuenta dueña de la sesión, también con `actor_client = 'system'`), o el worker no sabe a qué canal `user:` entregarlos. | `CHECK` en `events` y caso en los tests del esquema de foco. **Resuelto** (`events_focus_actor_present`). | F2-T01 |
 | 2 | Revisión de F0-T06: un `pomodoro.*` con `task_id` debe llevar `workspace_id`; si no, sobrevive al borrado del workspace de la tarea. | `CHECK` en `events` (la excepción de `workspace_id` nulo, solo sin tarea) y caso en los tests. **Resuelto** (`events_account_scope`, que tampoco admite proyecto ni tablero). | F2-T01 |
+| 3 | Revisión de F2-T12 (P2): `--wait` y `status --watch` siguen cualquier descanso que encuentren tras el foco; si un corte de red tapa el final del foco y otro cliente empieza un descanso distinto, esperan a ese. | Test con dos descansos y sin conexión entre medias: solo se sigue el que continúa al foco mirado (TRD D81). **Resuelto** (D83). | F2-T13 |
+| 4 | Revisión de F2-T12 (P2): una lectura de `focus.status` que ya viajaba puede llegar después de pausar o reanudar con un `serverNow` posterior y deshacer en pantalla el cambio. | Test que entrega la lectura vieja después de la pausa: se descarta. **Resuelto:** una lectura que se cruzó con un cambio pedido se descarta. | F2-T13 |
+| 5 | Revisión de F2-T12 (P3): con el sonido desactivado, el aviso de Windows puede sonar igual. | Caso en `notify.test.ts`: sin sonido, el aviso se pide en silencio. **Resuelto** (`silent`). | F2-T13 |
+| 6 | Revisión de F2-T12 (P3): `stats --csv` pierde los `CR` de los finales de línea al pasar por la limpieza de la salida. | Test que compara los finales de línea del CSV del CLI con los de `focus.export`. **Resuelto.** | F2-T13 |
+| 7 | Revisión de F2-T12b (P2): la puerta solo exige los E2E si cambia `apps/web`; un cambio en `packages/` que la web muestra depende de que el agente los ejecute. La CI los corre siempre antes de fusionar. | Medir cuánto tardan y decidir si `packages/api` y `packages/core` también los exigen, con su caso en `scripts/task.test.sh`. | F2-T17 |
+| 8 | Revisión de F2-T12b (P2): la imagen `dev` no lleva `jq`, así que la CI solo prueba que el vigilador falla cerrado; sus demás casos corren en el equipo. | Añadir `jq` a la imagen (con su fila en TRD §4) y que `repo.agent-guard` corra entero en la CI. **Resuelto.** | F2-T13b |
+| 9 | Revisión de F2-T12b (P2): el vigilador protege cualquier `.reviews/run/`, también si es una carpeta por encima del repo; en una copia que esté dentro de ella bloquea el trabajo normal. | Caso en `scripts/agent-guard.test.sh` desde una copia bajo `.reviews/run/`. **Resuelto.** | F2-T13b |
+| 10 | Revisión de F2-T12b (P2): `check` no ejecuta un test cuyo nombre lleve tildes, porque git escribe esa ruta entre comillas. | Caso en `scripts/task.test.sh` con `sesión.test.ts`; leer las rutas con `-z`. **Resuelto.** | F2-T13b |
+| 11 | Revisión de F2-T12b (P2): un import nuevo en un test que ya existía se da por bueno sin que lo mire otro agente, y puede cambiar sus mocks. | Caso en `scripts/task.test.sh`: solo un import añadido sale con 10. **Resuelto.** | F2-T13b |
+| 12 | Revisión de F2-T12b (P2): `check` y `e2e` corren sobre la carpeta viva; un cambio que se deshace antes de acabar no se detecta. | Ejecutarlos sobre una copia congelada, como la revisión, o aceptar el límite en TRD D82. | F2-T17 |
+| 13 | Revisión de F2-T12b (P2): si algo cambia el índice justo entre la última comparación y el commit, se avisa después de commitear. | Commitear con un índice propio y comprobarlo tras el formateador. | F2-T17 |
+| 14 | Revisión de F2-T12b (P2): `pre-push` corre sobre la carpeta viva, no sobre el commit fijado que se sube. | Caso en `scripts/task.test.sh`: cambiar de rama durante `pre-push` detiene la subida. **Resuelto.** | F2-T13b |
+| 15 | Revisión de F2-T13 (P2): `board watch` da el tablero por al día con `subscribed` aunque la relectura que pidió un `resync` no haya terminado; si `tasks.list` sigue fallando con el socket sano, se ve lo viejo sin aviso (TRD D83). | Caso en `board-watch.test.ts`: `resync` con `tasks.list` fallando; no se quita «Sin conexión» ni se dibuja como al día hasta leer. **Resuelto.** | F2-T14 |
+| 16 | Revisión de F2-T13 (P2): la respuesta tardía de una pausa o reanudación puede pisar un estado más nuevo que ya trajo una lectura posterior (otro cliente reanudó). | Caso en `pomodoro.test.ts`: retener la respuesta de la pausa, reanudar desde otro cliente y leer; al llegar la respuesta, sigue reanudado. **Resuelto.** | F2-T14 |
+| 17 | Revisión de F2-T13 (P3): al renombrar el tablero o su proyecto, la cabecera de `board watch` conserva el nombre del arranque. | Caso en `board-watch.test.ts`: renombrar el tablero mientras se mira y comprobar la cabecera. **Resuelto** para el tablero; el proyecto, en la fila 21. | F2-T14 |
+| 18 | Revisión de F2-T13b (P2): un cambio que se hace y se deshace mientras corre `pre-push` no se detecta. | Con la fila 12: `pre-push` sobre una copia del commit que se sube, o aceptar el límite en TRD D82. | F2-T17 |
+| 19 | Revisión de F2-T13b (P2): en una copia dentro de `.reviews/run/`, el vigilador aún bloquea las órdenes de Bash que escriben con ruta absoluta. | Caso de Bash en `scripts/agent-guard.test.sh` desde esa copia. | F2-T17 |
+| 20 | Revisión de F2-T13b (P2): el test de `board watch` sin conexión espera 300 ms sin lecturas, no la lectura que provoca el evento; con mucha carga podría volver a fallar. | Esperar a una lectura que empiece después de recibir el evento. | F2-T17 |
+| 21 | Revisión de F2-T14 (P3): `board watch` no se entera de que se renombra el proyecto si no cambia nada más: `project.renamed` va al canal del proyecto y solo escucha el del tablero. | Caso en `board-watch.test.ts`: renombrar solo el proyecto y comprobar la cabecera. | F2-T17 |
+| 22 | Revisión de F2-T14 (P2): el análisis del texto de un artefacto solo conserva ASCII de un byte; un secreto en UTF-16LE dentro de un ejecutable (Windows) no se detectaría antes de subirlo (TRD D84). | Caso en `scripts/check-secrets.test.sh`: un PE con un token en UTF-16LE se detecta; extraer y analizar también las cadenas anchas. | F2-T17 |
+| 23 | Revisión de F2-T14 (P2): cada relectura de `board watch` hace tres llamadas (`workspaces.list`, `workspaces.structure`, `tasks.list`); con unas cuatro relecturas por segundo agota en unos 50 s la cuota de 600 por minuto del token (TRD §9) y muestra «Sin conexión» con el socket sano. | Caso en `board-watch.test.ts`: contar las llamadas de una ráfaga de eventos; traer los nombres de la cabecera con la lectura del tablero o releerlos aparte de los eventos de tarea. | F2-T17 |
 
 ---
 

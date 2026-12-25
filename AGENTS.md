@@ -24,6 +24,7 @@ Foco: gestor de tareas con Kanban en tiempo real, Pomodoro ligado a tareas, CLI 
 | `packages/email` | Plantillas de email | FLUJO §1, §4 y §19 |
 | `docs/` | Especificación | ESTANDARES §8 (fuente única) |
 | `docs/plan/` | Tareas por fase, su orden, sus tests y su commit | README del plan |
+| `.claude/`, `scripts/task.sh` | Agentes, `/orquestar`, `/foco-hito`, vigilador y la puerta de cada tarea | [README del plan](docs/plan/README.md#con-el-workflow) |
 | `.spikes/` | Spikes desechables y su bitácora (ignorados por git) | Solo como referencia |
 
 ## Reglas no negociables

@@ -1,8 +1,15 @@
 # Configuración de Bun: lint y formato (ESTANDARES §7).
 
 [lint]
-# Los fixtures de lint fallan a propósito; scripts/lint-rules.test.ts los analiza aparte.
-ignorePatterns = ["scripts/fixtures/", ".spikes/", ".ci-test/", "**/next-env.d.ts"]
+# Los fixtures de lint fallan a propósito; scripts/lint-rules.test.ts los analiza aparte. Los workflows de
+# Claude Code llevan `return` fuera de una función, que no es un módulo válido (scripts/foco-hito.test.ts).
+ignorePatterns = [
+  ".claude/workflows/",
+  "scripts/fixtures/",
+  ".spikes/",
+  ".ci-test/",
+  "**/next-env.d.ts",
+]
 
 [lint.rules]
 # Accesibilidad: todas las de jsx_a11y.
@@ -110,6 +117,6 @@ rules = { "react/jsx-no-literals" = "error" }
 [fmt]
 printWidth = 100
 # La especificación en Markdown se escribe a mano: el formateador reescribiría tablas y énfasis.
-ignorePatterns = ["**/*.md", ".spikes/", ".ci-test/"]
+ignorePatterns = ["**/*.md", ".claude/workflows/", ".spikes/", ".ci-test/"]
 
 # [test] no lee un timeout: el script `test` de package.json pasa --timeout 30000.

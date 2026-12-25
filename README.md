@@ -92,6 +92,7 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` (desde F2) |
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
 | `scripts/ci.sh <comprobación>` | Una comprobación de la CI tal como la corre GitHub Actions, **desde el equipo** (necesita Docker): `prepare` primero; luego `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets`, `e2e`, `images` o `commits` (con `CI_BASE`) |
+| `scripts/task.sh <paso> [tarea o rama]` | La puerta del [ciclo de una tarea](docs/plan/README.md#con-el-workflow), **desde el equipo**: `status`, `red`, `tests-changed`, `check`, `e2e`, `review`, `commit`, `allow-pr`, `pr`, `ci` y `stop`. Si sale con 75, sigue en marcha: se repite la misma orden |
 | `scripts/ci.test.sh` | Prueba la CI en un clon completo en `.ci-test/`, **desde el equipo**: todas pasan en limpio y cada una falla con un fallo plantado de su tipo (lento) |
 | `scripts/restore.test.sh` | `ops.restore-roundtrip`, **desde el equipo** (necesita Docker): copia la base y los adjuntos de una instalación de prueba, los cambia o los borra, y comprueba que `scripts/restore.sh` los deja idénticos a la copia; con una copia rota no cambia nada |
 | `scripts/check-images.sh` | Construye las imágenes de producción y arranca `compose.coolify.yml` con un Postgres de prueba, **desde el equipo** (necesita Docker): usuario sin privilegios, sin `.env` ni herramientas de compilación, salida con 1 si falta una variable, `migrate` antes de web y worker y `/api/health` en 200 |
@@ -111,7 +112,7 @@ foco board watch Desarrollo
 claude mcp add foco -- foco mcp       # Claude Code usa las tools de Foco
 ```
 
-Los binarios para Linux, macOS y Windows se publican en cada release desde CI (un job por sistema operativo). Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
+Los binarios para Linux, macOS y Windows se publican en cada release desde CI (un job por sistema operativo). `board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
 
 ## Variables de entorno
 
@@ -135,13 +136,15 @@ Lista única. Se validan al arrancar: si falta una obligatoria, el servicio no a
 | `LOG_LEVEL` | todos | No | `info` por defecto |
 | `SENTRY_DSN` | web, worker | No | Activa Sentry |
 
-Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WORKSPACE` sustituyen la configuración guardada por `foco auth login` y `foco workspace use`.
+Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WORKSPACE` sustituyen la configuración guardada por `foco auth login` y `foco workspace use`. El token guardado solo se envía a la dirección con la que se guardó: con otra `FOCO_URL` hace falta también `FOCO_TOKEN`. La dirección debe ser `https://`, salvo en el propio equipo.
 
 ## Integración continua
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada PR y en cada push a `develop` y `main`. Tiene un job por comprobación: `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets` (historial completo), `e2e`, `images` (con la restauración de ida y vuelta) y, en los PR, `commits` (el mensaje de cada commit del PR). Cada job llama a `scripts/ci.sh` sobre el mismo contenedor `dev` que en local.
 
-Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una regla para `develop` y otra para `main` con **Require status checks to pass**, **Require branches to be up to date before merging** (un PR se prueba contra la base actual, no contra la que tenía) y esos nueve checks marcados como obligatorios.
+Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una regla para `develop` y otra para `main` con **Require status checks to pass**, **Require branches to be up to date before merging** (un PR se prueba contra la base actual, no contra la que tenía) y esos nueve checks y los tres `binario (…)` marcados como obligatorios.
+
+[`.github/workflows/binaries.yml`](.github/workflows/binaries.yml) compila `foco` y prueba el binario en Linux, macOS y Windows, sin el contenedor `dev` ([TRD D84](docs/TRD.md#15-decisiones)), en cada PR y al publicar una release, a la que adjunta los tres después de buscar secretos en ellos.
 
 ## Despliegue en Coolify
 

@@ -42,6 +42,10 @@ export interface EndedSession {
   finished: boolean;
   /** Cuánto hace, en `serverNow`. */
   agoMs: number;
+  /** Lo que duró, sin las pausas. */
+  ms: number;
+  /** Con el acceso de hoy, que pudo perderse mientras contaba. */
+  task: FocusTask | null;
 }
 
 export interface FocusState {
@@ -69,6 +73,7 @@ async function visibleTask(tx: Tx, actor: Actor, taskId: string): Promise<FocusT
 
 async function lastEnded(
   tx: Tx,
+  actor: Actor,
   userId: string,
   now: Temporal.Instant,
 ): Promise<EndedSession | null> {
@@ -80,6 +85,7 @@ async function lastEnded(
       plannedMinutes: pomodoroSessions.plannedMinutes,
       endedAt: pomodoroSessions.endedAt,
       ms: closedMs,
+      taskId: pomodoroSessions.taskId,
     })
     .from(pomodoroSessions)
     .where(and(eq(pomodoroSessions.userId, userId), isNotNull(pomodoroSessions.endedAt)))
@@ -92,6 +98,8 @@ async function lastEnded(
     kind: row.kind as SessionKind,
     finished: row.status === "completed" && row.ms >= row.plannedMinutes * 60_000,
     agoMs: Math.max(0, ago),
+    ms: row.ms,
+    task: row.taskId === null ? null : await visibleTask(tx, actor, row.taskId),
   };
 }
 
@@ -119,7 +127,7 @@ export async function focusState(tx: Tx, actor: Actor): Promise<FocusState> {
             cycleIndex: session.cycleIndex,
             task: session.taskId === null ? null : await visibleTask(tx, actor, session.taskId),
           },
-    ended: await lastEnded(tx, userId, now),
+    ended: await lastEnded(tx, actor, userId, now),
     next: nextStep(last, settings),
     longBreakEvery: settings.longBreakEvery,
     focusMinutes: settings.focusMinutes,

@@ -27,6 +27,8 @@ export interface MyTask extends TaskCard {
   /** Solo si quien mira puede leer el proyecto: un grant de tarea no muestra sus contenedores. */
   boardId: string | null;
   projectId: string | null;
+  /** La columna se ve con la tarea, también con un grant solo de ella. */
+  columnName: string;
 }
 
 export interface MyTasks {
@@ -98,6 +100,7 @@ export const myTasks = readUseCase(
           projectVisible,
           boardId: tasks.boardId,
           projectId: boards.projectId,
+          columnName: columns.name,
         })
         .from(taskAssignees)
         .innerJoin(tasks, eq(tasks.id, taskAssignees.taskId))
