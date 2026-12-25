@@ -14,6 +14,7 @@ import { projects, tags } from "../db/schema/work";
 import { Forbidden, NotFound } from "../errors";
 import { createBoard } from "../usecases/boards/create";
 import { deleteBoard } from "../usecases/boards/delete";
+import { moveBoard } from "../usecases/boards/move";
 import { renameBoard } from "../usecases/boards/rename";
 import { createFolder } from "../usecases/folders/create";
 import { deleteFolder } from "../usecases/folders/delete";
@@ -70,6 +71,17 @@ const OPERATIONS: Record<string, (who: string) => Promise<unknown>> = {
       boardId: world.work.boards.tablero.boardId,
       name: unique("T"),
     }),
+  "mover tablero": async (who) => {
+    const { boardId } = await addBoard(db, {
+      workspaceId: world.workspaces.foc,
+      projectId: world.resources.project,
+    });
+    return moveBoard(db, {
+      actor: session(who),
+      boardId,
+      folderId: world.work.folders.lanzamiento,
+    });
+  },
   "crear tag": (who) =>
     createTag(db, { actor: session(who), workspaceId: world.workspaces.foc, name: unique("tag") }),
   "renombrar tag": async (who) => {
@@ -149,6 +161,7 @@ describe("can.guest-edit-cannot-create-structure", () => {
       "renombrar carpeta": NotFound,
       "crear tablero": NotFound,
       "renombrar tablero": NotFound,
+      "mover tablero": NotFound,
       "archivar y desarchivar proyecto": NotFound,
       "borrar carpeta vacía": NotFound,
       "borrar tablero vacío": NotFound,

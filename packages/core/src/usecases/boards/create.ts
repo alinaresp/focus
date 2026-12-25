@@ -2,8 +2,8 @@
 // indica, en una de sus carpetas; una carpeta de otro proyecto no existe para él
 // (idor.board-in-folder-of-other-project). Nace con una columna de cada categoría
 // (DEFAULT_COLUMNS) y va al final de su carpeta o de la raíz del proyecto.
-import { and, desc, eq, isNull, like } from "drizzle-orm";
-import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
+import { and, eq, like } from "drizzle-orm";
+import { generateNKeysBetween } from "fractional-indexing";
 import { type Actor, authorize } from "../../auth/can";
 import { boards, columns } from "../../db/schema/work";
 import { Conflict, Invalid } from "../../errors";
@@ -11,6 +11,7 @@ import { eventActor } from "../../events/actor";
 import { structureName } from "../../schemas/structure";
 import { DEFAULT_COLUMNS } from "../../work/default-columns";
 import {
+  lastBoardPosition,
   lockSiblingPositions,
   requireDeclaredWorkspace,
   resolveFolderIn,
@@ -37,18 +38,7 @@ export const createBoard = writeUseCase(
         : await resolveFolderIn(tx, project.projectId, input.folderId, "share");
 
     await lockSiblingPositions(tx, project.projectId);
-    const [last] = await tx
-      .select({ position: boards.position })
-      .from(boards)
-      .where(
-        and(
-          eq(boards.projectId, project.projectId),
-          folderId === null ? isNull(boards.folderId) : eq(boards.folderId, folderId),
-        ),
-      )
-      .orderBy(desc(boards.position))
-      .limit(1);
-    const position = generateKeyBetween(last?.position ?? null, null);
+    const position = await lastBoardPosition(tx, project.projectId, folderId);
     const { value: boardId, slug } = await insertWithFreeSlug(tx, {
       name: name.data,
       fallback: "tablero",

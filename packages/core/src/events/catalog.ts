@@ -80,6 +80,8 @@ export const eventPayloads = {
     ),
   }),
   "board.renamed": z.strictObject({ name: z.string().min(1) }),
+  /** A otra carpeta del proyecto; `null`, fuera de todas. */
+  "board.moved": z.strictObject({ folderId: uuid.nullable() }),
   "board.deleted": z.strictObject({}),
   "tag.created": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
   "tag.renamed": z.strictObject({ tagId: uuid, name: z.string().min(1) }),

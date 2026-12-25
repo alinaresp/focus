@@ -7,6 +7,7 @@ import {
   createProject,
   deleteBoard,
   deleteFolder,
+  moveBoard,
   renameBoard,
   renameFolder,
   renameProject,
@@ -71,6 +72,11 @@ export const boardsRouter = router({
     .input(board.extend({ name: shortText }))
     .mutation(({ ctx, input }) =>
       renameBoard(ctx.services.db, { actor: ctx.actor, ...given(input) }),
+    ),
+  move: writeProcedure
+    .input(board.extend({ folderId: id.nullable() }))
+    .mutation(({ ctx, input }) =>
+      moveBoard(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
   delete: sessionProcedure
     .input(board)

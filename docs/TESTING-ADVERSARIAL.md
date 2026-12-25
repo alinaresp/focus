@@ -91,7 +91,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `can.admin-cannot-delete-workspace` | Admin borra el workspace o transfiere la propiedad | Denegado | F0 |
 | `can.member-reads-and-writes-but-not-manages` | Member invita, cambia roles, gestiona grants | Denegado | F0 |
 | `can.member-sees-handles-not-emails` | Member lista personas | Nombre, handle y avatar; sin email, rol ni invitaciones | F0 |
-| `can.member-creates-structure-not-manages` | Member crea proyecto, carpeta y tablero; archiva, borra o cambia columnas | Crea; lo demás `FORBIDDEN` | F1 |
+| `can.member-creates-structure-not-manages` | Member crea proyecto, carpeta y tablero, y mueve el tablero de carpeta; archiva, borra o cambia columnas | Crea y mueve; lo demás `FORBIDDEN` | F1 |
 | `can.token-cannot-archive-or-delete` | Token con `write` archiva un proyecto o borra un tablero | Denegado | F2 |
 | `can.guest-edit-cannot-create-structure` | Guest `edit` de proyecto crea un tablero o transfiere a otro proyecto | Denegado | F1 |
 | `can.resource-workspace-not-active` | Operar sobre `OTR-5` con el workspace activo en `FOC`, con y sin membresía en `OTR` | Funciona con membresía; no existe sin ella | F1 |
@@ -125,7 +125,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `idor.restore-task-of-other-workspace` | Restaurar de la papelera de `OTR` | No existe | F1 |
 | `idor.set-assignees-non-member` | Asignar a alguien sin acceso | No existe (`NOT_FOUND`), igual que un id inventado; sin cambios ni eventos | F1 |
 | `idor.subtask-parent-from-other-board` | Crear subtarea con padre de otro tablero o workspace | No existe (`NOT_FOUND`), igual que un id inventado; sin cambios ni eventos | F1 |
-| `idor.board-in-folder-of-other-project` | Crear tablero en una carpeta de otro proyecto | No existe (`NOT_FOUND`), igual que un id inventado; sin cambios ni eventos | F1 |
+| `idor.board-in-folder-of-other-project` | Crear un tablero en una carpeta de otro proyecto, o moverlo a ella | No existe (`NOT_FOUND`), igual que un id inventado; sin cambios ni eventos | F1 |
 | `idor.checklist-item-of-other-task` | Marcar un ítem pasando la clave de otra tarea | No existe (`NOT_FOUND`), igual que un id inventado; sin cambios ni eventos | F1 |
 | `idor.workspace-header-not-member` | Token válido con `X-Foco-Workspace` de un workspace ajeno | No existe | F2 |
 
@@ -347,9 +347,11 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `web.switch-workspace-order` | Abrir B y enseguida C con la respuesta de B retrasada; ir a Mis tareas antes de que llegue la activación, o abrirla en otra pestaña | Gana C; Mis tareas es la del workspace de esa página; una dirección ajena no dice si existe | F2 |
 | `web.security-headers` | Colar un script en la página o un atributo `onerror`, enmarcarla desde otro sitio, mandar un nonce propio en la petición; pedir páginas, API, recursos, redirecciones y errores en producción y fuera | El script no corre; el nonce es de cada petición y nunca el del cliente; toda respuesta lleva sus cabeceras y HSTS solo sale en producción; ninguna página de los E2E choca con su política | F2 |
 | `web.error-pages` | Una tabla que falta al abrir una página, un límite agotado, el marco entero que falla, una página que tarda | Página en español con «Reintentar» y salida, sin nada interno; al arreglarse, reintentar abre la página; en un workspace la barra lateral sigue; si tarda, «Cargando…» | F2 |
+| `web.messages-used` | Un texto del catálogo que ninguna pantalla pide | El test lo nombra | F2 |
 | `mobile.reference-devices` | Entrar, crear, abrir y mover una tarea en un Pixel 7 (Chromium) y un iPhone SE (WebKit) | Todo funciona, sin controles pequeños ni desbordamiento horizontal | F1 |
 | `mobile.touch-targets-min-size` | Medir todos los controles a 375 px | Ninguno por debajo del mínimo del sistema de diseño | F1 |
 | `a11y.touch-targets` | Medir botones e inputs de las pantallas de cuenta a 375 y 1024 px | Ninguno baja de 44 px de alto | F0 |
+| `a11y.focus-returns` | Con el teclado: cancelar y hacer cada confirmación de la barra lateral, Personas, tokens y tarea; mover un tablero, cuya fila cambia de sitio; borrar, cuya fila se va | El foco vuelve al botón que lo abrió o, si ya no está, al título de su lista; nunca al principio de la página | F2 |
 | `can.guest-people-list-limited` | Guest pide asignables o mencionables de un recurso compartido y de uno ajeno | Solo personas con acceso a ese recurso, sin emails; el ajeno no existe | F3 |
 | `fields.type-tampering` | Valor de campo personalizado con tipo erróneo, opción inexistente o definición de otro proyecto | Rechazado; definición ajena no existe | F4 |
 | `calendar.drag-without-permission` | Guest `view` arrastra una tarea en el calendario o el gantt | Sin cambios; la tarjeta vuelve a su sitio | F4 |

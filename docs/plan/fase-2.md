@@ -260,7 +260,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): 🥅 páginas de error propias y cabeceras de seguridad`
 
 #### F2-T14l · Organizar tableros y tags en la web
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** mover un tablero de carpeta y renombrar tags desde la web; «Crear proyecto» en `/me` cuando no hay ninguno; el foco del teclado vuelve a su sitio al cerrar cada confirmación; se retiran los textos que nadie usa.
 - **Tests primero:** `a11y.focus-returns`, `web.messages-used`, tests de comportamiento y E2E de mover y renombrar.
 - **Commit:** `feat(web): 🚸 mover tableros de carpeta y renombrar tags`
@@ -398,6 +398,11 @@ prd: docs/PRD.md
 | 56 | Revisión de F2-T14k (P2): al refrescar la página, el marco recibe un nonce nuevo, y la política del documento sigue siendo la del primero: el estilo que pone el cambio de tema se bloquea. | Quedarse en el navegador con el nonce de la carga; caso de E2E. | F2-T14q |
 | 57 | Revisión de F2-T14k (P3): los E2E solo miran los bloqueos de la política en el contexto por defecto, no en los que abre cada test. | Mirarlos en todos los contextos del navegador. | F2-T14q |
 | 58 | Revisión de F2-T14k (P3): `global-error.tsx` se prueba pintándolo suelto, no viendo que Next lo enseña si falla el marco. | Un E2E que haga fallar el marco y pase axe. | F2-T14q |
+| 59 | Revisión de F2-T14l (P2): al crear el primer proyecto desde Mis tareas, si el aviso en tiempo real llega antes que la respuesta, el formulario se va y no se abre el proyecto creado. | Navegar desde la propia petición, no desde quien puede desaparecer; caso con la respuesta retenida. | F2-T14r |
+| 60 | Revisión de F2-T14l (P2): con más de ocho tags y un filtro escrito, renombrar uno a algo que ya no encaja quita su fila, y el foco se pierde. | Llevar el foco al filtro si la fila se va; caso de E2E. | F2-T14r |
+| 61 | Revisión de F2-T14l (P2): con una red lenta, cancelar «Mover a una carpeta» y abrir otro formulario del árbol: al contestar la primera, se cierra el segundo con lo que se hubiera escrito. | Que cada respuesta cierre solo su formulario; caso con la respuesta retenida. | F2-T14r |
+| 62 | Revisión de F2-T14l (P3): dentro del panel de proyectos, Esc en la lista de carpetas cierra el formulario y también el panel. | Que Esc cierre solo lo de dentro; caso de E2E en móvil. | F2-T14r |
+| 63 | Revisión de F2-T14l (P3): `web.messages-used` mira el grupo y la clave por separado: una clave sin usar pasa si otra igual de otro grupo se usa. | Unir cada clave al traductor que la pide. | F2-T14r |
 
 ---
 

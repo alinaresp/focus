@@ -21,6 +21,7 @@ import type { CardPerson } from "../board/task-meta";
 import { TransferDialog } from "../board/transfer-dialog";
 import { moveButtonId, useQuickMove } from "../board/use-quick-move";
 import { useLiveTasks } from "../realtime/use-live";
+import { FirstProject } from "./first-project";
 import { useToasts } from "../ui/toast";
 import { Button, buttonClass } from "../ui/button";
 
@@ -31,12 +32,15 @@ export function MyTasksView({
   workspaceId,
   slug,
   boards,
+  firstProject,
   initial,
 }: {
   workspaceId: string;
   slug: string;
   /** Los tableros que se ven, para el enlace cuando no hay tareas. */
   boards: readonly BoardLink[];
+  /** Aún no hay ningún proyecto y quien mira puede crearlo. */
+  firstProject: boolean;
   initial: MyTasks;
 }) {
   const t = useTranslations("myTasks");
@@ -65,7 +69,9 @@ export function MyTasksView({
       aria-label={t("region")}
       className="flex flex-col gap-6 outline-offset-4"
     >
-      {shown.length === 0 ? (
+      {shown.length === 0 && firstProject ? (
+        <FirstProject workspaceId={workspaceId} slug={slug} />
+      ) : shown.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="text-muted-foreground">{t("empty")}</p>
           {lastBoard === null ? null : (

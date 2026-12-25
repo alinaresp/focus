@@ -62,6 +62,7 @@ export default async function MyTasksPage({
         workspaceId={workspaceId}
         slug={slug}
         boards={boardLinks(shell.structure)}
+        firstProject={shell.structure.projects.length === 0 && shell.structure.allowed.create}
         initial={mine}
       />
       <FocusToday workspaceId={workspaceId} />

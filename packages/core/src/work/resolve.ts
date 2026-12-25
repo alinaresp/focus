@@ -12,7 +12,8 @@
 // - `update`: borrar una carpeta o un tablero; tras el bloqueo, comprueba que siga vacío.
 // Las columnas de un tablero se gestionan con el tablero en `no key update` (work/columns.ts): un
 // cambio de columnas a la vez, y espera a quien crea o mueve tareas en él (`share`).
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { generateKeyBetween } from "fractional-indexing";
 import type { Actor, ResolvedResource } from "../auth/can";
 import { lockWorkspaceForWrite } from "../auth/resolve";
 import type { Tx } from "../db/client";
@@ -138,12 +139,32 @@ export async function lockBoard(tx: Tx, boardId: string, lock: LockMode): Promis
 }
 
 /**
- * Turno para elegir la posición de una carpeta o un tablero nuevo en el proyecto: dos altas a la vez
+ * Turno para elegir la posición de una carpeta o un tablero en el proyecto: dos altas a la vez
  * leerían la misma última posición y guardarían la misma clave. Se toma tras bloquear el proyecto.
  */
 export async function lockSiblingPositions(tx: Tx, projectId: string): Promise<void> {
   await requireReadCommitted(tx);
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`foco.structure:${projectId}`}))`);
+}
+
+/** La posición al final de una carpeta, o de los tableros sin ella. Con el turno tomado. */
+export async function lastBoardPosition(
+  tx: Tx,
+  projectId: string,
+  folderId: string | null,
+): Promise<string> {
+  const [last] = await tx
+    .select({ position: boards.position })
+    .from(boards)
+    .where(
+      and(
+        eq(boards.projectId, projectId),
+        folderId === null ? isNull(boards.folderId) : eq(boards.folderId, folderId),
+      ),
+    )
+    .orderBy(desc(boards.position))
+    .limit(1);
+  return generateKeyBetween(last?.position ?? null, null);
 }
 
 /**
