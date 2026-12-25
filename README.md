@@ -2,7 +2,7 @@
 
 Gestor de proyectos y tareas con **Kanban en tiempo real**, **Pomodoro ligado a tareas** y un **CLI y servidor MCP** para operar el tablero desde la terminal o desde un asistente de IA, con claves de tarea dictables como `FOC-42`.
 
-> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)); y, de la fase 2, en curso, las sesiones de foco con estadísticas, los tokens personales y el CLI `foco`. Todavía no están el servidor MCP ni el primer despliegue en producción, y no hay ninguna release con los binarios. El stack y sus decisiones, en el [TRD](docs/TRD.md).
+> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)); y, de la fase 2, en curso, las sesiones de foco con estadísticas, los tokens personales, el CLI `foco` y un servidor MCP que de momento solo lee. Todavía no está el primer despliegue en producción, y no hay ninguna release con los binarios. El stack y sus decisiones, en el [TRD](docs/TRD.md).
 
 ## Documentos
 
@@ -107,9 +107,10 @@ foco workspace use FOC
 foco task list --mine --due today
 foco pomodoro start --task FOC-42 --wait
 foco board watch Desarrollo
+claude mcp add foco -- foco mcp       # Claude Code usa Foco con tu misma sesión
 ```
 
-`foco mcp`, para que un asistente como Claude use las mismas operaciones, llega en F2-T15. Los binarios para Linux, macOS y Windows se adjuntan a cada release desde CI (un job por sistema operativo); mientras no haya ninguna, el del sistema actual sale de `bun run cli:build`. `board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
+`foco mcp` es el servidor MCP: el asistente que lo arranca ve los workspaces, tableros y tareas de tu cuenta. De momento solo lee; las tools de escritura y de foco llegan en F2-T16. Los binarios para Linux, macOS y Windows se adjuntan a cada release desde CI (un job por sistema operativo); mientras no haya ninguna, el del sistema actual sale de `bun run cli:build`. `board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
 
 ## Variables de entorno
 

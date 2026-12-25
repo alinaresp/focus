@@ -8,8 +8,6 @@ import { createProgram } from "./run";
 
 /** Fases terminadas o en curso: lo de las demás todavía no existe. */
 const PHASES = new Set(["F2"]);
-/** En la tabla y aún por hacer. Quien lo haga lo quita de aquí. */
-const PENDING = ["mcp"];
 
 interface Shape {
   args: number;
@@ -70,7 +68,6 @@ function existing(command: Command, path: string[] = []): [string, Shape][] {
 
 test("cli.commands-table: los comandos del binario son los de TRD §10", () => {
   const table = documented();
-  for (const name of PENDING) expect(table.delete(name)).toBe(true);
   const { program } = createProgram({} as Io, "0.0.0");
   const sorted = (entries: Iterable<[string, Shape]>) =>
     Object.fromEntries([...entries].toSorted(([a], [b]) => (a < b ? -1 : 1)));

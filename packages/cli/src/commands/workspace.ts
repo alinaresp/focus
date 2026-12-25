@@ -3,8 +3,9 @@ import type { Command } from "commander";
 import { loadCredentials, saveCredentials } from "../credentials";
 import { CliError, EXIT } from "../errors";
 import type { Io } from "../io";
+import { workspaceRows } from "../listings";
 import { json, table } from "../output";
-import { call, connection, parseKey } from "../session";
+import { call, connection, openSession, parseKey } from "../session";
 
 const ROLES = {
   owner: "propietario",
@@ -20,23 +21,15 @@ export function workspaceCommands(program: Command, io: Io, asJson: () => boolea
     .command("list")
     .description("Lista tus workspaces; el activo lleva un asterisco")
     .action(async () => {
-      // Sin la cabecera: si el activo ya no vale, esta es la lista con la que elegir otro.
-      const { workspace: active, ...rest } = await connection(io);
-      const list = await call(
-        { io, connection: { ...rest, workspace: null } },
-        (api) => api.workspaces.list.query(),
-        { scope: "read" },
-      );
+      const rows = await workspaceRows(await openSession(io));
       if (asJson()) {
-        io.out(
-          json(list.map(({ key, name, role }) => ({ key, name, role, active: key === active }))),
-        );
+        io.out(json(rows));
         return;
       }
       io.out(
         table(
           ["", "CLAVE", "NOMBRE", "ROL"],
-          list.map(({ key, name, role }) => [key === active ? "*" : "", key, name, ROLES[role]]),
+          rows.map(({ key, name, role, active }) => [active ? "*" : "", key, name, ROLES[role]]),
         ),
       );
     });

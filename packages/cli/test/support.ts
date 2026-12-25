@@ -60,6 +60,7 @@ export async function setUp(options: { db?: TestDb } = {}) {
       out: (text) => void (seen.out += text),
       err: (text) => void (seen.err += text),
       readStdin: async () => options.stdin ?? "",
+      input: async function* () {},
       askSecret: async () => null,
       askText: async () => null,
       confirm: async () => false,

@@ -17,6 +17,8 @@ export interface Connection {
   url: string;
   token: string;
   workspace: string | null;
+  /** Lo que queda en la bitácora; sin decirlo, el CLI. `label` es el nombre del asistente. */
+  client?: { name: "mcp"; label: string };
 }
 
 /** La dirección de Foco: solo su origen, y con HTTPS salvo en el propio equipo, porque el token viaja
@@ -105,7 +107,7 @@ export async function connection(io: Io): Promise<Connection> {
   };
 }
 
-export function clientFor(io: Io, { url, token, workspace }: Connection) {
+export function clientFor(io: Io, { url, token, workspace, client }: Connection) {
   return createTRPCClient<AppRouter>({
     links: [
       httpLink({
@@ -125,7 +127,8 @@ export function clientFor(io: Io, { url, token, workspace }: Connection) {
         },
         headers: {
           authorization: `Bearer ${token}`,
-          "x-foco-client": "cli",
+          "x-foco-client": client?.name ?? "cli",
+          ...(client?.label ? { "x-foco-client-label": client.label } : {}),
           ...(workspace === null ? {} : { "x-foco-workspace": workspace }),
         },
       }),
@@ -211,4 +214,5 @@ const sessionOn = (io: Io, connected: Connection): Session => {
   };
 };
 
-export const openSession = async (io: Io): Promise<Session> => sessionOn(io, await connection(io));
+export const openSession = async (io: Io, client?: Connection["client"]): Promise<Session> =>
+  sessionOn(io, { ...(await connection(io)), ...(client === undefined ? {} : { client }) });
