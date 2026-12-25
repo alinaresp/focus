@@ -1,16 +1,11 @@
 // Sockets con token (F2-T09, TRD §8), como los abre el CLI: sin cookie ni `Origin`, y con `auth` como
 // primer mensaje. Con Postgres, LISTEN y worker reales.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  createToken,
-  deleteWorkspace,
-  discardFocus,
-  revokeToken,
-  type Scope,
-  startFocus,
-} from "@foco/core";
+import { deleteWorkspace, discardFocus, revokeToken, type Scope, startFocus } from "@foco/core";
 import type { RealtimeEvent } from "@foco/core/realtime-protocol";
 import { sql } from "drizzle-orm";
+import { resetPassword } from "../../../packages/core/test/auth";
+import { issueToken } from "../../../packages/core/test/tokens";
 import { addBoard, addProject, addTask } from "../../../packages/core/test/work";
 import { APP_URL, type Client, connect, handshake, open, setUp, until } from "../test/support";
 
@@ -24,7 +19,7 @@ afterAll(() => s.tearDown());
 
 type Person = Awaited<ReturnType<typeof s.account>>;
 const issue = (person: Person, scopes: Scope[], expiresInDays: number | null = null) =>
-  createToken(s.db, { actor: person.actor, name: "CLI", scopes, expiresInDays });
+  issueToken(s.db, { actor: person.actor, name: "CLI", scopes, expiresInDays });
 
 async function withToken(value: string): Promise<Client> {
   const client = await open(s.url);
@@ -232,12 +227,19 @@ describe("credencial del socket", () => {
     other.close();
   });
 
+  test("auth.password-reset-revokes-tokens: restablecer la contraseña cierra sus sockets", async () => {
+    const person = await s.account("sara@foco.test");
+    const client = await withToken((await issue(person, ["read"])).value);
+    expect(await resetPassword(s.t, "sara@foco.test")).toBe(200);
+    expect(await client.closed).toBe(4001);
+  });
+
   test("sin aviso, lo cierra el repaso de credenciales; uno sin caducidad sigue", async () => {
     const quiet = await setUp({ listen: false });
     try {
       const person = await quiet.account("ana@foco.test");
       const make = () =>
-        createToken(quiet.db, {
+        issueToken(quiet.db, {
           actor: person.actor,
           name: "CLI",
           scopes: ["read"],

@@ -21,9 +21,13 @@ import {
   createTestAuth,
   freshIp,
   NEW_STRONG_PASSWORD,
+  resetPassword,
   resetTokenOf,
   STRONG_PASSWORD,
 } from "../../test/auth";
+import { session as sessionActor } from "../../test/invitations";
+import { issueToken } from "../../test/tokens";
+import { verifyToken } from "../tokens/verify";
 import {
   AUTH_BASE_PATH,
   HANDLE_AVAILABLE_PATH,
@@ -963,6 +967,79 @@ describe("auth.password-reset-signs-in-only-verified", () => {
       expect(again.status).toBe(400);
       expect(again.cookies.filter((cookie) => cookie.includes("session_token="))).toEqual([]);
     }
+  });
+});
+
+describe("auth.password-reset-revokes-tokens", () => {
+  const issue = async (email: string) => {
+    const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    return issueToken(db, {
+      actor: sessionActor(row!.id),
+      name: "CLI",
+      scopes: ["read"],
+      expiresInDays: null,
+    });
+  };
+
+  test("restablecerla revoca los tokens de esa cuenta y de ninguna otra", async () => {
+    await t.signedIn("berta@foco.test");
+    await t.signedIn("ciro@foco.test");
+    const [mine, second, other] = [
+      await issue("berta@foco.test"),
+      await issue("berta@foco.test"),
+      await issue("ciro@foco.test"),
+    ];
+    expect(await verifyToken(db, mine.value)).not.toBeNull();
+    expect(await resetPassword(t, "berta@foco.test")).toBe(200);
+    expect(await verifyToken(db, mine.value)).toBeNull();
+    expect(await verifyToken(db, second.value)).toBeNull();
+    expect(await verifyToken(db, other.value)).not.toBeNull();
+    // La marca del restablecimiento no se queda: la hora del cambio es la de verdad.
+    const [credential] = await db
+      .select({ recent: sql<boolean>`${account.passwordChangedAt} > now() - interval '1 minute'` })
+      .from(account)
+      .innerJoin(user, eq(user.id, account.userId))
+      .where(eq(user.email, "berta@foco.test"));
+    expect(credential?.recent).toBe(true);
+    // Un token nuevo, creado ya con la contraseña nueva, vale.
+    expect(await verifyToken(db, (await issue("berta@foco.test")).value)).not.toBeNull();
+  });
+
+  test("cambiarla desde la cuenta, con la actual, no los revoca", async () => {
+    const cookies = await t.signedIn("delia@foco.test");
+    const { value } = await issue("delia@foco.test");
+    const changed = await t.call("/change-password", {
+      body: { currentPassword: STRONG_PASSWORD, newPassword: NEW_STRONG_PASSWORD },
+      cookies,
+    });
+    expect(changed.status).toBe(200);
+    expect(await verifyToken(db, value)).not.toBeNull();
+  });
+});
+
+describe("auth.reset-superseded-only-if-changed", () => {
+  test("si otra sesión cierra la recién creada, no entra pero no dice que cambiaron la contraseña", async () => {
+    await t.signedIn("elio@foco.test");
+    await t.call("/request-password-reset", { body: { email: "elio@foco.test" } });
+    const mail = t.mails.findLast((sent) => sent.kind === "reset" && sent.to === "elio@foco.test");
+    // La sesión del restablecimiento desaparece nada más nacer, antes de atarla a su contraseña.
+    await db.execute(sql`
+      CREATE FUNCTION close_new_session() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN DELETE FROM session WHERE id = NEW.id; RETURN NULL; END $$`);
+    await db.execute(sql`CREATE TRIGGER close_new_session AFTER INSERT ON session
+                         FOR EACH ROW EXECUTE FUNCTION close_new_session()`);
+    try {
+      const reset = await t.call("/reset-password", {
+        body: { token: resetTokenOf(mail!.url), newPassword: NEW_STRONG_PASSWORD },
+      });
+      expect(reset.status).toBe(200);
+      expect(reset.body).toEqual({ status: true, signedIn: false });
+    } finally {
+      await db.execute(sql`DROP TRIGGER close_new_session ON session`);
+      await db.execute(sql`DROP FUNCTION close_new_session()`);
+    }
+    // La contraseña elegida es la vigente.
+    expect((await t.signIn("elio@foco.test", NEW_STRONG_PASSWORD)).status).toBe(200);
   });
 });
 

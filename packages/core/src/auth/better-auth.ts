@@ -232,6 +232,10 @@ const resetUserByRequest = new WeakMap<object, string>();
 /** Hash de la contraseña que escribió la petición (hook de `account`): ata la sesión a ese cambio. */
 const writtenPasswordByRequest = new WeakMap<object, string>();
 
+/** Lo que escribe un restablecimiento en `password_changed_at`: el trigger pone la hora de verdad y
+ * revoca además los tokens personales (migración 0016, DP-21). `Date` por el adaptador. */
+const PASSWORD_RESET_MARK = new Date(0);
+
 /** `password_changed_at` leído al comprobar la contraseña actual en `change-password`. */
 const passwordChangedAtByRequest = new WeakMap<object, Date>();
 
@@ -453,7 +457,8 @@ export function createAuth(deps: AuthDeps) {
       }
       if (!bound) {
         await deps.db.delete(session).where(eq(session.id, created.id));
-        return done(false, true);
+        // O la sesión recién creada ya no está (otra la cerró): la contraseña puede seguir valiendo.
+        return done(false, !(await stillCurrent(userId, written)));
       }
       await setSessionCookie(ctx, { session: created, user: owner });
       // Sin cookie cacheada: si un cambio posterior la cierra ya, la siguiente lectura va a la base.
@@ -675,7 +680,10 @@ export function createAuth(deps: AuthDeps) {
             if (context?.request !== undefined && typeof changes.password === "string") {
               writtenPasswordByRequest.set(context.request, changes.password);
             }
-            const expected = context?.request && passwordChangedAtByRequest.get(context.request);
+            const expected =
+              context?.path === "/reset-password"
+                ? PASSWORD_RESET_MARK
+                : context?.request && passwordChangedAtByRequest.get(context.request);
             return {
               data: {
                 ...changes,

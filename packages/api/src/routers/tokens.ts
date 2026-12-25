@@ -17,7 +17,9 @@ export const tokensRouter = router({
   /** La única respuesta que lleva el valor. */
   create: freshSessionProcedure
     .input(newTokenInput)
-    .mutation(({ ctx, input }) => createToken(ctx.services.db, { actor: ctx.actor, ...input })),
+    .mutation(({ ctx, input }) =>
+      createToken(ctx.services.db, { actor: ctx.actor, sessionId: ctx.sessionId, ...input }),
+    ),
   revoke: freshSessionProcedure
     .input(z.strictObject({ tokenId: id }))
     .mutation(({ ctx, input }) =>

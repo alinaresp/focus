@@ -3,9 +3,9 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { session } from "../../test/invitations";
 import { createPgTestDb, waitForBackend } from "../../test/pg";
+import { issueToken } from "../../test/tokens";
 import { user } from "../db/schema/auth";
 import { apiTokens } from "../db/schema/tokens";
-import { createToken } from "./tokens";
 import { MAX_TOKENS } from "./values";
 import { verifyToken } from "./verify";
 
@@ -27,7 +27,7 @@ beforeEach(async () => {
   await db.delete(apiTokens);
 });
 
-const create = () => createToken(db, { actor, name: "CLI", scopes: ["read"], expiresInDays: null });
+const create = () => issueToken(db, { actor, name: "CLI", scopes: ["read"], expiresInDays: null });
 const lastUse = async () => (await db.select().from(apiTokens))[0]!.lastUsedAt;
 
 test("adv.token.revoked-reuse: si lo revocan mientras se verifica, ya no vale ni cuenta como uso", async () => {

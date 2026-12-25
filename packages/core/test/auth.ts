@@ -45,6 +45,10 @@ export const SIGNUP_EMAILS = [
   "yago@foco.test",
   "zoe@foco.test",
   "vera@foco.test",
+  "berta@foco.test",
+  "ciro@foco.test",
+  "delia@foco.test",
+  "elio@foco.test",
 ] as const;
 export const STRONG_PASSWORD = "lámpara-verde-junto-al-río-7";
 /** Otra contraseña fuerte, para cambiarla. */
@@ -190,4 +194,17 @@ export function createTestAuth(
   }
 
   return { auth, mails, call, signUp, verify, signIn, signedIn };
+}
+
+/** Restablece la contraseña con el enlace del buzón, como quien la olvidó. Devuelve el estado HTTP. */
+export async function resetPassword(
+  t: ReturnType<typeof createTestAuth>,
+  email: string,
+  newPassword: string = NEW_STRONG_PASSWORD,
+): Promise<number> {
+  await t.call("/request-password-reset", { body: { email } });
+  const mail = t.mails.findLast((sent) => sent.kind === "reset" && sent.to === email);
+  if (mail === undefined) throw new Error(`sin email de recuperación para ${email}`);
+  const token = resetTokenOf(mail.url);
+  return (await t.call("/reset-password", { body: { token, newPassword } })).status;
 }

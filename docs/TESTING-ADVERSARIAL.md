@@ -48,6 +48,8 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `auth.password-policy` | Contraseñas cortas o filtradas comunes | Rechazadas | F0 |
 | `auth.password-reset-flow` | Pedir recuperación con un email existente y con uno inexistente; usar el enlace dos veces y caducado | Mismo mensaje para ambos emails; el enlace sirve una sola vez y caduca; cambiar la contraseña cierra las demás sesiones | F0 |
 | `auth.password-reset-signs-in-only-verified` | Fijar la contraseña nueva con el email sin verificar | La contraseña cambia, pero no se abre sesión; con el email verificado, sí | F0 |
+| `auth.password-reset-revokes-tokens` | Restablecer la contraseña con tokens y sockets abiertos, y mientras se crea otro token; cambiarla desde la cuenta | Todos revocados y sus sockets cerrados (4001); el que se estaba creando se revoca o no nace. Cambiarla con la actual no los toca | F2 |
+| `auth.reset-superseded-only-if-changed` | Cerrar la sesión que abre un restablecimiento antes de que se ate a su contraseña | No entra, pero no dice que otro cambió la contraseña: la elegida vale | F2 |
 | `auth.sign-up-no-email-enumeration` | Registrar un email existente | Misma respuesta que con uno nuevo | F0 |
 | `auth.handle-available-rate-limited` | Preguntar en bucle qué handles están libres | Responde solo libre o en uso y corta con 429 por IP | F0 |
 | `auth.signup-password-needs-mailbox` | Registrar un email ajeno de la lista con una contraseña conocida y que su dueño abra el enlace en su navegador | La cuenta se verifica y entra, pero la contraseña del alta ya no abre la cuenta | F0 |
@@ -137,6 +139,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `race.create-subtask-while-transferring-parent` | Crear una subtarea mientras su padre se transfiere | El alta espera y nace en el tablero nuevo | F1 |
 | `race.create-subtask-then-transfer` | Transferir el padre mientras se crea una subtarea | La transferencia espera y se la lleva | F1 |
 | `race.trash-and-restore-concurrently` | Papelera y restaurar a la vez | Estado final coherente | F1 |
+| `race.activate-vs-delete-workspace` | Activar un workspace mientras su owner lo borra | El borrado termina, activar responde que no existe y ninguna de las dos se aborta por deadlock | F2 |
 | `race.property-random-interleaving` | Propiedad: secuencias al azar de operaciones en paralelo | Invariantes (orden total por columna, claves únicas, un evento por cambio) | F1 |
 | `tasks.subtask-single-level` | Crear una subtarea de una subtarea por tRPC, CLI y MCP, o mover el padre bajo otra tarea | Rechazado por el caso de uso y por el trigger | F1 |
 | `dates.today-uses-account-timezone` | Misma tarea vista por cuentas en UTC−6 y UTC+9 al filo de medianoche | Cada una la agrupa según su zona; web, CLI y MCP coinciden | F1 |
@@ -296,6 +299,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `health.503-when-worker-down` | Worker caído | `/api/health` 503; `/api/health?scope=self` 200 | F0 |
 | `env.missing-variable-fails-fast` | Arrancar sin una variable | No abre el puerto y nombra la variable | F0 |
 | `logs.redact-secrets` | Peticiones con cookies, tokens y contraseñas | Nada de eso en los logs | F0 |
+| `ops.expired-credentials-purged` | Sesiones y verificaciones caducadas que nadie vuelve a presentar | El worker las borra solo; las vigentes siguen | F2 |
 | `email.dev-mailbox-absent-in-production` | Un mismo build de producción arrancado con `FOCO_ENV=production`, o con `NODE_ENV=production` y sin `FOCO_ENV`: pedir `/dev/buzon`; arrancar sin `RESEND_API_KEY`; y ese mismo build con `FOCO_ENV=test` | En producción, 404 y el arranque falla nombrando la variable; con `test`, el buzón responde | F0 |
 | `api.rate-limit-per-session` | 1.000 peticiones tRPC por minuto con una sesión | 429 tras el límite | F1 |
 | `i18n.no-literal-text-in-components` | Texto literal en JSX | `bun lint` falla | F0 |

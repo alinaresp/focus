@@ -62,10 +62,10 @@ export const invitationsRouter = router({
   resend: freshSessionProcedure
     .input(workspaceRef.extend({ invitationId: id }))
     .mutation(async ({ ctx, input }) => {
-      await ctx.limitEmails.consume(ctx.actor.userId);
       const { invitationId, email } = await resendInvitation(ctx.services.db, {
         actor: ctx.actor,
         ...input,
+        reserveEmail: () => ctx.limitEmails.consume(ctx.actor.userId),
       });
       return { invitationId, emailSent: await sendInvitation(ctx, email) };
     }),

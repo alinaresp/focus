@@ -6,6 +6,7 @@ import { createLogger } from "@foco/core";
 import { createHash } from "node:crypto";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createWorld, type World } from "../../core/test/fixtures/world";
+import { openSession } from "../../core/test/tokens";
 import { createApiHandler } from "./handler";
 
 let db: TestDb;
@@ -18,6 +19,7 @@ afterAll(() => db.close());
 
 test("crear un token, bien o mal, no deja rastro de su valor", async () => {
   const lines: string[] = [];
+  const sessionId = await openSession(db, world.people.owner);
   const handler = createApiHandler({
     services: {
       db,
@@ -26,7 +28,7 @@ test("crear un token, bien o mal, no deja rastro de su valor", async () => {
       mailer: { invitation: async () => {}, ownershipTransfer: async () => {} },
     },
     readSession: async () => ({
-      sessionId: world.people.owner,
+      sessionId,
       userId: world.people.owner,
       activeWorkspaceId: null,
     }),

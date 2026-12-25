@@ -218,7 +218,7 @@ prd: docs/PRD.md
 - **Commit:** `fix(core): 🔒️ cancelar las invitaciones de quien pierde el acceso`
 
 #### F2-T14e · Credenciales y sesiones
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** restablecer la contraseña revoca los tokens personales y cierra sus sockets (DP-21); las filas 65 y 79 de [fase-0 §4](./fase-0.md#4-hallazgos-conocidos): `superseded` solo si la contraseña cambió de verdad, y activar un workspace mientras se borra no acaba en deadlock; se decide la fila 83; las sesiones caducadas y las verificaciones vencidas se borran solas.
 - **Tests primero:** `auth.password-reset-revokes-tokens`, `auth.reset-superseded-only-if-changed`, `race.activate-vs-delete-workspace`, `ops.expired-credentials-purged`.
 - **Commit:** `fix(core): 🔒️ revocar los tokens al restablecer la contraseña`
@@ -345,7 +345,9 @@ prd: docs/PRD.md
 | 27 | Revisión de F2-T14c (P2): `binaries.yml` adjunta a la release solo los ejecutables, sin el aviso de la licencia MIT. | Publicar `LICENSE` junto a los binarios. | F2-T14m |
 | 28 | Revisión de F2-T14c (P2): el commit propuesto de F2-T14g lleva 🩺, que `commit-msg` solo admite con `feat`. | Usar 🐛 al commitear esa tarea. | F2-T14g |
 | 29 | Revisión de F2-T14d (P2): agotado el cupo por IP, `/invitacion/<id>` cae en el error genérico al pintarse en vez de decir que se espere. | La página trata `TOO_MANY_REQUESTS` y lo dice; test contra la dirección de verdad. | F2-T14k |
-| 30 | Revisión de F2-T14d (P2): reenviar una invitación cancelada o inexistente gasta el cupo de emails sin mandar ninguno. | Reservar el cupo dentro de `resendInvitation`, tras comprobarla, como al crear. | F2-T14e |
+| 30 | Revisión de F2-T14d (P2): reenviar una invitación cancelada o inexistente gasta el cupo de emails sin mandar ninguno. | Reservar el cupo dentro de `resendInvitation`, tras comprobarla, como al crear. | F2-T14e (resuelto) |
+| 31 | Revisión de F2-T14e (P2): `createToken` compara la caducidad de la sesión con `now()`, la hora en que empezó la transacción; si espera el bloqueo de la sesión hasta que caduca, el token nace igual. | Comparar con `clock_timestamp()` tras tomar el bloqueo, y test. | F2-T14j |
+| 32 | Revisión de F2-T14e (P2 y P3): las dos carreras de `credentials-race-pg.test.ts` dependen de una pausa fija; en un equipo lento pueden pasar sin que las dos operaciones se crucen. | Retener la primera hasta ver a la otra esperando el bloqueo. | F2-T14j |
 
 ---
 

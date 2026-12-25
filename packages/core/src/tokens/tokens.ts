@@ -1,10 +1,10 @@
 // Crear, listar y revocar los tokens personales de la cuenta (PRD §6.5). Como las sesiones, son
 // credenciales y no dominio: no emiten eventos (TRD §8) y solo los toca una sesión de la web.
 import { randomBytes } from "node:crypto";
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Actor, authorize } from "../auth/can";
 import type { Db, Tx } from "../db/client";
-import { user } from "../db/schema/auth";
+import { session, user } from "../db/schema/auth";
 import { apiTokens } from "../db/schema/tokens";
 import { Conflict, Forbidden, Invalid, NotFound } from "../errors";
 import { uuidOrNull } from "../schemas/id";
@@ -58,9 +58,14 @@ const mine = (userId: string) => and(eq(apiTokens.userId, userId), isNull(apiTok
 /** Crea un token y devuelve su valor, que no se puede volver a ver. */
 export async function createToken(
   db: Db,
-  input: { actor: Actor } & NewTokenInput,
+  input: {
+    actor: Actor;
+    /** La sesión que lo pide: si se cierra mientras tanto, no nace (una contraseña restablecida
+     * revoca los tokens que ve; uno creado justo después sobreviviría). */
+    sessionId: string;
+  } & NewTokenInput,
 ): Promise<{ token: TokenSummary; value: string }> {
-  const { actor, ...fields } = input;
+  const { actor, sessionId, ...fields } = input;
   return db.transaction(
     async (tx) => {
       const userId = await tokenOwner(tx, actor);
@@ -72,6 +77,22 @@ export async function createToken(
       const { name, scopes, expiresInDays } = parsed.data;
       // De uno en uno por cuenta: si no, dos altas a la vez pasarían del tope.
       await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("no key update");
+      const asking = uuidOrNull(sessionId);
+      const [open] =
+        asking === null
+          ? []
+          : await tx
+              .select({ id: session.id })
+              .from(session)
+              .where(
+                and(
+                  eq(session.id, asking),
+                  eq(session.userId, userId),
+                  gt(session.expiresAt, sql`now()`),
+                ),
+              )
+              .for("share");
+      if (open === undefined) throw new NotFound("session");
       const [live] = await tx.select({ n: count() }).from(apiTokens).where(mine(userId));
       if (live!.n >= MAX_TOKENS) throw new Conflict("too_many_tokens");
 

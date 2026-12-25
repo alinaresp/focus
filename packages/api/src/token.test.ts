@@ -1,17 +1,12 @@
 // La API con un token personal (F2-T07, TRD §9): cabeceras, scopes antes que membresía, workspace por
 // su clave y límites, por el manejador HTTP real.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  createLogger,
-  createSessionLimiter,
-  createToken,
-  revokeToken,
-  type Scope,
-} from "@foco/core";
+import { createLogger, createSessionLimiter, revokeToken, type Scope } from "@foco/core";
 import { Writable } from "node:stream";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createWorld, SPARE_RESOURCES, type World } from "../../core/test/fixtures/world";
 import { newAccount, session } from "../../core/test/invitations";
+import { issueToken } from "../../core/test/tokens";
 import { events } from "../../core/src/db/schema/events";
 import { member } from "../../core/src/db/schema/auth";
 import { projects } from "../../core/src/db/schema/work";
@@ -29,7 +24,7 @@ afterAll(() => db.close());
 const ALL: Scope[] = ["read", "write", "pomodoro"];
 const issue = async (userId: string, scopes: Scope[] = ALL) =>
   (
-    await createToken(db, {
+    await issueToken(db, {
       actor: session(userId),
       name: "CLI",
       scopes,
@@ -144,7 +139,7 @@ describe("quién es", () => {
 
   test("adv.token.revoked-reuse: revocado, la siguiente petición da 401", async () => {
     const actor = session(world.people.member);
-    const { token, value } = await createToken(db, {
+    const { token, value } = await issueToken(db, {
       actor,
       name: "CLI",
       scopes: ["read"],

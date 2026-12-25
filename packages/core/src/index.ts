@@ -73,6 +73,7 @@ export type { VerifiedToken } from "./tokens/verify";
 export { newTokenInput } from "./tokens/values";
 export type { NewTokenInput, Scope } from "./tokens/values";
 export { workspaceByKey } from "./workspaces/by-key";
+export { purgeExpiredCredentials } from "./auth/purge";
 export { liveCredentials, socketSession } from "./auth/sessions";
 export { eventForScopes } from "./realtime/scopes";
 export type { SocketSession } from "./auth/sessions";

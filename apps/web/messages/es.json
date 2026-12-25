@@ -74,7 +74,7 @@
     "submitting": "Enviando…",
     "sent": "Si hay una cuenta con ese email, te hemos enviado un enlace. Sirve una vez y caduca en una hora.",
     "newTitle": "Elige una contraseña nueva",
-    "newIntro": "Al guardarla se cierran las sesiones abiertas en otros dispositivos.",
+    "newIntro": "Al guardarla se cierran las sesiones abiertas en otros dispositivos y se revocan tus tokens personales.",
     "newPassword": "Contraseña nueva",
     "save": "Guardar contraseña",
     "saving": "Guardando…",

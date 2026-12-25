@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { createTestDb, pgFailure, SQLSTATE, type TestDb } from "../../test/db";
 import { createWorld, type World } from "../../test/fixtures/world";
 import { session, token as tokenActor } from "../../test/invitations";
+import { issueToken, openSession } from "../../test/tokens";
 import { apiTokens } from "../db/schema/tokens";
 import { createToken, listTokens, revokeToken } from "./tokens";
 import { MAX_TOKENS, type NewTokenInput } from "./values";
@@ -23,7 +24,7 @@ beforeEach(async () => {
 
 const input: NewTokenInput = { name: "Portátil", scopes: ["read", "write"], expiresInDays: 90 };
 const create = (userId = world.people.member, extra: Partial<NewTokenInput> = {}) =>
-  createToken(db, { actor: session(userId), ...input, ...extra });
+  issueToken(db, { actor: session(userId), ...input, ...extra });
 
 describe("crear y listar", () => {
   test("el valor se ve una vez; en la base solo queda su SHA-256", async () => {
@@ -74,6 +75,20 @@ describe("crear y listar", () => {
     expect(await db.select().from(apiTokens)).toEqual([]);
   });
 
+  test("sin la sesión que lo pide (cerrada, caducada, de otra cuenta o inventada) no nace", async () => {
+    const actor = session(world.people.member);
+    const closed = await openSession(db, world.people.member);
+    await db.execute(sql`DELETE FROM session WHERE id = ${closed}`);
+    const expired = await openSession(db, world.people.member);
+    await db.execute(sql`UPDATE session SET expires_at = now() WHERE id = ${expired}`);
+    const other = await openSession(db, world.people.owner);
+    for (const sessionId of [closed, expired, other, "no-es-un-id"]) {
+      const attempt = createToken(db, { actor, sessionId, ...input });
+      await expect(attempt).rejects.toMatchObject({ name: "NotFound", resource: "session" });
+    }
+    expect(await db.select().from(apiTokens)).toEqual([]);
+  });
+
   test("hay un tope por cuenta; revocar deja sitio", async () => {
     const { token } = await create();
     await db.execute(sql`
@@ -92,7 +107,11 @@ describe("adv.token.admin-via-token", () => {
     const { token } = await create();
     const actor = tokenActor(world.people.member);
     const attempts = [
-      createToken(db, { actor, ...input }),
+      createToken(db, {
+        actor,
+        sessionId: await openSession(db, world.people.member),
+        ...input,
+      }),
       listTokens(db, { actor }),
       revokeToken(db, { actor, tokenId: token.tokenId }),
     ];

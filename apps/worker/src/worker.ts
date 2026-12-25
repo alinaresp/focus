@@ -20,6 +20,7 @@ import {
   liveCredentials,
   overdueFocus,
   pingDb,
+  purgeExpiredCredentials,
   socketSession,
   verifyToken,
 } from "@foco/core";
@@ -47,6 +48,8 @@ export interface WorkerOptions {
   listenUrl: string | null;
   /** Barrido de outbox y credenciales; 30 s (TRD §7–§8). */
   sweepMs?: number;
+  /** Cada cuánto borra las sesiones y verificaciones caducadas; 1 h (TRD §9). */
+  purgeMs?: number;
   /** Plazo de un socket sin cookie para mandar `auth`; 5 s (TRD §8). */
   authTimeoutMs?: number;
   /** Encola los jobs del evento en la transacción del outbox (`Jobs.enqueueEvent`). La cola la
@@ -419,6 +422,16 @@ export function startWorker(options: WorkerOptions): Worker {
   const sweep = setInterval(() => {
     void catchUp().catch(report("barrido periódico"));
   }, options.sweepMs ?? 30_000);
+  let purging: Promise<unknown> | null = null;
+  const purge = () => {
+    purging ??= purgeExpiredCredentials(db)
+      .catch(report("borrado de credenciales caducadas"))
+      .finally(() => {
+        purging = null;
+      });
+  };
+  purge();
+  const purgeTimer = setInterval(purge, options.purgeMs ?? 3_600_000);
   const closeIdle = (nowMs = Date.now()) => {
     for (const ws of hub.all()) {
       if (!isIdle(ws.data.limits, nowMs)) continue;
@@ -440,6 +453,7 @@ export function startWorker(options: WorkerOptions): Worker {
       presence.stop();
       clearInterval(sweep);
       clearInterval(idle);
+      clearInterval(purgeTimer);
       openGate();
       await listener?.stop();
       for (const ws of hub.all()) {
@@ -448,6 +462,7 @@ export function startWorker(options: WorkerOptions): Worker {
       }
       await server.stop(true);
       await running?.catch(() => undefined);
+      await purging;
     },
   };
 }

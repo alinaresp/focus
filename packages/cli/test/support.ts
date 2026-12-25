@@ -1,13 +1,14 @@
 // El CLI contra la API de verdad, en el mismo proceso: su `fetch` es el manejador HTTP sobre una base
 // de prueba. Guarda todo lo que sale por pantalla y todo lo que se pide.
 import { createApiHandler } from "@foco/api";
-import { createLogger, createToken, type Scope } from "@foco/core";
+import { createLogger, type Scope } from "@foco/core";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createWorld, type World } from "../../core/test/fixtures/world";
 import { session } from "../../core/test/invitations";
+import { issueToken } from "../../core/test/tokens";
 import type { Io } from "../src/io";
 import type { Notice } from "../src/notify";
 import { run } from "../src/run";
@@ -35,7 +36,7 @@ export async function setUp(options: { db?: TestDb } = {}) {
     who: keyof World["people"],
     scopes: Scope[] = ["read", "write", "pomodoro"],
   ) =>
-    createToken(db, {
+    issueToken(db, {
       actor: session(world.people[who]),
       name: "CLI",
       scopes,
