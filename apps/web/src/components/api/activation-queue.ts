@@ -12,6 +12,8 @@ interface Activation {
 let newest: Activation | null = null;
 /** Las que se han guardado: su condición, si la traían, ya se cumplió. */
 const saved = new WeakSet<Activation>();
+/** De las que se repitieron, cuál pudo pisarlas. */
+const overwriters = new WeakMap<Activation, string>();
 let sent = 0;
 
 /** Una petición colgada no detiene a la siguiente para siempre. */
@@ -50,6 +52,7 @@ function run(activation: Activation, patience: number, over?: string): Promise<v
         // Tardó tanto que otra salió sin esperarla y pudo guardarse antes: se repite la última, pero solo
         // sobre lo que esta dejó, porque el activo pudo elegirlo después otra pestaña.
         if (turn !== sent && newest !== null && newest !== activation) {
+          overwriters.set(newest, activation.workspaceId);
           void run(newest, patience, activation.workspaceId);
         }
       };
@@ -63,6 +66,11 @@ function run(activation: Activation, patience: number, over?: string): Promise<v
         .then(() => {
           saved.add(activation);
           settled();
+          // Se guardó, pero lo dice cuando ya se había repetido sin saberlo: ahora sí, sobre lo que la pisó.
+          const by = overwriters.get(activation);
+          if (over === undefined && by !== undefined && newest === activation) {
+            void run(activation, patience, by);
+          }
         }, settled);
     })
     .finally(() => {

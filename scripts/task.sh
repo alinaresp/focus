@@ -351,6 +351,8 @@ case "$action" in
     }
     # Una sola lectura de la carpeta: lo que pasa la puerta es lo que se compara al preparar y al commitear.
     whole="$(tree todo)"
+    # Con el índice que había entonces se compara luego lo que alguien haya preparado.
+    prepared="${whole#*-}"; prepared="${prepared%%-*}"
     gate "$(code_of "$whole")"
     if pending | listed "$task"; then die "$task no está marcada en su plan"; fi
     # Tras la revisión, en el plan solo se marca esta tarea y se añaden filas y lecciones.
@@ -382,7 +384,7 @@ case "$action" in
     # mismo que pasó la puerta.
     index=".git/index.$task"; parent="$(git rev-parse HEAD)"; locked=
     trap 'rm -f "$index" "$index.lock" "$index.theirs"; [ -z "$locked" ] || rm -f .git/index.lock' EXIT
-    cp .git/index "$index"; prepared="$(GIT_INDEX_FILE="$index" git write-tree)"
+    cp .git/index "$index"
     dc env "GIT_INDEX_FILE=$index" git add -A
     [ "$(GIT_INDEX_FILE="$index" git write-tree)" = "$whole" ] || die "el código cambió al preparar el commit: repite las comprobaciones"
     dc env "GIT_INDEX_FILE=$index" git commit -q -F ".git/$task.msg"

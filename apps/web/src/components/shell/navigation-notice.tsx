@@ -5,7 +5,7 @@
 import { useTranslations } from "next-intl";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { onNavigation } from "./navigation";
+import { leavesPage, onNavigation } from "./navigation";
 
 /** Por debajo de esto, avisar solo distrae. */
 const SLOW_MS = 300;
@@ -18,11 +18,9 @@ export function NavigationNotice() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = onNavigation((to) => {
       clearTimeout(timer);
-      const target = new URL(to, window.location.href);
-      const { pathname, search } = window.location;
-      // A la misma página (un ancla, volver a pulsar su enlace) no hay nada que esperar.
-      if (target.pathname === pathname && target.search === search) setSlow(false);
-      else timer = setTimeout(() => setSlow(true), SLOW_MS);
+      // A la misma página no hay nada que esperar.
+      if (leavesPage(to)) timer = setTimeout(() => setSlow(true), SLOW_MS);
+      else setSlow(false);
     });
     return () => {
       stop();

@@ -11,7 +11,7 @@ import { FormMessage } from "../account/account-shell";
 import { useHydrated } from "../account/use-hydrated";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
-import { onNavigation } from "../shell/navigation";
+import { leavesPage, onNavigation } from "../shell/navigation";
 import { projectPath } from "../shell/paths";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
@@ -32,9 +32,10 @@ export function FirstProject({ workspaceId, slug }: { workspaceId: string; slug:
     if (create.isPending || create.isSuccess) return;
     setProblem(null);
     // Si entretanto pide otra página, va a esa, aunque aún no haya llegado.
+    const from = window.location.href;
     let elsewhere = false;
-    const stopListening = onNavigation(() => {
-      elsewhere = true;
+    const stopListening = onNavigation((to) => {
+      elsewhere = leavesPage(to, from);
     });
     try {
       // Esperado aquí y no con `onSuccess`: si el aviso en tiempo real llega antes que la respuesta, la
