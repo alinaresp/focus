@@ -10,13 +10,18 @@ function server() {
   return {
     sent,
     active: () => active,
+    /** Otra pestaña de la misma sesión. */
+    choose: (workspaceId: string) => {
+      active = workspaceId;
+    },
     activate: (workspaceId: string) => ({
       workspaceId,
-      send: () => {
+      send: ({ expected }: { expected?: string | null }) => {
         sent.push(workspaceId);
         const answer = Promise.withResolvers<void>();
         answers.set(workspaceId, answer);
         return answer.promise.then(() => {
+          if (expected !== undefined && active !== expected) throw new Error("active_changed");
           active = workspaceId;
         });
       },
@@ -82,6 +87,24 @@ test("una colgada no detiene a las siguientes", async () => {
   expect(api.active()).toBe("C");
   await settle();
   expect(api.sent).toHaveLength(3);
+});
+
+test("web.switch-workspace-order: repetir la última no pisa lo elegido después en otra pestaña", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("B"), patience);
+  const second = enqueueActivation(api.activate("C"), patience);
+  await Bun.sleep(patience * 3);
+  api.answer("C");
+  await second;
+  // La colgada no llegó a guardarse; solo contesta tarde.
+  api.choose("D");
+  api.fail("B");
+  await settle();
+  expect(api.sent).toEqual(["B", "C", "C"]);
+  api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("D");
 });
 
 test("web.switch-workspace-order: volver a uno que ya era el activo cuenta si se pidió otro después", async () => {

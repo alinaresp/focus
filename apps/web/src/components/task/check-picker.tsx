@@ -4,8 +4,9 @@
 // cuando son muchas. Cada casilla se guarda al marcarla.
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useReducer, useState } from "react";
 import { TextField } from "../ui/text-field";
+import { useFocusReturn } from "../ui/use-focus-return";
 import { EditableLine } from "./line-form";
 
 const FILTER_FROM = 8;
@@ -58,12 +59,24 @@ export function CheckPicker({
   const [filter, setFilter] = useState("");
   const full = selected.size >= max;
   const wanted = plain(filter.trim());
-  const shown = options.filter(
-    (option) =>
-      wanted === "" ||
-      plain(option.name).includes(wanted) ||
-      plain(option.hint ?? "").includes(wanted),
-  );
+  const fits = (option: Pick<PickOption, "name" | "hint">) =>
+    wanted === "" ||
+    plain(option.name).includes(wanted) ||
+    plain(option.hint ?? "").includes(wanted);
+  const shown = options.filter(fits);
+  const focus = useFocusReturn(options);
+  const [, repaint] = useReducer((n: number) => n + 1, 0);
+  const filterId = `${id}-filtro`;
+
+  async function save(option: PickOption, name: string): Promise<string | null> {
+    const problem = (await rename?.onSave(option.id, name)) ?? null;
+    // Con su nombre nuevo ya no encaja en el filtro: su fila se va, y el foco pasa a él.
+    if (problem === null && !fits({ ...option, name })) {
+      focus.done(filterId);
+      repaint();
+    }
+    return problem;
+  }
   return (
     <div className="flex flex-col gap-2">
       <button
@@ -86,7 +99,7 @@ export function CheckPicker({
         >
           {options.length > FILTER_FROM ? (
             <TextField
-              id={`${id}-filtro`}
+              id={filterId}
               label={t("filter")}
               autoComplete="off"
               value={filter}
@@ -138,7 +151,7 @@ export function CheckPicker({
                   editLabel={rename.editLabel(option.name)}
                   invalid={rename.invalid}
                   enabled
-                  onSave={(name) => rename.onSave(option.id, name)}
+                  onSave={(name) => save(option, name)}
                 >
                   {choice}
                 </EditableLine>

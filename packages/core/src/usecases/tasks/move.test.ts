@@ -77,6 +77,34 @@ describe("bajar un sitio, sin saber cuál es la siguiente", () => {
     const child = await addTask(db, { ...base, title: "Hija", parentId: b.id });
     await expect(down(child.id)).rejects.toBeInstanceOf(Invalid);
   });
+
+  test("quien solo tiene la tarea no puede saber así si hay otra debajo", async () => {
+    const { boardId, columns } = await addBoard(db, {
+      workspaceId: world.workspaces.foc,
+      projectId: world.resources.project,
+    });
+    const columnId = columns.not_started;
+    const base = { workspaceId: world.workspaces.foc, boardId, columnId };
+    const own = await addTask(db, { ...base, title: "Suya" });
+    const guest = await newAccount(db, "solo_una");
+    await db
+      .insert(member)
+      .values({ organizationId: world.workspaces.foc, userId: guest.id, role: "guest" });
+    await db.insert(grants).values({
+      userId: guest.id,
+      workspaceId: world.workspaces.foc,
+      resourceType: "task",
+      resourceId: own.id,
+      level: "edit",
+      grantedBy: world.people.owner,
+    });
+    const input = { actor: session(guest.id), taskId: own.id, columnId, afterTaskId: "next" };
+    const alone = await moveTask(db, input).catch((error: unknown) => error);
+    await addTask(db, { ...base, title: "La de otra persona" });
+    const followed = await moveTask(db, input).catch((error: unknown) => error);
+    expect(alone).toBeInstanceOf(NotFound);
+    expect(followed).toEqual(alone);
+  });
 });
 
 describe("mover tarea", () => {

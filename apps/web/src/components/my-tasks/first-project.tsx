@@ -25,25 +25,22 @@ export function FirstProject({ workspaceId, slug }: { workspaceId: string; slug:
   const [problem, setProblem] = useState<"nameInvalid" | "createFailed" | null>(null);
   const create = useMutation(trpc.projects.create.mutationOptions());
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     // Creado, se está yendo a su página: otra pulsación crearía el segundo.
     if (create.isPending || create.isSuccess) return;
     setProblem(null);
-    create.mutate(
-      { workspaceId, name },
-      {
-        onSuccess: (made) => {
-          router.push(projectPath(slug, made.slug));
-          // La barra lateral lo enseña.
-          router.refresh();
-        },
-        onError: (error) => {
-          setProblem(apiError(error).reason === "name_invalid" ? "nameInvalid" : "createFailed");
-          document.getElementById(id)?.focus();
-        },
-      },
-    );
+    try {
+      // Esperado aquí y no con `onSuccess`: si el aviso en tiempo real llega antes que la respuesta, la
+      // página ya no enseña este formulario y nadie iría al proyecto.
+      const made = await create.mutateAsync({ workspaceId, name });
+      router.push(projectPath(slug, made.slug));
+      // La barra lateral lo enseña.
+      router.refresh();
+    } catch (error) {
+      setProblem(apiError(error).reason === "name_invalid" ? "nameInvalid" : "createFailed");
+      document.getElementById(id)?.focus();
+    }
   }
 
   const busy = create.isPending || create.isSuccess;
