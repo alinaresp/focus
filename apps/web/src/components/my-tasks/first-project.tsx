@@ -12,7 +12,7 @@ import { useHydrated } from "../account/use-hydrated";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import { leavesPage, onNavigation } from "../shell/navigation";
-import { projectPath } from "../shell/paths";
+import { homePath, projectPath } from "../shell/paths";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
 
@@ -31,11 +31,13 @@ export function FirstProject({ workspaceId, slug }: { workspaceId: string; slug:
     // Creado, se está yendo a su página: otra pulsación crearía el segundo.
     if (create.isPending || create.isSuccess) return;
     setProblem(null);
-    // Si entretanto pide otra página, va a esa, aunque aún no haya llegado.
+    // Si entretanto pide otra página, va a esa, aunque aún no haya llegado. Esta puede no decir en su
+    // dirección de qué workspace es; los enlaces a ella, sí.
     const from = window.location.href;
+    const same = [from, new URL(homePath(slug), from).href];
     let elsewhere = false;
     const stopListening = onNavigation((to) => {
-      elsewhere = leavesPage(to, from);
+      elsewhere = same.every((page) => leavesPage(to, page));
     });
     try {
       // Esperado aquí y no con `onSuccess`: si el aviso en tiempo real llega antes que la respuesta, la

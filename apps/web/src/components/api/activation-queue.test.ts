@@ -179,6 +179,28 @@ test("web.switch-workspace-order: también si su respuesta llega después de rep
   expect(api.sent).toEqual(["B", "C", "C", "C"]);
 });
 
+test("web.switch-workspace-order: la que se rechazó no pisó a nadie: no se repite sobre otra pestaña", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("B", "X"), patience);
+  void enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 3);
+  // C se guarda y su respuesta se retrasa; B, que pedía otra cosa, se rechaza.
+  api.commit("C");
+  const late = api.answerOf("C");
+  api.answer("B");
+  await Bun.sleep(patience * 3);
+  api.answer("C");
+  await settle();
+  // Otra pestaña elige B antes de que llegue la primera respuesta de C.
+  api.choose("B");
+  late();
+  await settle();
+  if (api.sent.length > 3) api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("B");
+});
+
 test("web.switch-workspace-order: volver a uno que ya era el activo cuenta si se pidió otro después", async () => {
   const api = server();
   const pending = enqueueActivation(api.activate("B"));

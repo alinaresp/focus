@@ -19,7 +19,7 @@ test("sin proyectos, Mis tareas ofrece crear el primero", async ({ page }) => {
   await mutate(page, "workspaces.create", { name: "Casa Garbi", key: "GAR" });
   // En un teléfono, donde la barra lateral está plegada.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/me?w=casa-garbi");
+  await page.goto("/me");
   await expect(page.getByRole("heading", { name: "Crea tu primer proyecto" })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   expect(await textOutsideCatalog(page)).toEqual([]);
@@ -40,7 +40,7 @@ test("sin proyectos, Mis tareas ofrece crear el primero", async ({ page }) => {
   await name.fill("Mudanza");
   await name.press("Enter");
   await expect(page.getByRole("heading", { name: "Crea tu primer proyecto" })).toHaveCount(0);
-  // Pulsar el enlace de la página en la que ya está no es irse.
+  // Pulsar el enlace de la página en la que ya está no es irse, aunque lleve el workspace y ella no.
   await page.getByRole("link", { name: "Yo", exact: true }).click();
   release.resolve();
   await page.waitForURL("**/w/casa-garbi/p/mudanza");

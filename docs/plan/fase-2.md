@@ -337,6 +337,12 @@ prd: docs/PRD.md
 - **Tests primero:** casos nuevos de `web.switch-workspace-order`, `checklists/delete.test.ts`, `navigation.test.ts`, `organize.e2e.ts` y `repo.task-gate`.
 - **Commit:** `fix(repo): 🐛 cerrar los casos raros de activar, borrar y commitear`
 
+#### F2-T17e · Lo que quedó de la revisión de F2-T17d
+- [x] Hecha
+- **Hace:** las filas 108 y 109 de §4: un cambio de workspace rechazado no cuenta como el que pisó a otro, y pulsar «Yo» en Mis tareas no es irse aunque la dirección no diga el workspace.
+- **Tests primero:** un caso nuevo de `web.switch-workspace-order` y el de `organize.e2e.ts`, ahora desde `/me`.
+- **Commit:** `fix(web): 🐛 no pisar lo que eligió otra pestaña y abrir el proyecto creado`
+
 #### F2-T18 · Documentación del CLI y demo
 - [ ] Hecha
 - **Hace:** README con instalación de binarios, `claude mcp add foco -- foco mcp` y la grabación de demostración, revisada con gitleaks. La grabación no muestra ningún token.
@@ -465,8 +471,9 @@ prd: docs/PRD.md
 | 105 | Revisión de F2-T17c (P2): un id mal formado en `seenItems` llega a Postgres y da un error interno. | Comprobarlos como los demás ids. **Resuelto.** | F2-T17d |
 | 106 | Revisión de F2-T17c (P3): pulsar el enlace de la página en la que ya se está cuenta como irse: el proyecto se crea y no se abre. | Mirar si la dirección es otra. **Resuelto.** | F2-T17d |
 | 107 | Al repetir los E2E con el equipo cargado: dos pulsaban una tecla nada más abrir el tablero, unos milisegundos antes de que la página atendiera el teclado, y se perdía. Los que comprueban que una tecla no hace nada pasaban por lo mismo. Y el de la cabecera de `board watch` cambiaba el proyecto con otra lectura aún en camino. | Esperar a que las tarjetas se puedan arrastrar, que es cuando el tablero ya escucha; y a que no quede ninguna lectura. **Resuelto.** | F2-T17c |
-| 108 | Revisión de F2-T17d (P2): si la petición vieja de cambio de workspace se rechazó, también cuenta como la que pisó a la nueva: si entonces otra pestaña elige ese mismo workspace, la repetición tardía se lo quita. | Repetir tarde solo sobre lo que de verdad se guardó. | F2-T17e |
-| 109 | Revisión de F2-T17d (P2): desde `/me` sin el workspace en la dirección, pulsar «Yo» cuenta como irse, y el proyecto recién creado no se abre. | Comparar con la página de Mis tareas de ese workspace. | F2-T17e |
+| 108 | Revisión de F2-T17d (P2): si la petición vieja de cambio de workspace se rechazó, también cuenta como la que pisó a la nueva: si entonces otra pestaña elige ese mismo workspace, la repetición tardía se lo quita. | Repetir tarde solo sobre lo que de verdad se guardó. **Resuelto.** | F2-T17e |
+| 109 | Revisión de F2-T17d (P2): desde `/me` sin el workspace en la dirección, pulsar «Yo» cuenta como irse, y el proyecto recién creado no se abre. | Comparar con la página de Mis tareas de ese workspace. **Resuelto.** | F2-T17e |
+| 110 | Revisión de F2-T17e (P2): si la petición vieja de cambio de workspace se guardó pero su respuesta se perdió por la red, y la de la nueva llega tarde, ya no se repite: queda activo el viejo. | Distinguir un rechazo del servidor, que no guardó nada, de un fallo de red, del que no se sabe. | F2-T19 |
 
 ---
 
