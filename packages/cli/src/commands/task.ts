@@ -12,15 +12,13 @@ import {
   withFields,
 } from "../fields";
 import type { Io } from "../io";
+import { taskRows, trashRows } from "../listings";
 import { block, json, plain, table } from "../output";
 import {
-  type Board,
   boardBy,
   boardsOf,
   columnBy,
   isId,
-  listedBoard,
-  listedProject,
   liveBoards,
   personBy,
   pick,
@@ -28,90 +26,13 @@ import {
   structureOf,
   workspaceIdOf,
 } from "../refs";
-import { openSession, type Outputs, type Session } from "../session";
-import { editable, getTask, noTask, REF, sessionFor, type Task } from "../task-ref";
+import { openSession, type Session } from "../session";
+import { editable, getTask, noTask, REF, sessionFor, type Task, taskDetail } from "../task-ref";
 import { TRUNCATED } from "../board";
 
 type Known = Pick<Task["options"], "people" | "tags">;
 
 const collect = (value: string, before: string[]) => [...before, value];
-
-interface Row {
-  taskId: string;
-  key: string;
-  title: string;
-  column: string | null;
-  board: string | null;
-  project: string | null;
-  priority: string;
-  startDate: string | null;
-  startTime: string | null;
-  dueDate: string | null;
-  dueTime: string | null;
-  dueGroup: Task["dueGroup"];
-  estimateMinutes: number | null;
-  assignees: string[];
-}
-
-type Listed = Outputs["tasks"]["list"]["tasks"][number];
-
-const rowOf = (
-  task: Listed,
-  people: readonly { userId: string; handle: string }[],
-  place: { column: string | null; board: Board | undefined },
-): Row => ({
-  taskId: task.id,
-  key: task.key,
-  title: task.title,
-  column: place.column,
-  board: place.board?.name ?? null,
-  project: place.board?.project.name ?? null,
-  priority: task.priority,
-  startDate: task.startDate,
-  startTime: task.startTime,
-  dueDate: task.dueDate,
-  dueTime: task.dueTime,
-  dueGroup: task.dueGroup,
-  estimateMinutes: task.estimateMinutes,
-  assignees: people
-    .filter(({ userId }) => task.assigneeIds.includes(userId))
-    .map(({ handle }) => handle),
-});
-
-type TrashPage = Outputs["trash"]["list"];
-/** Lo que hay en la papelera del workspace y se puede leer, entero: llega por páginas. */
-async function trashOf(session: Session, workspaceId: string) {
-  const read = (cursor: string | null): Promise<TrashPage> =>
-    session.read((api) => api.trash.list.query({ workspaceId, cursor }));
-  let page = await read(null);
-  const { timeZone, tasks } = page;
-  while (page.next !== null) {
-    page = await read(page.next);
-    tasks.push(...page.tasks);
-  }
-  return { tasks, timeZone };
-}
-
-/** Mis tareas enteras: cada grupo llega por páginas. */
-async function mine(session: Session, workspaceId: string, due: DueChoice | undefined) {
-  const first = await session.read((api) =>
-    api.tasks.mine.query({ workspaceId, ...(due === undefined ? {} : { group: due }) }),
-  );
-  const found: { task: (typeof first.groups)["today"][number]; people: typeof first.people }[] = [];
-  for (const group of ["overdue", "today", "week", "later", "none"] as const) {
-    let page = first;
-    let seen = 0;
-    for (;;) {
-      const { people } = page;
-      found.push(...page.groups[group].map((task) => ({ task, people })));
-      seen += page.groups[group].length;
-      if (!page.more[group]) break;
-      const offset = seen;
-      page = await session.read((api) => api.tasks.mine.query({ workspaceId, group, offset }));
-    }
-  }
-  return found;
-}
 
 export function taskCommands(program: Command, io: Io, asJson: () => boolean): void {
   const print = (value: unknown, text: () => string) => io.out(asJson() ? json(value) : text());
@@ -147,7 +68,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
       }) => {
         const session = await openSession(io);
         if (options.trashed === true) {
-          const { tasks, timeZone } = await trashOf(session, await workspaceIdOf(session));
+          const { tasks, timeZone } = await trashRows(session);
           print({ tasks, truncated: false }, () =>
             tasks.length === 0
               ? "La papelera está vacía.\n"
@@ -163,75 +84,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
           );
           return;
         }
-        const structure = await structureOf(session);
-        const project =
-          options.project === undefined ? undefined : listedProject(structure, options.project);
-        const chosen =
-          options.board === undefined
-            ? undefined
-            : listedBoard(structure, options.board, project?.projectId);
-        const live = liveBoards(structure);
-        const within =
-          chosen === undefined
-            ? live.filter((board) => !project || board.project.projectId === project.projectId)
-            : [chosen];
-        const wanted = options.column;
-        const isWanted = (id: string | null, name: string) =>
-          wanted === undefined || id === wanted.trim() || same(name) === same(wanted);
-
-        let rows: Row[] = [];
-        let truncated = false;
-        if (options.mine === true) {
-          const found = await mine(session, structure.workspaceId, options.due);
-          const everywhere = project === undefined && chosen === undefined;
-          rows = found
-            .filter(
-              ({ task: { boardId, columnId, columnName } }) =>
-                (everywhere || within.some((board) => board.boardId === boardId)) &&
-                isWanted(columnId, columnName),
-            )
-            .map(({ task: item, people }) =>
-              rowOf(item, people, {
-                column: item.columnName,
-                board: live.find((board) => board.boardId === item.boardId),
-              }),
-            );
-        } else {
-          // De cuatro en cuatro: un workspace con muchos tableros no agota el cupo de golpe.
-          for (let i = 0; i < within.length; i += 4) {
-            const lists = await Promise.all(
-              within.slice(i, i + 4).map(async (board) => {
-                const ask = (columnIds: string[]) =>
-                  session.read((api) =>
-                    api.tasks.list.query({
-                      boardId: board.boardId,
-                      query: {
-                        includeSubtasks: true,
-                        ...(options.due === undefined ? {} : { due: [options.due] }),
-                        ...(columnIds.length === 0 ? {} : { columnIds }),
-                      },
-                    }),
-                  );
-                const list = await ask([]);
-                const ids = list.columns.filter(({ id, name }) => isWanted(id, name));
-                // Con el tablero cortado, lo de esa columna pudo quedar fuera: se pide solo ella.
-                return list.truncated && wanted !== undefined && ids.length > 0
-                  ? { board, list: await ask(ids.map(({ id }) => id)) }
-                  : { board, list };
-              }),
-            );
-            for (const { board, list } of lists) {
-              const names = new Map(list.columns.map(({ id, name }) => [id, name]));
-              const found = list.tasks
-                .map((item) => ({ item, column: names.get(item.columnId ?? "") ?? null }))
-                .filter(({ item, column }) => isWanted(item.columnId, column ?? ""));
-              truncated ||= list.truncated && (wanted === undefined || found.length > 0);
-              rows.push(
-                ...found.map(({ item, column }) => rowOf(item, list.people, { column, board })),
-              );
-            }
-          }
-        }
+        const { tasks: rows, truncated } = await taskRows(session, options);
         // En JSON va con los datos: un script no lee los avisos.
         print({ tasks: rows, truncated }, () =>
           rows.length === 0
@@ -250,7 +103,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .description("Muestra una tarea entera")
     .argument("<tarea>", REF)
     .action(async (ref: string) => {
-      const { options: _, ...found } = await getTask(await sessionFor(io, ref), ref);
+      const found = await taskDetail(await openSession(io), ref);
       print(found, () => described(found));
     });
 

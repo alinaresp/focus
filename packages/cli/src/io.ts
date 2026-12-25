@@ -16,6 +16,8 @@ export interface Io {
   out(text: string): void;
   err(text: string): void;
   readStdin(): Promise<string>;
+  /** Lo mismo según llega, para hablar con otro programa. */
+  input(): AsyncIterable<Uint8Array>;
   /** `null` si se cancela. */
   askSecret(message: string): Promise<string | null>;
   askText(message: string, initial: string): Promise<string | null>;
@@ -83,6 +85,7 @@ export const processIo = (): Io => ({
   out: writer(process.stdout, () => process.exit(0)),
   err: writer(process.stderr, () => undefined),
   readStdin: () => Bun.stdin.text(),
+  input: () => Bun.stdin.stream(),
   async askSecret(message) {
     const value = await password({ message, output });
     return isCancel(value) ? null : value;

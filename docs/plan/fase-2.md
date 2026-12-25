@@ -302,7 +302,7 @@ prd: docs/PRD.md
 - **Commit:** `fix(web): ♿️ no perder el foco ni lo escrito al organizar`
 
 #### F2-T15 · Servidor MCP y tools de lectura
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** `foco mcp` por stdio con `McpServer`, reutilizando la credencial del CLI; tools de lectura de [TRD §10](../TRD.md#10-cli-y-mcp) con contenido de personas delimitado; logs a stderr. Envía `X-Foco-Client: mcp` con su etiqueta; los delimitadores que aparezcan en el texto se escapan; stdout solo lleva JSON-RPC.
 - **Tests primero:** `adv.mcp.prompt-injection-title`, `adv.mcp.prompt-injection-description`, `adv.mcp.unknown-tool`, `adv.mcp.invalid-json-stdio`, `adv.mcp.oversized-input`, `mcp.logs-to-stderr`.
 - **Commit:** `feat(mcp): ✨ servidor MCP por stdio con tools de lectura`
@@ -324,6 +324,12 @@ prd: docs/PRD.md
 - **Hace:** las filas 7, 12, 13 y 18 a 23 de §4, que no caben en F2-T17: la puerta y el vigilador sobre copias congeladas o con su límite aceptado en TRD D82, los secretos en UTF-16LE y las lecturas de `board watch`. La hace la sesión principal: los agentes no cambian su puerta.
 - **Tests primero:** `repo.task-gate`, `repo.agent-guard`, `scripts/check-secrets.test.sh`, `board-watch.test.ts`.
 - **Commit:** `fix(repo): 🐛 cerrar los hallazgos de la puerta y de board watch`
+
+#### F2-T17c · Flecos de la web
+- [ ] Hecha
+- **Hace:** las filas 77 a 82 de §4: repetir un cambio de workspace respeta la condición que llevaba; crear el primer proyecto no se lleva a quien ya se fue; el foco va al filtro aunque falle una relectura; Escape cierra el último menú abierto aunque sustituya a otro; y los tests de textos y de respuestas tardías miran lo que dicen.
+- **Tests primero:** casos nuevos de `a11y.focus-returns`, `web.switch-workspace-order` y `web.messages-used`.
+- **Commit:** `fix(web): 🐛 cerrar los flecos del foco y del workspace activo`
 
 #### F2-T18 · Documentación del CLI y demo
 - [ ] Hecha
@@ -422,12 +428,16 @@ prd: docs/PRD.md
 | 74 | Revisión de F2-T14p (P2): si mover sale bien y la relectura falla, el tablero da por buena la tarjeta que pintó él y olvida adónde llevar el foco: al volver la red, la tarjeta se va de lo visible y el foco se pierde. | Olvidarlo solo tras releer bien; caso con una lectura que falla. **Resuelto.** | F2-T14r |
 | 75 | Revisión de F2-T14q (P2): si un cambio de workspace colgado contesta tarde, la pestaña repite el último que pidió sin mirar cuál está activo: puede pisar el que se eligió después en otra pestaña. | Repetirlo solo si el activo es el que dejó el colgado (`expected`); caso con otra pestaña. **Resuelto.** | F2-T14r |
 | 76 | Revisión de F2-T14q (P3): el E2E de cabeceras da por 404 `/missing.html`, que sin sesión lleva a entrar: la 404 de una ruta con extensión no se mira. | Una ruta pública con extensión que no exista, y su estado. **Resuelto.** | F2-T14r |
-| 77 | Revisión de F2-T14r (P2): al repetir un cambio de workspace, la condición nueva sustituye a la que traía: una entrada automática que esperaba otro activo puede pisar el que eligió otra pestaña. | Si la activación ya llevaba su condición, repetirla con esa; caso con las dos. | F2-T17b |
-| 78 | Revisión de F2-T14r (P2): si se tarda en crear el primer proyecto y la persona se va a otra página, al llegar la respuesta se la lleva al proyecto. | Ir solo si sigue en Mis tareas; caso con la respuesta retenida. | F2-T17b |
-| 79 | Revisión de F2-T14r (P2): si al renombrar un tag falla la relectura, el selector olvida que la fila se va a ir: cuando se vaya, el foco se pierde. | Olvidarlo cuando la fila ya no esté, no cuando se vuelva a pintar la lista. | F2-T17b |
-| 80 | Revisión de F2-T14r (P3): al pasar del menú de una columna al de otra con el de una tarjeta abierto, Esc cierra el de la tarjeta y no el último. | Que cuente qué menú está abierto, no solo si hay uno. | F2-T17b |
-| 81 | Revisión de F2-T14r (P3): si dos funciones de un archivo llaman igual a traductores distintos, `web.messages-used` da por usada una clave de cualquiera de los dos. | Mirar cada llamada con el traductor de su función. | F2-T17b |
-| 82 | Revisión de F2-T14r (P3): el E2E que cancela con la respuesta en camino mira el formulario antes de que la web la trate: pasaría aunque lo cerrara. | Esperar a que el botón vuelva a estar activo. | F2-T17b |
+| 77 | Revisión de F2-T14r (P2): al repetir un cambio de workspace, la condición nueva sustituye a la que traía: una entrada automática que esperaba otro activo puede pisar el que eligió otra pestaña. | Si la activación ya llevaba su condición, repetirla con esa; caso con las dos. | F2-T17c |
+| 78 | Revisión de F2-T14r (P2): si se tarda en crear el primer proyecto y la persona se va a otra página, al llegar la respuesta se la lleva al proyecto. | Ir solo si sigue en Mis tareas; caso con la respuesta retenida. | F2-T17c |
+| 79 | Revisión de F2-T14r (P2): si al renombrar un tag falla la relectura, el selector olvida que la fila se va a ir: cuando se vaya, el foco se pierde. | Olvidarlo cuando la fila ya no esté, no cuando se vuelva a pintar la lista. | F2-T17c |
+| 80 | Revisión de F2-T14r (P3): al pasar del menú de una columna al de otra con el de una tarjeta abierto, Esc cierra el de la tarjeta y no el último. | Que cuente qué menú está abierto, no solo si hay uno. | F2-T17c |
+| 81 | Revisión de F2-T14r (P3): si dos funciones de un archivo llaman igual a traductores distintos, `web.messages-used` da por usada una clave de cualquiera de los dos. | Mirar cada llamada con el traductor de su función. | F2-T17c |
+| 82 | Revisión de F2-T14r (P3): el E2E que cancela con la respuesta en camino mira el formulario antes de que la web la trate: pasaría aunque lo cerrara. | Esperar a que el botón vuelva a estar activo. | F2-T17c |
+| 83 | Revisión de F2-T15 (P2): una tool que no existe o unos argumentos que no valen los contesta el SDK: en inglés, sin las marcas y repitiendo el nombre que le dieron. | Comprobarlos aquí y contestar como los demás errores; caso con un nombre con marcas falsas. | F2-T16 |
+| 84 | Revisión de F2-T15 (P2): `limit` recorta al final: pedir una tarea lee antes todos los tableros, o todas las páginas de las asignadas. | Dejar de leer al llegar, con `total` en null si no se sabe. | F2-T16 |
+| 85 | Revisión de F2-T15 (P3): el `id` de una petición con un carácter invisible vuelve sin él, y el asistente no reconoce la respuesta. | Escaparlo al escribir el mensaje, sin quitarlo. | F2-T16 |
+| 86 | Revisión de F2-T15 (P3): el nombre del asistente va entero en una cabecera de cada petición; uno enorme haría que un proxy las rechazara todas. | Recortarlo también aquí. | F2-T16 |
 
 ---
 

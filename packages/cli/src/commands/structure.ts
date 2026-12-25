@@ -6,19 +6,9 @@ import { watchBoard } from "../board-watch";
 import { CliError, EXIT } from "../errors";
 import { dueText } from "../fields";
 import type { Io } from "../io";
+import { boardRows, folderRows, projectRows } from "../listings";
 import { json, plain, table } from "../output";
-import {
-  boardBy,
-  boardsOf,
-  listedProject,
-  liveBoards,
-  liveProjects,
-  pick,
-  projectBy,
-  quoted,
-  structureOf,
-  workspaceIdOf,
-} from "../refs";
+import { boardBy, boardsOf, pick, projectBy, quoted, structureOf, workspaceIdOf } from "../refs";
 import { openSession } from "../session";
 
 export function structureCommands(program: Command, io: Io, asJson: () => boolean): void {
@@ -29,14 +19,7 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
     .command("list")
     .description("Lista los proyectos sin archivar")
     .action(async () => {
-      const structure = await structureOf(await openSession(io));
-      const counted = boardsOf(structure);
-      const rows = liveProjects(structure).map(({ projectId, slug, name }) => ({
-        projectId,
-        slug,
-        name,
-        boards: counted.filter((board) => board.project.projectId === projectId).length,
-      }));
+      const rows = projectRows(await structureOf(await openSession(io)));
       print(rows, () =>
         rows.length === 0
           ? "No hay proyectos.\n"
@@ -63,19 +46,7 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
     .description("Lista las carpetas")
     .option("--project <proyecto>", "solo las de un proyecto")
     .action(async (options: { project?: string }) => {
-      const structure = await structureOf(await openSession(io));
-      const within =
-        options.project === undefined
-          ? liveProjects(structure)
-          : [listedProject(structure, options.project)];
-      const rows = within.flatMap(({ name: inside, folders }) =>
-        folders.map(({ folderId, name, boards }) => ({
-          folderId,
-          name,
-          project: inside,
-          boards: boards.length,
-        })),
-      );
+      const rows = folderRows(await structureOf(await openSession(io)), options.project);
       print(rows, () =>
         rows.length === 0
           ? "No hay carpetas.\n"
@@ -106,18 +77,7 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
     .description("Lista los tableros")
     .option("--project <proyecto>", "solo los de un proyecto")
     .action(async (options: { project?: string }) => {
-      const structure = await structureOf(await openSession(io));
-      const only =
-        options.project === undefined ? null : listedProject(structure, options.project).projectId;
-      const rows = liveBoards(structure)
-        .filter(({ project: { projectId } }) => only === null || projectId === only)
-        .map(({ boardId, slug, name, folder, project: inside }) => ({
-          boardId,
-          slug,
-          name,
-          folder: folder?.name ?? null,
-          project: inside.name,
-        }));
+      const rows = boardRows(await structureOf(await openSession(io)), options.project);
       print(rows, () =>
         rows.length === 0
           ? "No hay tableros.\n"

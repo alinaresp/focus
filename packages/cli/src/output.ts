@@ -40,8 +40,8 @@ const tokenless = (_: string, value: unknown): unknown =>
   typeof value === "string" ? withoutTokens(value) : value;
 
 /** JSON con los mismos datos: lo que una terminal obedecería va escapado. */
-export const json = (value: unknown): string =>
-  `${JSON.stringify(value, tokenless, 2).replaceAll(
+export const json = (value: unknown, indent = 2): string =>
+  `${JSON.stringify(value, tokenless, indent).replaceAll(
     /[\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g,
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
   )}\n`;
