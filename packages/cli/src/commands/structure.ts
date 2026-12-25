@@ -107,7 +107,7 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
     .action(async (typed: string) => {
       const session = await openSession(io);
       const found = boardBy(boardsOf(await structureOf(session)), typed);
-      const value = await boardContent(session, found);
+      const value = await boardContent(session, found.boardId);
       const { columns } = value;
       print(value, () => {
         const parts = columns.map((column) => {
@@ -120,7 +120,7 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
           ]);
           return `\n${plain(name)} (${countOf(column)})\n${rows.length === 0 ? "" : table(null, rows)}`;
         });
-        return `${plain(found.project.name)} / ${plain(found.name)}\n${parts.join("")}`;
+        return `${plain(value.project)} / ${plain(value.name)}\n${parts.join("")}`;
       });
       if (value.truncated && !asJson()) io.err(TRUNCATED);
     });
@@ -138,6 +138,6 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
       }
       const session = await openSession(io);
       const found = boardBy(boardsOf(await structureOf(session)), typed);
-      await watchBoard(io, session, found);
+      await watchBoard(io, session, found.boardId);
     });
 }

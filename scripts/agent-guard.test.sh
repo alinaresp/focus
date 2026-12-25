@@ -73,6 +73,9 @@ copy="$work/.reviews/run/copia"; mkdir -p "$copy/scripts"; cp "$repo/scripts/age
 guard="$copy/scripts/agent-guard.sh"
 expect 0 "" Write "$copy/a.ts"; expect 0 coder Edit "$copy/packages/a.ts"
 expect 2 "" Write "$copy/.reviews/run/check.F2-T13"; expect 2 coder Write "$copy/scripts/task.sh"
+expect 0 coder Bash "echo a > $copy/packages/a.ts"; expect 0 coder Bash "sed -i s/a/b/ $copy/docs/plan/fase-2.md"
+expect 2 coder Bash "echo a > $copy/.reviews/run/check.F2-T13"; expect 2 coder Bash "rm $copy/scripts/task.sh"
+expect 2 coder Bash "echo a > $work/.reviews/run/check.F2-T13"
 
 [ "$fails" = 0 ] && echo "ok: repo.agent-guard"
 exit "$fails"

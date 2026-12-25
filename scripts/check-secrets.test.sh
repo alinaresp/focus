@@ -325,6 +325,11 @@ for format in 'ELF:\x7fELF\x02\x01\x01' 'Mach-O:\xcf\xfa\xed\xfe' 'PE:MZ\x90\x00
   a="$(mktemp -d)"; binary "$a/foco" "${format#*:}" "$(new_token)"
   artifacts "token escondido en un artefacto ${format%%:*}" leak "$a"
   rm -rf "$a"
+  # Windows guarda muchos textos en UTF-16LE, con un byte nulo tras cada letra.
+  a="$(mktemp -d)"; binary "$a/foco" "${format#*:}"
+  new_token | tr -d '\n' | sed 's/./&\x00/g' >> "$a/foco"; head -c 64 /dev/zero >> "$a/foco"
+  artifacts "token en UTF-16LE en un artefacto ${format%%:*}" leak "$a"
+  rm -rf "$a"
   a="$(mktemp -d)"; binary "$a/foco" "${format#*:}"
   artifacts "artefacto ${format%%:*} limpio" pass "$a"
   rm -rf "$a"

@@ -48,7 +48,8 @@ export function focusTools(add: AddTool): void {
   });
   add({
     name: "pomodoro_stop",
-    effect: "change",
+    // Con `discard`, el tiempo que llevaba se pierde.
+    effect: "delete",
     description: "Termina la sesión y cuenta sus minutos reales.",
     input: {
       discard: z.boolean().default(false).describe("La anula: no cuenta nada."),

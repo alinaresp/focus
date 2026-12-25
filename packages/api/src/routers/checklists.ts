@@ -26,7 +26,7 @@ export const checklistsRouter = router({
       renameChecklist(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
   delete: writeProcedure
-    .input(checklist)
+    .input(checklist.extend({ maxItems: z.number().int().min(0).optional() }))
     .mutation(({ ctx, input }) =>
       deleteChecklist(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),

@@ -64,7 +64,14 @@ const invalid = ({ issues }: z.ZodError) =>
     EXIT.usage,
     issues
       .slice(0, 5)
-      .map(({ path, message }) => `\`${path.join(".") || "arguments"}\`: ${message}.`)
+      .map((issue) =>
+        issue.code === "unrecognized_keys"
+          ? `La tool no tiene ${issue.keys.length === 1 ? "este parámetro" : "estos parámetros"}: ${issue.keys
+              .slice(0, 5)
+              .map((key) => `\`${key.slice(0, 50)}\``)
+              .join(", ")}.`
+          : `\`${issue.path.join(".") || "arguments"}\`: ${issue.message}.`,
+      )
       .join(" "),
     "arguments_invalid",
   );
@@ -96,7 +103,8 @@ export async function serveMcp(io: Io, version: string): Promise<void> {
   };
   const tools = new Map<string, (args: unknown) => Promise<unknown>>();
   const add: AddTool = ({ name, effect, description, input, run }) => {
-    const inputSchema: z.ZodObject = z.object(input);
+    // Un parámetro mal escrito no se descarta en silencio: podría ser el que frenaba el cambio.
+    const inputSchema: z.ZodObject = z.strictObject(input);
     const call = async (args: unknown) => {
       const { data, error } = inputSchema.safeParse(args ?? {}, spanish);
       if (error !== undefined) throw invalid(error);

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkCommitMessage } from "./check-commit-msg";
+import { checkCommitMessage, commentPrefix } from "./check-commit-msg";
 
 const body = "- Qué cambia y por qué.";
 const footers =
@@ -158,6 +158,16 @@ describe("repo.commit-msg-rejects-invalid", () => {
     } finally {
       await rm(repo, { recursive: true, force: true });
     }
+  });
+
+  test("con auto y sin la ayuda de git, la última línea es del mensaje", () => {
+    const good = msg("docs(docs): 📝 aclarar el flujo");
+    // `git commit -F`: git no añade nada, así que no quita nada y la línea llega al commit.
+    const stray = `${good}\n; nota\n`;
+    expect(checkCommitMessage(stray, commentPrefix(stray, "auto"))).not.toEqual([]);
+    // Con su ayuda, sí es un comentario.
+    const helped = `${good}\n; Please enter the commit message.\n;\n; On branch x\n`;
+    expect(checkCommitMessage(helped, commentPrefix(helped, "auto"))).toEqual([]);
   });
 
   test("acepta los commits ya hechos en el repo", () => {

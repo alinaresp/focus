@@ -7,7 +7,7 @@
 #   scripts/task.sh red <tarea>           guarda los tests recién escritos (paso 2)
 #   scripts/task.sh tests-changed <tarea> 0 si siguen igual o solo hay casos nuevos; 10 y el diff si no
 #   scripts/task.sh check <tarea>         comprobaciones del paso 4, en paralelo
-#   scripts/task.sh e2e <tarea>           E2E, si la tarea toca la web
+#   scripts/task.sh e2e <tarea>           E2E, si la tarea toca algo que corre en ellos
 #   scripts/task.sh review <tarea>        Codex: 0 sin P0 ni P1; 10 con ellos
 #   scripts/task.sh commit <tarea>        commit con .git/<tarea>.msg
 #   scripts/task.sh pr <rama>             sube esa rama de hito, si es la activa, y abre su PR a develop
@@ -25,6 +25,9 @@ self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 cd "$(dirname "$self")/.."
 run=.reviews/run
 lessons=docs/plan/lecciones.md
+# Lo que corre en los E2E: la instalación entera, con el binario y sin los tests de cada paquete.
+in_e2e=(apps packages package.json bun.lock compose.dev.yml docker/e2e.Dockerfile
+  'scripts/e2e*.ts' scripts/smoke-cli.sh ':(exclude)*.test.*' ':(exclude)*.spec.*')
 e2e_name="$(basename "$PWD" | tr -c 'A-Za-z0-9_\n' -)-e2e-task"
 mkdir -p "$run"
 # La marca deja encontrar luego lo que corre en `dev`: cortar `docker exec` no lo para.
@@ -341,8 +344,8 @@ case "$action" in
     gate() {
       passed check "$task" "$1" || die "faltan las comprobaciones sobre este código: scripts/task.sh check $task"
       passed review "$task" "$1" || die "falta la revisión de Codex sobre este código: scripts/task.sh review $task"
-      [ -z "$(git status --porcelain -- apps/web)" ] || passed e2e "$task" "$1" \
-        || die "la tarea toca la web y faltan los E2E: scripts/task.sh e2e $task"
+      [ -z "$(git status --porcelain -uall -- "${in_e2e[@]}")" ] || passed e2e "$task" "$1" \
+        || die "la tarea cambia lo que corre en los E2E, y faltan los E2E: scripts/task.sh e2e $task"
     }
     # Una sola lectura de la carpeta: lo que pasa la puerta es lo que se compara al preparar y al commitear.
     whole="$(tree todo)"
@@ -373,11 +376,20 @@ case "$action" in
       ! grep -nE '^- .{301,}' "$lessons" || die "$lessons tiene lecciones de más de 300 caracteres"
     fi
     [ -s ".git/$task.msg" ] || die "falta el mensaje en .git/$task.msg"
-    dc git add -A
-    # Lo preparado es lo que se commitea: tiene que ser lo mismo que pasó la puerta.
-    [ "$(git write-tree)" = "$whole" ] || die "el código cambió al preparar el commit: repite las comprobaciones"
-    dc git commit -q -F ".git/$task.msg"
-    [ "$(git rev-parse "HEAD^{tree}")" = "$whole" ] || die "el commit no contiene lo revisado: míralo antes de seguir"
+    # Con un índice propio, que nadie más prepara. Lo preparado es lo que se commitea: tiene que ser lo
+    # mismo que pasó la puerta.
+    index=".git/index.$task"; parent="$(git rev-parse HEAD)"
+    trap 'rm -f "$index" "$index.lock"' EXIT
+    cp .git/index "$index"
+    dc env "GIT_INDEX_FILE=$index" git add -A
+    [ "$(GIT_INDEX_FILE="$index" git write-tree)" = "$whole" ] || die "el código cambió al preparar el commit: repite las comprobaciones"
+    dc env "GIT_INDEX_FILE=$index" git commit -q -F ".git/$task.msg"
+    # El formateador u otro hook aún puede cambiar algo: ese commit no se queda.
+    if [ "$(git rev-parse "HEAD^{tree}")" != "$whole" ]; then
+      git update-ref "refs/heads/$branch" "$parent"
+      die "un hook cambió lo revisado y el commit se ha deshecho: repite las comprobaciones"
+    fi
+    git reset -q
     rm -f ".git/$task.msg" "$run"/*."$task"
     echo "commit de $task: $(git log -1 --format='%h %s')"
     ;;

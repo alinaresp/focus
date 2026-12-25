@@ -118,6 +118,23 @@ describe("tools de lectura", () => {
     const some = await reads({ project: "Muchos", limit: 1 });
     expect([some.read, some.total, some.truncated, some.tasks.length]).toEqual([4, null, true, 1]);
 
+    // La papelera, por páginas: más de dos.
+    await s.db.execute(`
+      INSERT INTO tasks (workspace_id, number, board_id, title, position, deleted_at)
+      SELECT '${s.world.workspaces.foc}', 7000 + n, '${s.world.work.boards.tablero.boardId}',
+        'Fuera ' || n, 'd00' || lpad(n::text, 4, '0') || '1', now() FROM generate_series(1, 120) n`);
+    const trash = async (limit: number) => {
+      seen.requests.length = 0;
+      const { data } = await call("list_tasks", { trashed: true, limit });
+      const { tasks: found, total, truncated } = data as Listed;
+      const read = seen.requests.filter(({ url }) => /trash\.list/.test(url)).length;
+      return { read, listed: found.length, total, truncated };
+    };
+    const { total } = await trash(1000);
+    expect(total).toBeGreaterThan(119);
+    expect(await trash(1000)).toEqual({ read: 3, listed: total!, total, truncated: false });
+    expect(await trash(1)).toEqual({ read: 1, listed: 1, total: null, truncated: true });
+
     // Más asignadas de las que caben en una página del servidor.
     const { workspaces, work, people } = s.world;
     const { boardId, columns } = work.boards.tablero;

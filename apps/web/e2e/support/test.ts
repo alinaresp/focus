@@ -15,15 +15,16 @@ const MAIL_EVERY_MS = 61_000;
 let next = 1;
 
 export const test = base.extend<{ blocked: string[]; fresh: void }>({
-  /** Cada test usa cuentas con nombre propio. Al reintentarlo o repetirlo ya existirían, y no probaría
-   * el primer registro: empieza con la base vacía (los E2E corren de uno en uno) y cuando la web, que
-   * lo cuenta en memoria, ya deja mandar otro email a las mismas direcciones. */
+  /** Cada test usa cuentas con nombre propio. Al reintentarlo ya existirían, y no probaría el primer
+   * registro: empieza con la base vacía (los E2E corren de uno en uno) y cuando la web, que lo cuenta
+   * en memoria, ya deja mandar otro email a las mismas direcciones. Repetir (`--repeat-each`) son
+   * pasadas enteras, con otra base y otros servidores (scripts/e2e.ts). */
   fresh: [
-    async ({}, use, { retry, repeatEachIndex, project, titlePath }) => {
+    async ({}, use, { retry, project, titlePath }) => {
       const title = createHash("sha256").update(titlePath.join("\n")).digest("hex");
       // En un archivo: tras un fallo, Playwright sigue en otro proceso.
       const ended = join(project.outputDir, ".terminados", title);
-      if (retry > 0 || repeatEachIndex > 0) {
+      if (retry > 0) {
         const last = existsSync(ended) ? statSync(ended).mtimeMs : 0;
         await setTimeout(Math.max(0, last + MAIL_EVERY_MS - Date.now()));
         emptyDatabase();

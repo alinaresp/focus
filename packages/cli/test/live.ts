@@ -16,6 +16,8 @@ export interface Connection {
   url: string;
   sent: ClientMessage[];
   received: ServerMessage[];
+  /** Cuándo llegó cada uno. */
+  receivedAt: number[];
 }
 
 interface Data {
@@ -56,6 +58,7 @@ export async function setUpLive() {
         url: request.url,
         sent: [],
         received: [],
+        receivedAt: [],
       };
       const headers: Record<string, string> = {};
       for (const name of ["cookie", "origin"]) {
@@ -82,6 +85,7 @@ export async function setUpLive() {
         upstream.addEventListener("open", flush);
         upstream.addEventListener("message", (event) => {
           connection.received.push(JSON.parse(String(event.data)) as ServerMessage);
+          connection.receivedAt.push(performance.now());
           ws.send(String(event.data));
         });
         upstream.addEventListener("close", (event) => {
@@ -110,8 +114,10 @@ export async function setUpLive() {
     /** Sus peticiones en marcha y cuándo acabó la última. */
     let asking = 0;
     let askedAt = 0;
+    const asked: { path: string; at: number }[] = [];
     const fetch: Io["fetch"] = async (request) => {
       asking += 1;
+      asked.push({ path: new URL(request.url).pathname, at: performance.now() });
       try {
         return await s.handler(request);
       } finally {
@@ -123,6 +129,8 @@ export async function setUpLive() {
       ...s.machine({ env, sleep, fetch, ...options }),
       /** No pregunta nada a la API desde hace `ms`. */
       quiet: (ms: number) => asking === 0 && performance.now() - askedAt > ms,
+      /** Lo que ha pedido a la API, en orden. */
+      asked,
       env,
       value: issued.value,
       tokenId: issued.token.tokenId,

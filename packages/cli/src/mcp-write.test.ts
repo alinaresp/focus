@@ -89,8 +89,10 @@ describe("mcp.tools-scope-table", () => {
       }
       expect(annotations, name).toMatchObject({
         readOnlyHint: /^(?:get|list)_|_status$|_stats$|_settings_get$/.test(name),
-        destructiveHint: name.startsWith("delete_"),
+        // Anular la sesión (`discard`) pierde el tiempo que llevaba.
+        destructiveHint: name.startsWith("delete_") || name === "pomodoro_stop",
       });
+      expect(inputSchema["additionalProperties"], name).toBe(false);
     }
   });
 
@@ -293,6 +295,50 @@ describe("tools de escritura", () => {
       error: { reason: "workspace_missing", message: expect.stringContaining("`workspace`") },
     });
   });
+});
+
+test("mcp.arguments-invalid: con un parámetro mal escrito no se cambia nada", async () => {
+  const { ok, denied } = await connected();
+  const { key: task } = await ok<{ key: string }>("create_task", {
+    title: "Con guarda",
+    board: "campana",
+    description: "Lo de hoy",
+  });
+  const typed = { task, description: "Otra", expectedDescription: "Lo de ayer" };
+  const { reason, message } = await denied("update_task", typed);
+  expect([reason, message]).toEqual([
+    "arguments_invalid",
+    "La tool no tiene este parámetro: `expectedDescription`.",
+  ]);
+  expect(await ok("get_task", { task })).toMatchObject({ descriptionMd: "Lo de hoy" });
+});
+
+test("la descripción más larga que admite la API se lee y se edita con su guarda", async () => {
+  const { ok } = await connected();
+  // 20 000 letras, cada una con 31 marcas: lo que más ocupa.
+  const long = `e${"\u0323".repeat(31)}`.repeat(20_000);
+  const { key: task } = await ok<{ key: string }>("create_task", {
+    title: "Larga",
+    board: "campana",
+    description: long,
+  });
+  const { descriptionMd } = await ok<{ descriptionMd: string }>("get_task", { task });
+  expect(descriptionMd.length).toBe(640_000);
+  await ok("update_task", { task, description: "Corta", expected_description: descriptionMd });
+  expect(await ok("get_task", { task })).toMatchObject({ descriptionMd: "Corta" });
+});
+
+test("quien va en `add` y en `remove` queda fuera, y la respuesta lo dice", async () => {
+  const { ok } = await connected();
+  const { key: task } = await ok<{ key: string }>("create_task", {
+    title: "Reparto",
+    board: "campana",
+  });
+  await ok("set_assignees", { task, add: ["member", "admin"] });
+  const both = { task, add: ["member"], remove: ["member"] };
+  expect(await ok("set_assignees", both)).toMatchObject({ changed: true, assignees: ["admin"] });
+  const { assignees } = await ok<{ assignees: { handle: string }[] }>("get_task", { task });
+  expect(assignees.map(({ handle }) => handle)).toEqual(["admin"]);
 });
 
 describe("adv.mcp.trash-not-destructive", () => {

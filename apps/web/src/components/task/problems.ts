@@ -14,6 +14,7 @@ const KNOWN = [
   "too_many",
   "too_many_checklists",
   "too_many_items",
+  "checklist_grew",
   "tag_exists",
   "parent_trashed",
 ] as const;

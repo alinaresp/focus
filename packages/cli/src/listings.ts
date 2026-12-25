@@ -106,18 +106,19 @@ const rowOf = (
 });
 
 type TrashPage = Outputs["trash"]["list"];
-/** Lo que hay en la papelera del workspace y se puede leer, entero: llega por páginas. */
-export async function trashRows(session: Session) {
+/** Lo que hay en la papelera del workspace y se puede leer: llega por páginas, y se deja de pedir al
+ * pasar de `most`. */
+export async function trashRows(session: Session, most = Number.POSITIVE_INFINITY) {
   const workspaceId = await workspaceIdOf(session);
   const read = (cursor: string | null): Promise<TrashPage> =>
     session.read((api) => api.trash.list.query({ workspaceId, cursor }));
   let page = await read(null);
   const { timeZone, tasks } = page;
-  while (page.next !== null) {
+  while (page.next !== null && tasks.length <= most) {
     page = await read(page.next);
     tasks.push(...page.tasks);
   }
-  return { tasks, timeZone };
+  return { tasks, timeZone, truncated: page.next !== null };
 }
 
 type MinePage = Outputs["tasks"]["mine"];

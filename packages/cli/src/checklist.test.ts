@@ -122,3 +122,34 @@ test("borrar una checklist con ítems se confirma; sin nadie a quien preguntar, 
   await foco("checklist", "add", "FOC-5", "Vacía");
   expect((await foco("checklist", "delete", "FOC-5", "Vacía")).code).toBe(0);
 });
+
+test("un ítem añadido mientras se borra la checklist no se va con ella sin confirmarlo", async () => {
+  const { foco } = await s.loggedIn("member");
+  const person = await s.loggedIn("member");
+  /** Otra persona añade un ítem cuando el borrado ya ha leído la tarea. */
+  let typed = "";
+  const send = person.io.fetch;
+  person.io.fetch = async (request) => {
+    if (request.url.includes("checklists.delete") && typed !== "") {
+      await foco("checklist", "item", "add", "FOC-5", "Compartida", typed);
+      typed = "";
+    }
+    return send(request);
+  };
+  await foco("checklist", "add", "FOC-5", "Compartida");
+
+  typed = "Recién escrito";
+  const empty = await person.foco("checklist", "delete", "FOC-5", "Compartida");
+  expect([empty.code, empty.err]).toEqual([
+    1,
+    "✘ La checklist tiene ítems nuevos desde que la leíste. No se ha borrado: vuelve a intentarlo.\n",
+  ]);
+  person.io.interactive = true;
+  person.io.confirm = async () => true;
+  typed = "Otro más";
+  expect((await person.foco("checklist", "delete", "FOC-5", "Compartida")).code).toBe(1);
+  expect((await foco("task", "show", "FOC-5")).out).toContain("Compartida (0/2)");
+  // Con --yes ya se ha dicho que con lo que tenga.
+  typed = "Y otro";
+  expect((await person.foco("checklist", "delete", "FOC-5", "Compartida", "--yes")).code).toBe(0);
+});

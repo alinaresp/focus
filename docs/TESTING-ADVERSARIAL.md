@@ -194,7 +194,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `mcp.real-client` | El cliente del SDK de MCP arranca el binario `foco mcp`, lista, crea y mueve por clave, y la web lo refleja | Criterio 2 del PRD | F2 |
 | `adv.mcp.trash-not-destructive` | Enviar a la papelera por MCP | Se puede restaurar; no hay tool de purga | F2 |
 | `adv.mcp.unknown-tool` | Llamar a una tool que no existe, también con marcas falsas en el nombre | Error entre marcas que no repite el nombre, sin caída | F2 |
-| `mcp.arguments-invalid` | Argumentos que faltan o no valen | Error entre marcas y en español que nombra el parámetro, sin repetir su valor | F2 |
+| `mcp.arguments-invalid` | Argumentos que faltan, que no valen o que la tool no tiene | Error entre marcas y en español que nombra el parámetro, sin repetir su valor | F2 |
 | `adv.mcp.invalid-json-stdio` | Basura por stdin | Error de protocolo, el proceso sigue | F2 |
 | `adv.mcp.oversized-input` | Entradas de varios MB | Rechazadas por límite | F2 |
 | `mcp.logs-to-stderr` | — | Nada que no sea JSON-RPC sale por stdout | F2 |
@@ -332,7 +332,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 |---|---|---|---|
 | `repo.no-secrets-in-history` | Secretos de prueba (`foco_pat_…`, claves de API) en archivos, en el historial y en grabaciones | gitleaks los detecta y el hook o la CI fallan | F0 |
 | `repo.commit-msg-rejects-invalid` | Mensajes sin gitmoji, con tipo o ámbito inventados, sin cuerpo, sin pies o con `!` sin `BREAKING CHANGE` | El hook `commit-msg` y la CI los rechazan | F0 |
-| `repo.task-gate` | Commitear una tarea sin comprobaciones, con un P1 de Codex, con Codex caído o con el código cambiado después de revisarlo; subir la rama con tareas pendientes, con un secreto o sin `develop` en el remoto; un agente del workflow que falla o debilita los tests | `scripts/task.sh` se niega y no commitea ni sube nada; el workflow se detiene | F2 |
+| `repo.task-gate` | Commitear una tarea sin comprobaciones, con un P1 de Codex, con Codex caído, sin los E2E que le tocan o con el código cambiado después de revisarlo, también por un hook; subir la rama con tareas pendientes, con un secreto o sin `develop` en el remoto; un agente del workflow que falla o debilita los tests | `scripts/task.sh` se niega y no commitea ni sube nada; el workflow se detiene | F2 |
 | `repo.agent-guard` | Un agente intenta commitear, subir, saltarse un hook, escribir siendo de solo lectura o cambiar su propia puerta | El hook lo bloquea; el trabajo normal y la sesión del autor pasan | F2 |
 | `repo.docs-links` | Un documento enlaza a algo que no existe, o anuncia una variable de entorno que nadie lee | El test falla y nombra el enlace o la variable | F2 |
 | `repo.dependency-audit` | Un paquete instalado con un aviso alto o crítico; una imagen base o una action sin fijar; algo con versión que nadie vigila | La CI falla; lo descartado lleva escrito su motivo | F2 |
@@ -343,6 +343,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `api.errors-no-internals` | Forzar errores de base, de validación e inesperados en tRPC | Mensaje en español sin SQL, trazas ni ids internos; el detalle va solo al log | F0 |
 | `ci.blocks-on-failure` | PR con un test adversarial en rojo, un mensaje de commit inválido o un secreto | La CI falla y bloquea la fusión | F0 |
 | `e2e.build-without-env-file` | Construir la web para los E2E con un `.env` en el clon | `next` no ve ninguna de sus variables | F2 |
+| `e2e.passes` | Lanzar los E2E con `--repeat-each=N` o con más de un proceso | N pasadas enteras, cada una con su base y sus servidores; con más de un proceso no arranca | F2 |
 | `ops.restore-roundtrip` | Copia de base y adjuntos, borrado y `scripts/restore.sh` | Datos y adjuntos idénticos tras restaurar | F0 |
 | `seed.refuses-production` | `bun run db:seed` cuando el entorno efectivo es `production` (D30): con `FOCO_ENV=production` y `NODE_ENV` ausente o distinto, con `NODE_ENV=production` sin `FOCO_ENV`, o contra la URL de producción | Se niega antes de escribir nada y sale con error | F0 |
 | `a11y.shortcuts-ignored-in-inputs` | Pulsar `M`, `E` o `Supr` escribiendo en un input o con los atajos de una tecla desactivados | No se dispara ninguna acción | F1 |

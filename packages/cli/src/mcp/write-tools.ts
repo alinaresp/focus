@@ -23,7 +23,7 @@ import {
   updateTask,
 } from "../operations";
 import { quoted } from "../refs";
-import { ref, refs, task, text, workspace } from "./inputs";
+import { description, ref, refs, task, text, workspace } from "./inputs";
 import type { AddTool } from "./server";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/);
@@ -33,8 +33,6 @@ const moment = (typed: string | null | undefined) => {
   return { date, time };
 };
 const estimate = z.number().int().min(0).max(1_000_000);
-/** Hasta 20 000 caracteres de los que se ven, que pueden ocupar bastante más. */
-const description = z.string().max(500_000);
 const priority = z
   .enum(Object.keys(PRIORITIES) as [keyof typeof PRIORITIES, ...(keyof typeof PRIORITIES)[]])
   .optional()
@@ -207,7 +205,7 @@ export function writeTools(add: AddTool): void {
     },
     run: (session, args) =>
       deleteChecklist(session, args.task, args.checklist, async ({ name, items }) => {
-        if (args.with_items === true) return true;
+        if (args.with_items === true) return "all";
         throw new CliError(
           EXIT.usage,
           `${quoted(name)} tiene ${items === 1 ? "un ítem, que se borraría" : `${items} ítems, que se borrarían`} con ella. Si es lo que se ha pedido, repite con \`with_items\`.`,

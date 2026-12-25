@@ -66,7 +66,7 @@ export function readTools(add: AddTool): void {
     },
     run: async (session, args) => {
       const found = boardBy(boardsOf(await structureOf(session)), args.board);
-      const board = await boardContent(session, found);
+      const board = await boardContent(session, found.boardId);
       const columns = fitTasks(board.columns, args.limit);
       return { ...board, columns, truncated: columns.some(({ hidden }) => hidden > 0) };
     },
@@ -97,9 +97,7 @@ export function readTools(add: AddTool): void {
         throw new CliError(EXIT.usage, "`trashed` no se combina con otros filtros.", "usage");
       }
       const { tasks, truncated } =
-        trashed === true
-          ? { ...(await trashRows(session)), truncated: false }
-          : await taskRows(session, filters, most);
+        trashed === true ? await trashRows(session, most) : await taskRows(session, filters, most);
       return {
         tasks: tasks.slice(0, most),
         total: truncated ? null : tasks.length,

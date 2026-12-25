@@ -44,6 +44,8 @@ case "$tool" in
       block "eso corre en el contenedor: docker compose -f compose.dev.yml exec -T dev …"
     fi
     has 'docker +compose.* down\b|docker +(volume|system) +(rm|prune)' && block "no se borra el entorno del autor"
+    # Las rutas, desde el repo: el que está dentro de .reviews/run de otro no es la puerta de nadie.
+    command="${command//"$repo/"/}"
     # Descartar la salida o llamar a un paso de la puerta no la cambia.
     command="$(sed -E 's#[0-9&]*> *(/dev/null|&[0-9])##g
       s#(^|[;&|] *)(bash +)?scripts/task\.sh +(status|red|tests-changed|check|e2e|review|commit|pr|ci|stop)\b#\1#g' <<< "$command")"

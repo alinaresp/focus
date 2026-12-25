@@ -1,12 +1,11 @@
 // Un tablero por columnas, como lo enseñan `board show` y `board watch`.
-import type { Board } from "./refs";
 import type { Session } from "./session";
 
 export const TRUNCATED = "Aviso: hay más tareas de las que se muestran.\n";
 
-export async function boardContent(session: Session, found: Board, signal?: AbortSignal) {
+export async function boardContent(session: Session, boardId: string, signal?: AbortSignal) {
   const list = await session.read(
-    (api) => api.tasks.list.query({ boardId: found.boardId }, signal ? { signal } : {}),
+    (api) => api.tasks.list.query({ boardId }, signal ? { signal } : {}),
     "No existe el tablero o ya no tienes acceso.",
   );
   const handles = new Map(list.people.map(({ userId, handle }) => [userId, handle]));
@@ -30,9 +29,9 @@ export async function boardContent(session: Session, found: Board, signal?: Abor
       })),
   }));
   return {
-    boardId: found.boardId,
-    name: found.name,
-    project: found.project.name,
+    boardId,
+    name: list.board.name,
+    project: list.board.projectName,
     columns,
     truncated: list.truncated,
   };
