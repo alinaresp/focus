@@ -4,6 +4,7 @@ import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import type { StoredEvent } from "../../events/outbox";
 import { eventChannels } from "../../realtime/channels";
+import type { Outcome } from "../../realtime/outcomes";
 import { filterRecipients } from "./filter-recipients";
 
 let db: TestDb;
@@ -386,6 +387,81 @@ describe("canal de la cuenta", () => {
       userIds: [world.people.member, world.people.outsider],
     });
     expect(kinds(outcomes)).toEqual({ member: "skip", outsider: "lost" });
+  });
+});
+
+describe("ws.focus-private-to-owner", () => {
+  const focus = (type: string, taskId = world.work.tasks.portada.id): StoredEvent =>
+    ({
+      ...envelope,
+      workspaceId: world.workspaces.foc,
+      projectId: world.resources.project,
+      boardId: world.work.boards.tablero.boardId,
+      taskId,
+      actorId: world.people.member,
+      actorClient: "web",
+      type,
+      payload: {
+        sessionId: crypto.randomUUID(),
+        kind: "focus",
+        plannedMinutes: 25,
+        cycleIndex: 1,
+        elapsedMs: 1_500_000,
+        task: { key: "FOC-1", title: "Portada" },
+      },
+    }) as StoredEvent;
+  const TYPES = ["started", "paused", "resumed", "completed", "abandoned"].map(
+    (what) => `pomodoro.${what}`,
+  );
+  const people = () => Object.values(world.people);
+
+  test("un evento de foco solo pasa por el canal de su cuenta", () => {
+    for (const type of TYPES) {
+      expect(eventChannels(focus(type))).toEqual([`user:${world.people.member}`]);
+    }
+  });
+
+  test("por los demás canales no llega a nadie, tampoco a quien administra ni a su dueño", async () => {
+    const { workspaces, resources, work } = world;
+    for (const type of TYPES) {
+      const event = focus(type);
+      for (const channel of [
+        `ws:${workspaces.foc}`,
+        `project:${resources.project}`,
+        `board:${work.boards.tablero.boardId}`,
+        `task:${work.tasks.texto.id}`,
+      ]) {
+        const outcomes = await filterRecipients(db, { event, channel, userIds: people() });
+        expect([...outcomes.values()].filter((outcome) => outcome.kind === "event")).toEqual([]);
+      }
+    }
+  });
+
+  test("quien lee la tarea solo sabe que cambió su tiempo dedicado, y solo al terminar", async () => {
+    const channel = `task:${world.work.tasks.portada.id}`;
+    const { owner, guestComment, outsider } = world.people;
+    for (const type of TYPES) {
+      const event = focus(type);
+      const outcomes = await filterRecipients(db, { event, channel, userIds: people() });
+      const notice = {
+        kind: "event",
+        event: {
+          id: event.id,
+          seq: event.seq,
+          createdAt: event.createdAt,
+          type: "task.time_changed",
+          taskId: world.work.tasks.portada.id,
+        },
+      };
+      const expected = type === "pomodoro.completed" ? notice : { kind: "skip" };
+      expect(outcomes.get(owner)).toEqual(expected as Outcome);
+      expect(outcomes.get(guestComment)).toEqual(expected as Outcome);
+      expect(outcomes.get(outsider)?.kind).not.toBe("event");
+    }
+    // La de una subtarea no se cuenta en su padre.
+    const child = focus("pomodoro.completed", world.work.tasks.boceto.id);
+    const above = await filterRecipients(db, { event: child, channel, userIds: [owner] });
+    expect(above.get(owner)).toEqual({ kind: "skip" });
   });
 });
 

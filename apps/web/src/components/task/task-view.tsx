@@ -277,7 +277,9 @@ export function TaskView({
               {task.title}
             </Heading>
           </EditableLine>
-          {task.trashed || trashing ? null : <FocusOnTask taskId={taskId} />}
+          {task.trashed || trashing ? null : (
+            <FocusOnTask taskId={taskId} archived={task.archived} />
+          )}
         </div>
 
         {task.trashed ? (

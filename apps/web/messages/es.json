@@ -688,6 +688,7 @@
       "changed": "La sesión ha cambiado en otro sitio.",
       "task": "No existe esa tarea o no puedes verla.",
       "trashed": "Esa tarea está en la papelera.",
+      "archived": "El proyecto de esa tarea está archivado.",
       "minutes": "Esa duración no vale.",
       "failed": "No se ha podido completar. Inténtalo otra vez."
     },

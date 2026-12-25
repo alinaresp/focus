@@ -14,7 +14,7 @@ import { taskToFocus } from "./task";
 import type { SessionKind } from "./values";
 
 /** La tarea del foco al que siguió el descanso, si la cuenta aún puede leerla y no está en la
- * papelera: el siguiente foco sigue con ella. */
+ * papelera ni en un proyecto archivado: el siguiente foco sigue con ella. */
 async function taskToContinue(tx: Tx, rest: StoredSession): Promise<ResolvedTask | null> {
   if (rest.cycleIndex === 0) return null;
   const [focus] = await tx

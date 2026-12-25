@@ -289,6 +289,52 @@ test("adv.pomodoro.stats-hide-lost-access: al reconectar, los de foco de la cuen
   expect(JSON.stringify(found)).not.toContain(hidden.id);
 });
 
+test("ws.focus-private-to-owner: al reconectar tampoco sale quién está en foco, ni llena el tope", async () => {
+  const { portada } = tasks();
+  const focus = (ago: number, type: "pomodoro.started" | "pomodoro.completed") =>
+    put(ago, {
+      type,
+      actorId: world.people.member,
+      workspaceId: world.workspaces.foc,
+      projectId: world.resources.project,
+      boardId: boards().tablero.boardId,
+      taskId: portada.id,
+      payload: {
+        sessionId: crypto.randomUUID(),
+        kind: "focus",
+        plannedMinutes: 25,
+        cycleIndex: 1,
+        elapsedMs: 0,
+        task: { key: "FOC-9", title: "Secreto" },
+      },
+    });
+  const since = await change(60, "Antes");
+  const started = await focus(50, "pomodoro.started");
+  for (let i = 0; i < REPLAY_LIMIT; i += 1) await focus(40, "pomodoro.started");
+  const done = await focus(20, "pomodoro.completed");
+  const last = await change(10, "Portada");
+  for (const channel of [
+    `ws:${world.workspaces.foc}`,
+    `project:${world.resources.project}`,
+    `board:${boards().tablero.boardId}`,
+  ]) {
+    const found = await replay("owner", channel, since);
+    expect([ids(found), found]).toMatchObject([[last], { resync: false }]);
+    // Tampoco vale como último recibido: diría que existe.
+    expect(await replay("owner", channel, started)).toEqual(RESYNC);
+  }
+  const task = `task:${portada.id}`;
+  const found = await replay("owner", task, since);
+  expect([ids(found), found]).toMatchObject([
+    [done, last],
+    { resync: false, events: [{ type: "task.time_changed", taskId: portada.id }, {}] },
+  ]);
+  expect(JSON.stringify(found)).not.toContain(world.people.member);
+  expect(JSON.stringify(found)).not.toContain("Secreto");
+  // El aviso sí es el último recibido de quien lo tiene.
+  expect(ids(await replay("owner", task, done))).toEqual([last]);
+});
+
 test("un token sin `read`: lo que no puede recibir no llena el tope ni sirve de `since`", async () => {
   const me = world.people.outsider;
   const channel = `user:${me}`;

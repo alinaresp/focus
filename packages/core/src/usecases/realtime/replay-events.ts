@@ -33,7 +33,7 @@ export type Replay =
   | { kind: "lost" };
 
 /** Los eventos que pasan por el canal; los mismos que `eventChannels` y, por el de una tarea, los
- * de sus subtareas y los de su padre que la cambian. */
+ * de sus subtareas, los de su padre que la cambian y los focos terminados en ella. */
 async function within(
   tx: Tx,
   name: string,
@@ -56,7 +56,11 @@ async function within(
   }
   const resource = (await resolveChannels(tx, [name])).get(name);
   if (resource === undefined) return undefined;
-  const inWorkspace = eq(events.workspaceId, resource.workspaceId);
+  // Los de foco solo pasan por `user:`: aquí ni salen ni cuentan para el tope.
+  const inWorkspace = and(
+    eq(events.workspaceId, resource.workspaceId),
+    sql`${events.type} NOT LIKE 'pomodoro.%'`,
+  );
   if (resource.kind === "workspace") return inWorkspace;
   if (resource.kind === "task") {
     const parent =
@@ -64,9 +68,9 @@ async function within(
         ? undefined
         : and(eq(events.taskId, resource.parentTaskId), inArray(events.type, [...SUBTASK_EVENTS]));
     const subtasks = tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.parentId, channel.id));
-    return and(
-      inWorkspace,
-      or(eq(events.taskId, channel.id), parent, inArray(events.taskId, subtasks)),
+    return or(
+      and(inWorkspace, or(eq(events.taskId, channel.id), parent, inArray(events.taskId, subtasks))),
+      and(eq(events.taskId, channel.id), eq(events.type, "pomodoro.completed" satisfies EventType)),
     );
   }
   const [column, origin] =
