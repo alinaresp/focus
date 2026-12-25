@@ -2,6 +2,7 @@
 // cuenta o de invitación lleva a /entrar?volver=<ruta>. Es un filtro optimista: la cookie no se
 // valida aquí; cada página y cada procedimiento comprueban la sesión de verdad. También pone la
 // política de contenido de cada página, con su nonce (TRD §9).
+import { resolveFocoEnv } from "@foco/core/env";
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 import { NONCE_HEADER, newNonce, pagePolicy, TRANSPORT_SECURITY } from "./server/security-headers";
@@ -31,7 +32,7 @@ function isMalformed(pathname: string): boolean {
 
 /** Lo que sale siempre de aquí. En producción el navegador no vuelve a probar por HTTP. */
 function secured(response: NextResponse): NextResponse {
-  if (process.env["FOCO_ENV"] === "production") {
+  if (resolveFocoEnv(process.env) === "production") {
     response.headers.set("Strict-Transport-Security", TRANSPORT_SECURITY);
   }
   return response;
@@ -67,6 +68,7 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   // Fuera: la API (responde 401 por sí misma), los recursos de Next, el buzón de desarrollo (que
-  // decide solo) y los archivos con extensión.
-  matcher: ["/((?!api/|_next/|dev/|[^/]+\\.[a-z0-9]+$).*)"],
+  // decide solo) y los archivos que se piden sin sesión. Otra dirección con extensión es una página
+  // que no existe.
+  matcher: ["/((?!api/|_next/|dev/|(?:avisos-sw\\.js|favicon\\.ico|robots\\.txt)$).*)"],
 };

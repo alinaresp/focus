@@ -103,7 +103,7 @@ describe("workspace.create-and-land: inicio tras entrar", () => {
         actor: session(world.people.guestView, world.workspaces.foc),
         signupEmails: ["guest_view@foco.test"],
       }),
-    ).toEqual({ to: "shared" });
+    ).toEqual({ to: "shared", seenActive: world.workspaces.foc });
   });
 
   test("sin ningún workspace: crear uno si puede; si no, lo compartido", async () => {
@@ -112,6 +112,7 @@ describe("workspace.create-and-land: inicio tras entrar", () => {
     ).toEqual({ to: "create" });
     expect(await resolveHome(db, { actor: session(loner), signupEmails: [] })).toEqual({
       to: "shared",
+      seenActive: null,
     });
   });
 
@@ -162,12 +163,14 @@ describe("workspace.create-and-land: inicio tras entrar", () => {
     await db.update(invitation).set({ status: "canceled" }).where(eq(invitation.id, older));
     expect(await resolveHome(db, { actor: session(guest), signupEmails: [] })).toEqual({
       to: "shared",
+      seenActive: null,
     });
     // Sin verificar, nunca (la sesión de verdad no existe, pero el caso de uso no lo supone).
     await db.update(invitation).set({ status: "pending" }).where(eq(invitation.id, older));
     await db.update(user).set({ emailVerified: false }).where(eq(user.id, guest));
     expect(await resolveHome(db, { actor: session(guest), signupEmails: [] })).toEqual({
       to: "shared",
+      seenActive: null,
     });
   });
 
@@ -211,6 +214,7 @@ describe("workspace.create-and-land: inicio tras entrar", () => {
       .where(eq(invitation.id, usable.invitationId));
     expect(await resolveHome(db, { actor: session(row!.id), signupEmails: [] })).toEqual({
       to: "shared",
+      seenActive: null,
     });
   });
 

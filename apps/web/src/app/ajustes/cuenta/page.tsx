@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AccountPage() {
-  const [{ slug, own }, account] = await Promise.all([
+  const [{ slug, workspaceId }, account] = await Promise.all([
     accountHome(),
     loadFromApi((api) => api.session.settings()),
   ]);
@@ -25,7 +25,7 @@ export default async function AccountPage() {
     <AccountFrame slug={slug}>
       <AccountNav />
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
-      <AccountSettingsView account={account} timeZones={timeZones} workspaceId={own} />
+      <AccountSettingsView account={account} timeZones={timeZones} workspaceId={workspaceId} />
     </AccountFrame>
   );
 }

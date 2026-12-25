@@ -26,6 +26,8 @@
 
 **Enlaces a Mis tareas:** los de un workspace (barra lateral, navegación inferior, sus ajustes) llevan `?w=<slug>`: abren las suyas y lo hacen el activo, también en otra pestaña o con la página a medio cargar. Uno que no es de los suyos se ignora.
 
+**Páginas de la cuenta** (`/compartido`, `/foco`, `/ajustes/cuenta` y los demás ajustes propios): llevan el marco del workspace activo, también si allí se es guest; sin activo, el del inicio.
+
 **Inicio tras entrar:** `/me` del workspace activo; si el activo no es uno de los suyos como persona del equipo, el primero de ellos por nombre, que pasa a ser el activo. Un guest sin membresía de otro tipo aterriza en `/compartido`. Sin ningún workspace → `/w/nuevo`; si no puede crearlo (cuenta invitada que aún no aceptó), a su invitación pendiente más reciente que se pueda aceptar (`/invitacion/<id>`), y si no le queda ninguna vigente, a `/compartido`. Confirmar el email lleva a este mismo inicio.
 
 ---
@@ -67,7 +69,7 @@ flowchart LR
 - **Recuperar contraseña** (`/recuperar`): se pide el email y siempre se muestra el mismo mensaje ("Si hay una cuenta con ese email, te hemos enviado un enlace"). El enlace lleva a `/recuperar?token=…`, sirve una sola vez y caduca a la hora; al fijar la contraseña nueva se cierran las demás sesiones, se revocan los tokens personales (la página lo avisa antes) y se entra. Si el email aún no está verificado, la contraseña cambia pero no se entra: entrar después pide verificarlo.
 - Solo los emails de la lista permitida de la instancia (`FOCO_SIGNUP_EMAILS`) o con una invitación pendiente pueden registrarse; el resto recibe el mismo mensaje neutro que un registro correcto. Quien llega por invitación lo hace normalmente desde el flujo 4.
 - La zona horaria se detecta del navegador y se puede cambiar en `/ajustes/cuenta`.
-- **Ajustes de la cuenta** (`/ajustes/cuenta`): nombre, handle (con la misma validación en vivo) y zona horaria; el email se ve, pero no se cambia. Cambiar la contraseña pide la actual, cierra las demás sesiones y no toca los tokens personales, y la página dice las dos cosas. «Sesiones abiertas» muestra navegador, sistema y cuándo se abrió cada una, y «Cerrar las demás sesiones» las cierra de una vez.
+- **Ajustes de la cuenta** (`/ajustes/cuenta`): nombre, handle (con la misma validación en vivo) y zona horaria; el email se ve, pero no se cambia. Cambiar la contraseña pide la actual, cierra las demás sesiones y no toca los tokens personales, y la página dice las dos cosas. «Sesiones abiertas» muestra navegador, sistema y cuándo se abrió cada una, y «Cerrar las demás sesiones» las cierra de una vez. Lo que se escribe mientras se guarda sigue en su campo, sin darse por guardado.
 - **Cerrar sesión:** en el menú de la cuenta (el avatar), en todas las pantallas del marco de la app y en `/compartido` sin workspace; en `/w/nuevo`, cuando es el primero. Lleva a `/entrar`.
 - El handle se valida mientras se escribe ("Disponible" / "Ya está en uso"), con la forma que define el glosario.
 - Mientras el email no está verificado, cualquier ruta lleva a `/verificar` con "Reenviar enlace" (máximo uno por minuto).

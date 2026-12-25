@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
-import { ThemeProvider } from "next-themes";
 import { headers } from "next/headers";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { ApiProvider } from "../components/api/api-provider";
 import { NavigationNotice } from "../components/shell/navigation-notice";
+import { Theme } from "../components/shell/theme";
 import { NONCE_HEADER } from "../server/security-headers";
 import "../i18n/types";
 import "./globals.css";
@@ -44,18 +44,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     // next-themes pone la clase del tema en <html> antes de hidratar.
     <html lang="es" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <body className="bg-background text-foreground pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] font-sans text-base antialiased">
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="system"
-          enableSystem
-          disableTransitionOnChange
-          {...(nonce === null ? {} : { nonce })}
-        >
+        <Theme nonce={nonce}>
           <NextIntlClientProvider>
             <NavigationNotice />
             <ApiProvider>{children}</ApiProvider>
           </NextIntlClientProvider>
-        </ThemeProvider>
+        </Theme>
       </body>
     </html>
   );

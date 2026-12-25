@@ -289,10 +289,10 @@ prd: docs/PRD.md
 - **Tests primero:** E2E con un tablero recortado: «Mover a» y Alt+↓ en el borde; caso de `tasks.move` con la siguiente sin enseñar.
 - **Commit:** `fix(web): ♿️ mover con teclado más allá de lo que se enseña`
 
-#### F2-T14q · Últimos detalles de la cuenta
-- [ ] Hecha
-- **Hace:** las filas 47 a 52 de §4: el último workspace que se abre es siempre el activo; las páginas de la cuenta enseñan el activo aunque allí se sea guest; guardar los datos no pisa lo que se escribe entretanto; y sin workspace también se puede volver a entrar sin salir de la página.
-- **Tests primero:** casos nuevos de `web.switch-workspace-order`, `web.account-settings` y `web.controls-wait-for-hydration`.
+#### F2-T14q · Últimos detalles de la cuenta y las cabeceras
+- [x] Hecha
+- **Hace:** las filas 47 a 58 de §4: el último workspace que se abre es siempre el activo; las páginas de la cuenta enseñan el activo aunque allí se sea guest; guardar los datos no pisa lo que se escribe entretanto; sin workspace también se puede volver a entrar sin salir de la página; y la política de contenido llega a toda página y sobrevive a un refresco.
+- **Tests primero:** casos nuevos de `web.switch-workspace-order`, `web.account-settings`, `web.controls-wait-for-hydration`, `web.security-headers` y `web.error-pages`.
 - **Commit:** `fix(web): 🐛 respetar el último workspace y lo que se escribe`
 
 #### F2-T14r · Últimos detalles de organizar
@@ -392,18 +392,18 @@ prd: docs/PRD.md
 | 44 | Revisión de F2-T14i (P2): si no caben todas las columnas, `board watch` deja fuera las últimas sin decirlo. | Una línea que diga cuántas columnas no se enseñan; caso con una terminal de seis líneas. | F2-T17b |
 | 45 | Revisión de F2-T14i (P3): en una terminal estrecha, los avisos del pie ocupan más de la línea que se les reserva. | Recortarlos a una línea; caso con una terminal estrecha y sin conexión. | F2-T17b |
 | 46 | Revisión de F2-T14i (P3): `cli.commands-table` compara el nombre de las opciones, no si son obligatorias ni si llevan valor. | Compararlo también. | F2-T17b |
-| 47 | Revisión de F2-T14j (P2): si activar un workspace tarda más de cinco segundos, el siguiente sale sin esperarlo, y el primero puede guardarse después y quedar activo. | Repetir el último cuando contesta el que se adelantó. | F2-T14q |
-| 48 | Revisión de F2-T14j (P2): volver a Mis tareas de un workspace que la página vio activo no lo activa, aunque el cambio a otro siga en camino. | Un enlace con `?w=` lo activa siempre; las demás páginas, si la pestaña pidió otro después. | F2-T14q |
-| 49 | Revisión de F2-T14j (P2): quien elige un workspace donde es guest y tiene además uno propio ve en `/compartido` el marco del suyo. | Las páginas de la cuenta llevan el marco del activo, sea cual sea el rol. | F2-T14q |
-| 50 | Revisión de F2-T14j (P2): tras cambiar la contraseña, la sesión nueva recupera el workspace del inicio, no el que estaba activo si allí se es guest. | Recuperar el de la página; caso de E2E. | F2-T14q |
-| 51 | Revisión de F2-T14j (P2): lo que se escribe en los datos de la cuenta mientras se guardan lo pisa la respuesta, y se da por guardado. | Conservar lo escrito después y no decir que está guardado; caso de E2E. | F2-T14q |
-| 52 | Revisión de F2-T14j (P3): la lista de zonas horarias se puede tocar antes de hidratar, y enseña la primera zona hasta entonces. | Desactivarla hasta hidratar, con la guardada ya elegida; añadir la página a `web.controls-wait-for-hydration`. | F2-T14q |
-| 53 | Revisión de F2-T14j (P3): sin ningún workspace, guardar con la sesión cerrada no ofrece volver a entrar. | Montar la hoja también en ese marco; caso de E2E. | F2-T14q |
-| 54 | Revisión de F2-T14k (P2): una dirección inexistente que parece un archivo (`/missing.html`) recibe la 404 sin la política de contenido. | Que el proxy deje fuera los archivos que hay, no todo lo que lleva extensión; mirarlo en una 404 de verdad. | F2-T14q |
-| 55 | Revisión de F2-T14k (P2): con `FOCO_ENV` sin poner, que es producción (D30), la web no manda HSTS. | Usar `resolveFocoEnv`, como el resto. | F2-T14q |
-| 56 | Revisión de F2-T14k (P2): al refrescar la página, el marco recibe un nonce nuevo, y la política del documento sigue siendo la del primero: el estilo que pone el cambio de tema se bloquea. | Quedarse en el navegador con el nonce de la carga; caso de E2E. | F2-T14q |
-| 57 | Revisión de F2-T14k (P3): los E2E solo miran los bloqueos de la política en el contexto por defecto, no en los que abre cada test. | Mirarlos en todos los contextos del navegador. | F2-T14q |
-| 58 | Revisión de F2-T14k (P3): `global-error.tsx` se prueba pintándolo suelto, no viendo que Next lo enseña si falla el marco. | Un E2E que haga fallar el marco y pase axe. | F2-T14q |
+| 47 | Revisión de F2-T14j (P2): si activar un workspace tarda más de cinco segundos, el siguiente sale sin esperarlo, y el primero puede guardarse después y quedar activo. | Repetir el último cuando contesta el que se adelantó. **Resuelto.** | F2-T14q |
+| 48 | Revisión de F2-T14j (P2): volver a Mis tareas de un workspace que la página vio activo no lo activa, aunque el cambio a otro siga en camino. | Un enlace con `?w=` lo activa siempre; las demás páginas, si la pestaña pidió otro después. **Resuelto.** | F2-T14q |
+| 49 | Revisión de F2-T14j (P2): quien elige un workspace donde es guest y tiene además uno propio ve en `/compartido` el marco del suyo. | Las páginas de la cuenta llevan el marco del activo, sea cual sea el rol. **Resuelto.** | F2-T14q |
+| 50 | Revisión de F2-T14j (P2): tras cambiar la contraseña, la sesión nueva recupera el workspace del inicio, no el que estaba activo si allí se es guest. | Recuperar el de la página; caso de E2E. **Resuelto.** | F2-T14q |
+| 51 | Revisión de F2-T14j (P2): lo que se escribe en los datos de la cuenta mientras se guardan lo pisa la respuesta, y se da por guardado. | Conservar lo escrito después y no decir que está guardado; caso de E2E. **Resuelto.** | F2-T14q |
+| 52 | Revisión de F2-T14j (P3): la lista de zonas horarias se puede tocar antes de hidratar, y enseña la primera zona hasta entonces. | Desactivarla hasta hidratar, con la guardada ya elegida; añadir la página a `web.controls-wait-for-hydration`. **Resuelto.** | F2-T14q |
+| 53 | Revisión de F2-T14j (P3): sin ningún workspace, guardar con la sesión cerrada no ofrece volver a entrar. | Montar la hoja también en ese marco; caso de E2E. **Resuelto.** | F2-T14q |
+| 54 | Revisión de F2-T14k (P2): una dirección inexistente que parece un archivo (`/missing.html`) recibe la 404 sin la política de contenido. | Que el proxy deje fuera los archivos que hay, no todo lo que lleva extensión; mirarlo en una 404 de verdad. **Resuelto.** | F2-T14q |
+| 55 | Revisión de F2-T14k (P2): con `FOCO_ENV` sin poner, que es producción (D30), la web no manda HSTS. | Usar `resolveFocoEnv`, como el resto. **Resuelto.** | F2-T14q |
+| 56 | Revisión de F2-T14k (P2): al refrescar la página, el marco recibe un nonce nuevo, y la política del documento sigue siendo la del primero: el estilo que pone el cambio de tema se bloquea. | Quedarse en el navegador con el nonce de la carga; caso de E2E. **Resuelto.** | F2-T14q |
+| 57 | Revisión de F2-T14k (P3): los E2E solo miran los bloqueos de la política en el contexto por defecto, no en los que abre cada test. | Mirarlos en todos los contextos del navegador. **Resuelto.** | F2-T14q |
+| 58 | Revisión de F2-T14k (P3): `global-error.tsx` se prueba pintándolo suelto, no viendo que Next lo enseña si falla el marco. | Un E2E que haga fallar el marco y pase axe. **Resuelto.** | F2-T14q |
 | 59 | Revisión de F2-T14l (P2): al crear el primer proyecto desde Mis tareas, si el aviso en tiempo real llega antes que la respuesta, el formulario se va y no se abre el proyecto creado. | Navegar desde la propia petición, no desde quien puede desaparecer; caso con la respuesta retenida. | F2-T14r |
 | 60 | Revisión de F2-T14l (P2): con más de ocho tags y un filtro escrito, renombrar uno a algo que ya no encaja quita su fila, y el foco se pierde. | Llevar el foco al filtro si la fila se va; caso de E2E. | F2-T14r |
 | 61 | Revisión de F2-T14l (P2): con una red lenta, cancelar «Mover a una carpeta» y abrir otro formulario del árbol: al contestar la primera, se cierra el segundo con lo que se hubiera escrito. | Que cada respuesta cierre solo su formulario; caso con la respuesta retenida. | F2-T14r |
@@ -420,6 +420,8 @@ prd: docs/PRD.md
 | 72 | Revisión de F2-T14o (P2): si una regla de la base descarta en silencio todos los jobs, la prueba de la cola da por bueno un envío sin id: los eventos gastan sus intentos y se apartan, y `/health` sigue en 200. | Exigir un id también en la prueba; caso con un trigger que descarta. | F2-T17b |
 | 73 | Revisión de F2-T14p (P2): quien solo tiene acceso a una tarea puede bajarla un sitio sin decir tras cuál, y por la posición que vuelve sabe si debajo hay otra que no puede leer. | Pedir para eso el permiso de leer el tablero; caso con un guest de una sola tarea. | F2-T14r |
 | 74 | Revisión de F2-T14p (P2): si mover sale bien y la relectura falla, el tablero da por buena la tarjeta que pintó él y olvida adónde llevar el foco: al volver la red, la tarjeta se va de lo visible y el foco se pierde. | Olvidarlo solo tras releer bien; caso con una lectura que falla. | F2-T14r |
+| 75 | Revisión de F2-T14q (P2): si un cambio de workspace colgado contesta tarde, la pestaña repite el último que pidió sin mirar cuál está activo: puede pisar el que se eligió después en otra pestaña. | Repetirlo solo si el activo es el que dejó el colgado (`expected`); caso con otra pestaña. | F2-T14r |
+| 76 | Revisión de F2-T14q (P3): el E2E de cabeceras da por 404 `/missing.html`, que sin sesión lleva a entrar: la 404 de una ruta con extensión no se mira. | Una ruta pública con extensión que no exista, y su estado. | F2-T14r |
 
 ---
 

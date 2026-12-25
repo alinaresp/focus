@@ -83,3 +83,22 @@ test("web.error-pages: con un límite agotado, pide esperar y luego deja seguir"
   await expect(page.getByRole("heading", { name: "Demasiadas peticiones seguidas" })).toBeHidden();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
+
+test("web.error-pages: si lo que falla es el marco, sale el último recurso, con su enlace", async ({
+  page,
+}) => {
+  // El tema lo pone el marco: sin esto, revienta al arrancar en el navegador.
+  await page.addInitScript(() => {
+    if (window.location.pathname !== "/registro") return;
+    window.matchMedia = () => {
+      throw new Error("roto a propósito");
+    };
+  });
+  await page.goto("/registro");
+  await expect(page.getByRole("heading", { name: "Algo ha fallado" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveCount(0);
+  await check(page, "último recurso");
+  await page.getByRole("link", { name: "Reintentar" }).click();
+  await page.waitForURL("**/entrar?**");
+  await expect(page.getByRole("button", { name: "Entrar" })).toBeEnabled();
+});

@@ -5,7 +5,7 @@ import type { Browser, Page } from "@playwright/test";
 import { linkFromMailbox, sessionEmail, signIn, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
 import { violations } from "./support/axe";
-import { E2E_PASSWORD } from "./support/env";
+import { E2E_PASSWORD, WEB_URL } from "./support/env";
 import { expect, test } from "./support/test";
 import { textOutsideCatalog } from "./support/visible-text";
 
@@ -80,10 +80,38 @@ test("web.account-settings: datos, contraseña y su error, y lo que cambia queda
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page.getByText("Cambios guardados.")).toBeVisible();
   await expect(menuOf(page)).toHaveText(/Bruna Mar/);
+  // Guardar refresca el marco, que trae otro nonce: cambiar de tema no choca con la política de la
+  // página, que es la de cuando se cargó (lo mira `support/test.ts`).
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
   await page.reload();
   await expect(page.getByLabel("Nombre")).toHaveValue("Bruna Mar");
   await expect(page.getByLabel("Handle")).toHaveValue("bruna_mar");
   await expect(page.getByLabel("Zona horaria")).toHaveValue("America/Bogota");
+
+  // Lo que se escribe mientras se guarda sigue ahí, y no se da por guardado.
+  const release = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/auth/update-user",
+    async (route) => {
+      await release.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.getByLabel("Nombre").fill("Bruna Sol");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("button", { name: "Guardando…" })).toBeDisabled();
+  await page.getByLabel("Nombre").fill("Bruna Luz");
+  release.resolve();
+  await expect(menuOf(page)).toHaveText(/Bruna Sol/);
+  await expect(page.getByLabel("Nombre")).toHaveValue("Bruna Luz");
+  await expect(page.getByText("Cambios guardados.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Cambios guardados.")).toBeVisible();
+  await expect(menuOf(page)).toHaveText(/Bruna Luz/);
 
   // La contraseña: sin la actual no cambia; una común tampoco.
   const other = await secondBrowser(browser, "bruna@foco.test");
@@ -161,6 +189,22 @@ test("web.sign-out-everywhere: sin workspace también hay salida", async ({ page
   await page.getByRole("link", { name: "Ajustes de la cuenta" }).click();
   await page.waitForURL("**/ajustes/cuenta");
   await expect(page.getByLabel("Email")).toHaveValue("oihane@foco.test");
+  // Con la sesión cerrada desde otro sitio, guardar deja volver a entrar sin perder lo escrito.
+  await page.getByLabel("Nombre").fill("Oihane Mar");
+  const closed = await page.request.post("/api/auth/sign-out", {
+    headers: { origin: WEB_URL },
+    data: {},
+  });
+  expect(closed.ok()).toBe(true);
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  const sheet = page.getByRole("dialog", { name: "Vuelve a entrar" });
+  await sheet.getByLabel("Email", { exact: true }).fill("oihane@foco.test");
+  await sheet.getByLabel("Contraseña").fill(E2E_PASSWORD);
+  await sheet.getByRole("button", { name: "Entrar" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByLabel("Nombre")).toHaveValue("Oihane Mar");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Cambios guardados.")).toBeVisible();
   // Quien puede crear su primer workspace sale desde ahí.
   await page.goto("/w/nuevo");
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
@@ -220,6 +264,47 @@ test("web.switch-workspace-order: Mis tareas abre el workspace de su página, no
   }
 });
 
+test("web.switch-workspace-order: las páginas de la cuenta enseñan el workspace elegido, también de guest", async ({
+  page,
+  browser,
+}) => {
+  // Itsaso invita a Unax, que tiene su propio workspace, a uno solo de sus proyectos.
+  await confirmed(page, "itsaso@foco.test");
+  const casa = await workspace(page, "Casa Itsaso", "CIT");
+  const project = await mutate<{ projectId: string }>(page, "projects.create", {
+    workspaceId: casa.workspaceId,
+    name: "Obra",
+  });
+  const { invitationId } = await mutate<{ invitationId: string }>(page, "invitations.create", {
+    workspaceId: casa.workspaceId,
+    email: "unax@foco.test",
+    role: "guest",
+    grant: { resourceType: "project", resourceId: project.projectId, level: "view" },
+  });
+  const guest = await (await browser.newContext()).newPage();
+  await confirmed(guest, "unax@foco.test");
+  await workspace(guest, "Taller Unax", "TUN");
+  await mutate(guest, "invitations.accept", { invitationId });
+  await guest.goto("/me");
+  const switcher = guest.getByRole("button", { name: /^Cambiar de workspace/ });
+  await switcher.click();
+  await guest.getByRole("button", { name: /Casa Itsaso/ }).click();
+  await guest.waitForURL("**/compartido");
+  for (const path of ["/compartido", "/ajustes/cuenta", "/foco"]) {
+    await guest.goto(path);
+    await expect(switcher, path).toHaveAccessibleName(/Casa Itsaso/);
+  }
+  // La sesión nueva que deja cambiar la contraseña recupera ese, no el suyo propio.
+  await guest.goto("/ajustes/cuenta");
+  await guest.getByLabel("Contraseña actual").fill(E2E_PASSWORD);
+  await guest.getByLabel("Contraseña nueva").fill(NEW_PASSWORD);
+  await guest.getByRole("button", { name: "Cambiar contraseña" }).click();
+  await expect(guest.getByText("Contraseña cambiada.", { exact: false })).toBeVisible();
+  await expect
+    .poll(async () => (await query<{ seenActive: string }>(guest, "workspaces.home")).seenActive)
+    .toBe(casa.workspaceId);
+});
+
 test("web.controls-wait-for-hydration: antes de hidratar no se marca ni se elige nada", async ({
   page,
   browser,
@@ -265,6 +350,7 @@ test("web.controls-wait-for-hydration: antes de hidratar no se marca ni se elige
   const still = await context.newPage();
   const controls = "main :is(select, input[type=checkbox], input[type=radio])";
   for (const path of [
+    "/ajustes/cuenta",
     "/ajustes/foco",
     "/ajustes/atajos",
     "/ajustes/tokens",
@@ -273,6 +359,9 @@ test("web.controls-wait-for-hydration: antes de hidratar no se marca ni se elige
     `/t/${task.key}`,
   ]) {
     await still.goto(path);
+    if (path === "/ajustes/cuenta") {
+      await expect(still.getByLabel("Zona horaria")).toHaveValue("Europe/Madrid");
+    }
     expect(await still.locator(controls).count(), path).toBeGreaterThan(0);
     await expect(still.locator(`${controls}:enabled`), path).toHaveCount(0);
   }

@@ -22,7 +22,8 @@ export type Home =
       /** El activo que se vio (o `null`): la web solo lo sustituye si sigue siendo ese. */
       seenActive: string | null;
     }
-  | { to: "shared" }
+  /** El activo puede ser uno donde es guest: la web enseña su marco. */
+  | { to: "shared"; seenActive: string | null }
   | { to: "create" }
   | { to: "invitation"; invitationId: string };
 
@@ -48,7 +49,8 @@ export const resolveHome = readUseCase(
       .orderBy(asc(organization.name), asc(organization.id));
     const team = memberships.filter((row) => row.role !== "guest");
     if (team.length === 0) {
-      if (memberships.length > 0) return { to: "shared" };
+      const shared = { to: "shared", seenActive: actor.activeWorkspaceId } as const;
+      if (memberships.length > 0) return shared;
       const creator = await workspaceCreator(tx, actor, input.signupEmails);
       if (creator !== null) return { to: "create" };
       // La más reciente de las pendientes y vigentes para su email (verificado: hay sesión) que
@@ -76,7 +78,7 @@ export const resolveHome = readUseCase(
         if ((await usableAccess(tx, row)) !== null)
           return { to: "invitation", invitationId: row.id };
       }
-      return { to: "shared" };
+      return shared;
     }
     const chosen =
       team.find((row) => row.slug === input.slug) ??

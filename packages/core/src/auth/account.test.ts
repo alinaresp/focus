@@ -67,6 +67,7 @@ describe("accountSummary", () => {
     const summary = (signupEmails: string[]) =>
       accountSummary(db, { actor: sessionActor(ana), signupEmails });
     expect(await summary([anaRow.email])).toEqual({
+      userId: ana,
       name: anaRow.name,
       handle: anaRow.handle,
       image: null,

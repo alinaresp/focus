@@ -18,7 +18,8 @@ import { SignInFields } from "./sign-in-fields";
 interface Props {
   /** La cuenta con la que se cargó la página. */
   userId: string;
-  workspaceId: string;
+  /** El de la página, si es de alguno. */
+  workspaceId: string | null;
 }
 
 export function SignInAgain(props: Props) {
@@ -45,7 +46,7 @@ function Sheet({ userId, workspaceId, onClose }: Props & { onClose: () => void }
       return;
     }
     // Una sesión nueva empieza sin workspace activo. Si falla, la próxima página lo reintenta.
-    await setActive({ workspaceId }).catch(() => undefined);
+    if (workspaceId !== null) await setActive({ workspaceId }).catch(() => undefined);
     reconnect();
     void queryClient.invalidateQueries();
     router.refresh();
