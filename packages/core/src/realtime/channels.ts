@@ -63,3 +63,11 @@ export const SUBTASK_EVENTS: ReadonlySet<string> = new Set<EventType>([
   "task.restored",
 ]);
 export const changesSubtasks = (event: StoredEvent): boolean => SUBTASK_EVENTS.has(event.type);
+
+/** Eventos de un proyecto que cambian lo que se puede hacer con sus tareas, que el evento no nombra. */
+export const PROJECT_TASK_EVENTS: ReadonlySet<string> = new Set<EventType>([
+  "project.archived",
+  "project.unarchived",
+]);
+export const changesProjectTasks = (event: StoredEvent): boolean =>
+  PROJECT_TASK_EVENTS.has(event.type);

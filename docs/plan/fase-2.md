@@ -272,7 +272,7 @@ prd: docs/PRD.md
 - **Commit:** `ci(infra): 👷 preparar el despliegue y vigilar las dependencias`
 
 #### F2-T14n · Foco y proyectos que se archivan
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** las filas 33 y 34 de §4: empezar un foco bloquea también el proyecto de destino si la tarea se transfirió entretanto, en el orden de siempre; y quien solo tiene la tarea se entera de que su proyecto se archiva o se desarchiva, sin saber cuál es.
 - **Tests primero:** `adv.pomodoro.archived-project` con la transferencia y el archivado a la vez; `ws.archived-reaches-task`.
 - **Commit:** `fix(core): 🐛 no iniciar foco en un proyecto que se archiva`
@@ -378,8 +378,8 @@ prd: docs/PRD.md
 | 30 | Revisión de F2-T14d (P2): reenviar una invitación cancelada o inexistente gasta el cupo de emails sin mandar ninguno. | Reservar el cupo dentro de `resendInvitation`, tras comprobarla, como al crear. | F2-T14e (resuelto) |
 | 31 | Revisión de F2-T14e (P2): `createToken` compara la caducidad de la sesión con `now()`, la hora en que empezó la transacción; si espera el bloqueo de la sesión hasta que caduca, el token nace igual. | Comparar con `clock_timestamp()` tras tomar el bloqueo, y test. **Resuelto.** | F2-T14j |
 | 32 | Revisión de F2-T14e (P2 y P3): las dos carreras de `credentials-race-pg.test.ts` dependen de una pausa fija; en un equipo lento pueden pasar sin que las dos operaciones se crucen. | Retener la primera hasta ver a la otra esperando el bloqueo. **Resuelto.** | F2-T14j |
-| 33 | Revisión de F2-T14f (P2): si la tarea se transfiere mientras empieza el foco, el proyecto de destino se mira sin bloquear, y un archivado en curso puede confirmarse antes: queda un foco ligado a una tarea de un proyecto archivado. | Volver a empezar con el proyecto de destino bloqueado (workspace → proyecto → tarea), y test. | F2-T14n |
-| 34 | Revisión de F2-T14f (P3): quien solo tiene un grant de tarea no recibe que su proyecto se archiva o se desarchiva, así que «Iniciar foco» sigue como estaba hasta volver a leer la tarea. | Avisar a la tarea (`task:`) sin nombrar el proyecto, como con el tiempo dedicado. | F2-T14n |
+| 33 | Revisión de F2-T14f (P2): si la tarea se transfiere mientras empieza el foco, el proyecto de destino se mira sin bloquear, y un archivado en curso puede confirmarse antes: queda un foco ligado a una tarea de un proyecto archivado. | Volver a empezar con el proyecto de destino bloqueado (workspace → proyecto → tarea), y test. **Resuelto.** | F2-T14n |
+| 34 | Revisión de F2-T14f (P3): quien solo tiene un grant de tarea no recibe que su proyecto se archiva o se desarchiva, así que «Iniciar foco» sigue como estaba hasta volver a leer la tarea. | Avisar a la tarea (`task:`) sin nombrar el proyecto, como con el tiempo dedicado. **Resuelto.** | F2-T14n |
 | 35 | Revisión de F2-T14g (P2): la política de reintentos se aplica a los jobs nuevos; los que ya estuvieran en la cola antes de actualizar conservan la anterior (dos reintentos seguidos). | No hay ninguna instalación con jobs anteriores: el primer despliegue (F0-T22) ya crea las colas así. **Descartado.** | F2-T14g |
 | 36 | Revisión de F2-T14g (P2): si la cola rechaza todos los eventos (un permiso retirado, por ejemplo), cada uno gasta sus intentos y acaba apartado, y `/health` sigue en 200 porque los lotes se confirman. | Cuando falla todo un lote no cuenta como intento de cada evento, y la entrega se da por parada; test que rechaza todos y luego los acepta. | F2-T14o |
 | 37 | Revisión de F2-T14g (P2): Bun mira el tope de memoria de un socket antes de encolar; el mensaje que lo cruza se acepta, y el socket sigue abierto por encima hasta el siguiente envío. | Mirar lo pendiente tras enviar y cortar ahí; test con un último mensaje que cruza el tope. | F2-T14o |
@@ -413,6 +413,9 @@ prd: docs/PRD.md
 | 65 | Revisión de F2-T14m (P2): con `--workers=2`, el reintento de un test vacía la base mientras otro corre. | Que el lanzador no admita más de uno, porque la base es común. | F2-T17b |
 | 66 | Revisión de F2-T14m (P2): con `core.commentChar=auto`, un mensaje sin ayuda de git cuya última línea empiece por `;` se da por comentado: el hook lo acepta y la CI no. | Tomar el carácter solo del texto de ayuda que escribe git, no de la última línea. | F2-T17b |
 | 67 | Revisión de F2-T14m (P3): `e2e-build.test.ts` lanza `bun run build` suelto, no el build que hace `scripts/e2e.ts`. | Una función común para los dos, y probarla. | F2-T17b |
+| 68 | Revisión de F2-T14n (P2): al reconectar al canal de una tarea, el archivado y desarchivado de su proyecto se reenvía aunque sea de antes de que la tarea llegara a él, y ese evento, que no pasó por el canal, vale como último recibido (TRD §8). | Contar solo los posteriores a su última transferencia; caso con una tarea transferida después. | F2-T14o |
+| 69 | Revisión de F2-T14n (P3): el test que transfiere a un proyecto que se está archivando puede ver aún la primera espera y soltar el archivado antes de tiempo: pasaría sin mirar el destino. | Esperar a que quien bloquea sea la transacción que archiva. | F2-T14o |
+| 70 | Revisión de F2-T14n (P3): por cada evento del outbox se copia la lista de canales abiertos, y solo hace falta al archivar o desarchivar un proyecto. | Que `core` la pida solo cuando la usa. | F2-T14o |
 
 ---
 

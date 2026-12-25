@@ -3,12 +3,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import {
+  archiveProject,
   pauseFocus,
   removeMember,
   resumeFocus,
   startFocus,
   stopFocus,
   transferTask,
+  unarchiveProject,
   updateTask,
 } from "@foco/core";
 import { MAX_CHANNELS, type ServerMessage } from "@foco/core/realtime-protocol";
@@ -328,6 +330,35 @@ test("ws.focus-private-to-owner: nadie más ve quién está en foco; los suyos, 
   expect(eventsOf(watcher).filter((m) => m.event.type === "task.time_changed")).toHaveLength(1);
   expect(JSON.stringify(watcher.messages)).not.toContain(w.guest.id);
   for (const client of [watcher, mine]) client.close();
+});
+
+test("ws.archived-reaches-task: quien solo tiene la tarea sabe que se archivó, sin saber qué proyecto", async () => {
+  const w = await shared("ARC", ["vera", "ciro"]);
+  await w.grant("task", w.task.id);
+  const elsewhere = await addTask(s.db, {
+    workspaceId: w.ws,
+    boardId: w.other.boardId,
+    columnId: w.other.columns.not_started,
+  });
+  const g = await connect(s.url, w.guest.cookies);
+  await subscribe(g, [`task:${w.task.id}`]);
+  const o = await connect(s.url, w.owner.cookies);
+  await subscribe(o, [`task:${elsewhere.id}`, `project:${w.project}`]);
+  await archiveProject(s.db, { actor: w.owner.actor, projectId: w.project });
+  await o.waitFor(isEvent("project.archived"));
+  await unarchiveProject(s.db, { actor: w.owner.actor, projectId: w.project });
+  await o.waitFor(isEvent("project.unarchived"));
+  await w.rename("Después");
+  await g.waitFor(isEvent("task.updated"));
+  expect(eventsOf(g).map((m) => [m.channel, m.event.type])).toEqual([
+    [`task:${w.task.id}`, "task.project_changed"],
+    [`task:${w.task.id}`, "task.project_changed"],
+    [`task:${w.task.id}`, "task.updated"],
+  ]);
+  expect(JSON.stringify(g.messages)).not.toContain(w.project);
+  // La tarea de otro proyecto no se entera.
+  expect(eventsOf(o).filter((m) => m.channel === `task:${elsewhere.id}`)).toEqual([]);
+  for (const client of [g, o]) client.close();
 });
 
 describe("límites", () => {

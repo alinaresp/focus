@@ -211,6 +211,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `ws.token-auth-first-message` | Socket sin cookie que no envía `auth` en 5 s, o lo envía después de `sub` | Cierre | F2 |
 | `ws.token-pomodoro-scope-no-notifications` | Token con solo `pomodoro` suscrito a `user:` recibe una mención o una asignación | Solo le llegan eventos de foco; las notificaciones exigen `read`, también al reconectar | F2 |
 | `ws.focus-private-to-owner` | Otra cuenta trabaja en foco en una tarea compartida; mirar los canales del workspace, el proyecto, el tablero y la tarea, en vivo y al reconectar | Ningún evento de foco: quien lee la tarea solo recibe que cambió su tiempo dedicado, sin de quién; la propia cuenta los recibe todos | F2 |
+| `ws.archived-reaches-task` | Con un grant solo de la tarea y su canal abierto, archivar y desarchivar el proyecto; lo mismo al reconectar | La tarea recibe `task.project_changed`, sin el proyecto; las de otros proyectos, nada | F2 |
 | `ws.presence-spoof-user-id-ignored` | Mensaje de presencia con otro `userId` | Se usa el del socket | F1 |
 | `ws.since-with-foreign-event-id` | `since` con un id de evento de otro canal o workspace | Responde `resync`, nunca eventos ajenos | F1 |
 | `ws.since-replay-abuse` | `since` muy antiguo en bucle | `resync` y límite de tasa | F1 |
@@ -245,7 +246,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `adv.pomodoro.tampered-pause-rows` | Pausas solapadas o con fin anterior al inicio | Rechazadas por restricción | F2 |
 | `adv.pomodoro.settings-tampering` | Ajustes fuera de rango o de otra cuenta | Rechazados | F2 |
 | `adv.pomodoro.task-without-access` | Iniciar foco ligado a una tarea sin acceso | No existe | F2 |
-| `adv.pomodoro.archived-project` | Iniciar foco en una tarea de un proyecto archivado, también a mano por la API | Rechazado con `project_archived`, sin sesión ni evento; sin acceso, no existe | F2 |
+| `adv.pomodoro.archived-project` | Iniciar foco en una tarea de un proyecto archivado, también a mano por la API; iniciarlo mientras su proyecto se archiva, o mientras se transfiere a uno que se está archivando | Rechazado con `project_archived`, sin sesión ni evento; sin acceso, no existe | F2 |
 | `adv.pomodoro.stats-hide-lost-access` | Perder el acceso a una tarea con sesiones registradas o en curso; recibir eventos de foco por `user:` con un token de solo `pomodoro` | Los minutos siguen; clave y título se ocultan en web, CSV, CLI, MCP y en los eventos de `user:` (en vivo y al reconectar) | F2 |
 | `pomodoro.stop-counts-discard-does-not` | Detener a los 10 min; detener otra tras 5 min de foco y 20 en pausa sin reanudar; descartar una tercera | Tiempo dedicado +15 min: la pausa abierta no cuenta y la descartada no suma | F2 |
 | `pomodoro.break-never-linked-to-task` | Iniciar un descanso con tarea | Rechazado | F2 |

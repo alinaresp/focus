@@ -49,6 +49,8 @@ export interface Hub {
   /** Da de baja el canal; con `lost`, avisa al cliente de que perdió el acceso. */
   unsubscribe(ws: Socket, channel: string, reason: "requested" | "lost" | "silent"): void;
   subscribers(channel: string): Socket[];
+  /** Los canales con alguien suscrito. */
+  openChannels(): string[];
   socketsOf(userIds: readonly string[]): Socket[];
   /** Cuántos sockets tiene abiertos la cuenta, con cualquier credencial. */
   countOf(userId: string): number;
@@ -132,6 +134,7 @@ export function createHub(
       }
     },
     subscribers: (channel) => [...(byChannel.get(channel) ?? [])],
+    openChannels: () => [...byChannel.keys()],
     socketsOf: (userIds) =>
       [...new Set(userIds)].flatMap((userId) => [...(byAccount.get(userId) ?? [])]),
     countOf: (userId) => byAccount.get(userId)?.size ?? 0,

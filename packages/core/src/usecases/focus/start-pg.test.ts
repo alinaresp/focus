@@ -215,6 +215,66 @@ test("adv.pomodoro.archived-project: si se archiva el proyecto mientras empieza,
   expect(await sessionsOf(db, me)).toEqual([]);
 });
 
+test("adv.pomodoro.archived-project: si se transfiere a uno que se está archivando, tampoco", async () => {
+  const origin = await addBoard(db, { workspaceId, projectId });
+  const closing = await addProject(db, { workspaceId });
+  const target = await addBoard(db, { workspaceId, projectId: closing });
+  const task = await addTask(db, {
+    workspaceId,
+    boardId: origin.boardId,
+    columnId: origin.columns.active,
+  });
+  let starting: Promise<unknown> = Promise.resolve();
+  let settled = false;
+  await db.transaction(async (archiving) => {
+    // Los mismos bloqueos que toman `projects.archive` y `tasks.transfer`.
+    await archiving.execute(sql`SELECT 1 FROM projects WHERE id = ${closing} FOR NO KEY UPDATE`);
+    await archiving.execute(sql`UPDATE projects SET archived_at = now() WHERE id = ${closing}`);
+    await db.transaction(async (transfer) => {
+      await transfer.execute(sql`SELECT 1 FROM tasks WHERE id = ${task.id} FOR UPDATE`);
+      starting = startFocus(db, { actor: session(me), kind: "focus", taskId: task.id });
+      starting.then(
+        () => (settled = true),
+        () => (settled = true),
+      );
+      await waitForBackend(db, "transactionid");
+      await transfer.execute(sql`UPDATE tasks SET board_id = ${target.boardId},
+                                 column_id = ${target.columns.active} WHERE id = ${task.id}`);
+    });
+    // Espera al archivado del proyecto al que ha ido a parar; sin mirarlo, habría acabado ya.
+    await Promise.race([starting.catch(() => undefined), waitForBackend(db, "transactionid")]);
+    expect(settled).toBe(false);
+  });
+  const failure = await starting.catch((error: unknown) => error);
+  expect(failure).toMatchObject({ name: "Conflict", reason: "project_archived" });
+  expect(await sessionsOf(db, me)).toEqual([]);
+});
+
+test("si se transfiere a otro proyecto abierto mientras empieza, se liga igual y en su sitio nuevo", async () => {
+  const origin = await addBoard(db, { workspaceId, projectId });
+  const other = await addProject(db, { workspaceId });
+  const target = await addBoard(db, { workspaceId, projectId: other });
+  const task = await addTask(db, {
+    workspaceId,
+    boardId: origin.boardId,
+    columnId: origin.columns.active,
+  });
+  let starting: Promise<unknown> = Promise.resolve();
+  await db.transaction(async (transfer) => {
+    await transfer.execute(sql`SELECT 1 FROM tasks WHERE id = ${task.id} FOR UPDATE`);
+    starting = startFocus(db, { actor: session(me), kind: "focus", taskId: task.id });
+    starting.catch(() => undefined);
+    await waitForBackend(db, "transactionid");
+    await transfer.execute(sql`UPDATE tasks SET board_id = ${target.boardId},
+                               column_id = ${target.columns.active} WHERE id = ${task.id}`);
+  });
+  expect(await starting).toMatchObject({ session: { task: { taskId: task.id } } });
+  const { rows } = await db.execute<{ project_id: string }>(
+    sql`SELECT project_id FROM events WHERE type = 'pomodoro.started' AND task_id = ${task.id}`,
+  );
+  expect(rows).toEqual([{ project_id: other }]);
+});
+
 test("pausar mientras se borra el workspace de la tarea no se bloquea: la sesión sigue sin ella", async () => {
   const board = await addBoard(db, { workspaceId, projectId });
   const task = await addTask(db, {
