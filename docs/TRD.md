@@ -315,15 +315,15 @@ Un evento solo se reenvía por los canales que lo contienen (por sus `workspace_
 
 ## 10. CLI y MCP
 
-Toda referencia a tarea acepta la clave (`FOC-42`) o el UUID. Toda salida acepta `--json` (por defecto cuando la salida no es una terminal), salvo `board watch`, que solo dibuja en una terminal (D83). Variables `FOCO_TOKEN`, `FOCO_WORKSPACE` y `FOCO_URL` para scripting. La credencial se guarda en un archivo JSON con permisos 0600 en la ruta de configuración del sistema. Los textos de terceros se imprimen sin secuencias de control.
+Toda referencia a tarea acepta la clave (`FOC-42`) o el UUID. Toda salida acepta `--json` (por defecto cuando la salida no es una terminal; si faltan tareas, lo dice `truncated`), salvo `board watch`, que solo dibuja en una terminal (D83). Variables `FOCO_TOKEN`, `FOCO_WORKSPACE` y `FOCO_URL` para scripting. La credencial se guarda en un archivo JSON con permisos 0600 en la ruta de configuración del sistema. Los textos de terceros se imprimen sin secuencias de control.
 
 ```
-foco auth login|logout|whoami                                        F2
+foco auth login [--url] | logout | whoami                            F2
 foco workspace list | use <clave>                                    F2
 foco project list | create <nombre>                                  F2
-foco folder list [--project]                                         F2
-foco board list [--project] | show <tablero> | watch <tablero>       F2
-foco task list [--mine] [--due today|week|overdue] [--column] [--board] [--project]   F2
+foco folder list [--project] | create <nombre> --project <proyecto>   F2
+foco board list [--project] | show <tablero> | watch <tablero> | create <nombre> --project <proyecto> [--folder]   F2
+foco task list [--mine] [--due today|week|overdue] [--column] [--board] [--project] | list --trashed   F2
 foco task show <clave>                                               F2
 foco task create --title … [--parent <clave> | --board] [--column] [--description] [--priority] [--start] [--due <fecha>[T<hora>]] [--estimate] [--assign @h] [--tag]   F2
 foco task update <clave> [--title] [--description] [--priority] [--start] [--due] [--estimate]   F2
@@ -332,7 +332,8 @@ foco task transfer <clave> --board <tablero> [--column]              F2
 foco task assign <clave> @handle | unassign <clave> @handle | done <clave>   F2
 foco task tag <clave> [--add <tag>] [--remove <tag>]                 F2
 foco task trash <clave> | restore <clave>                            F2
-foco checklist add <clave> <título> | item add <clave> <checklist> <texto> | item toggle <clave> <ítem>   F2
+foco checklist add <clave> <título> | rename <clave> <checklist> <título> | delete <clave> <checklist> [--yes]   F2
+foco checklist item add <clave> <checklist> <texto> | item toggle <clave> <ítem> | item rename <clave> <ítem> <texto> | item delete <clave> <ítem>   F2
 foco pomodoro start [--task <clave>] [--minutes N] [--break] [--wait]   F2
 foco pomodoro pause | resume | stop [--discard] | status [--watch]   F2
 foco pomodoro stats [--day|--week] [--workspace] [--task] [--from] [--to] [--csv]   F2
@@ -492,6 +493,7 @@ Cada decisión, en una línea de contexto y su porqué. Cambiar una decisión es
 | D86 | Credenciales (F2-T14e, 2026-12-24): quien restablece la contraseña lo marca en la escritura (`password_changed_at` = época) y el trigger de `account` revoca los tokens en esa misma transacción (migración 0016). `createToken` exige y bloquea la sesión que lo pide: un alta que se cruza con el restablecimiento o se revoca o no nace. El reparto de un evento no va bajo un candado común con los cambios de membresía. | Revocar desde un hook posterior dejaría los tokens vivos si falla. El candado frenaría cada cambio de personas por la entrega de cualquier evento, para tapar una ventana de un solo evento que esa cuenta podía leer un instante antes. | `onPasswordReset` de Better Auth (corre después de confirmar); una columna aparte para la marca; candado compartido por workspace al repartir. |
 | D87 | Entrega que no se atasca (F2-T14g, 2026-12-25): un evento que falla al entregarse o encolarse no deshace el lote; su fila cuenta el intento y espera 1 s, 2 s, 4 s… (5 min como mucho). Al décimo, unos ocho minutos después, se aparta (`retry_at = infinity`), queda en el log y no se borra: cada arranque del worker vuelve a probar los apartados. Parar el worker no cuenta como intento. Toda consulta tiene un plazo (45 s; 2 min las de pg-boss) y la conexión que no contesta se cierra en vez de volver al pool, también si se corta en el `begin`, que Drizzle no devuelve. | Un solo evento que siempre fallara dejaba sin tiempo real, sin cierre automático de focos y sin avisos a todo el mundo, sin más señal que el log. El orden no lo garantizaba `seq` (§8) y el permiso se decide al enviar, así que adelantar a otro evento no enseña nada de más. | Borrar el evento que falla (se perdería aunque el fallo fuera nuestro); una tabla aparte de apartados (otra copia que limpiar); parar la cola hasta que alguien mire. |
 | D88 | Tableros grandes y ediciones a la vez (F2-T14h, 2026-12-25): cuando un tablero pasa de 1000 tareas, el orden del tablero reparte el tope por turnos entre sus columnas (la corta sale entera) y cada columna dice cuántas no se muestran (`hidden`); con otro orden son las primeras de ese orden. Borrar una columna mueve sus tareas en una sola escritura y anota sus eventos en lotes de 1000 (`emitAll`). `updateTask` acepta la descripción de la que se partía (`expected`): si ya es otra, `Conflict` y no se guarda nada; la web la manda siempre, enseña la guardada y ofrece reemplazarla. Los demás campos se guardan por separado y gana el último que guarda el mismo. Se retiran `tasks.completed_at` y el `color` de proyectos, columnas y tags (migración 0018), que nadie escribía. | Cortando por posición, las últimas columnas salían vacías teniendo tareas; y una descripción reemplazada sin verla no se puede recuperar: el evento no la guarda. | Paginar cada columna (más piezas en la web para un caso raro); una versión por tarea (rechazaría cambios que no chocan); bloquear la tarea mientras alguien la edita. |
+| D89 | Terminal completa (F2-T14i, 2026-12-25): la tabla de comandos de §10 y el binario se comparan en un test. `task list --json` devuelve `{ tasks, truncated }`, no una lista suelta: el aviso de que falta algo va con los datos. La papelera es `task list --trashed`. Borrar una checklist con ítems pide confirmación o, sin nadie a quien preguntar, `--yes`. `board watch` nunca dibuja más líneas que la terminal: las tareas se reparten las que quedan, por turnos entre columnas. Si quien lee la salida se va (`foco task list | head`), el CLI termina con 0 y sin mensaje. | Un script no lee los avisos de stderr. Ink no puede borrar lo que ya salió por arriba, y cada cambio dejaba otra copia del tablero. | Un comando `trash` propio (el PRD §16 cierra los grupos en F2); borrar sin preguntar (no hay papelera de checklists); salir con 141, como si lo matara `SIGPIPE` (con `pipefail`, el script fallaría). |
 
 ## 16. Hipótesis por verificar
 

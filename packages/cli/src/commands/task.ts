@@ -78,6 +78,20 @@ const rowOf = (
     .map(({ handle }) => handle),
 });
 
+type TrashPage = Outputs["trash"]["list"];
+/** Lo que hay en la papelera del workspace y se puede leer, entero: llega por páginas. */
+async function trashOf(session: Session, workspaceId: string) {
+  const read = (cursor: string | null): Promise<TrashPage> =>
+    session.read((api) => api.trash.list.query({ workspaceId, cursor }));
+  let page = await read(null);
+  const { timeZone, tasks } = page;
+  while (page.next !== null) {
+    page = await read(page.next);
+    tasks.push(...page.tasks);
+  }
+  return { tasks, timeZone };
+}
+
 /** Mis tareas enteras: cada grupo llega por páginas. */
 async function mine(session: Session, workspaceId: string, due: DueChoice | undefined) {
   const first = await session.read((api) =>
@@ -113,8 +127,18 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .option("--column <columna>", "solo las de esa columna")
     .option("--board <tablero>", "solo las de un tablero")
     .option("--project <proyecto>", "solo las de un proyecto")
+    .addOption(
+      new Option("--trashed", "las que están en la papelera").conflicts([
+        "mine",
+        "due",
+        "column",
+        "board",
+        "project",
+      ]),
+    )
     .action(
       async (options: {
+        trashed?: true;
         mine?: true;
         due?: DueChoice;
         column?: string;
@@ -122,6 +146,23 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
         project?: string;
       }) => {
         const session = await openSession(io);
+        if (options.trashed === true) {
+          const { tasks, timeZone } = await trashOf(session, await workspaceIdOf(session));
+          print({ tasks, truncated: false }, () =>
+            tasks.length === 0
+              ? "La papelera está vacía.\n"
+              : table(
+                  ["CLAVE", "TÍTULO", "PROYECTO", "ENVIADA"],
+                  tasks.map((one) => [
+                    one.key,
+                    one.title,
+                    one.project ?? "",
+                    dayIn(one.trashedAt, timeZone),
+                  ]),
+                ),
+          );
+          return;
+        }
         const structure = await structureOf(session);
         const project =
           options.project === undefined ? undefined : listedProject(structure, options.project);
@@ -191,7 +232,8 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
             }
           }
         }
-        print(rows, () =>
+        // En JSON va con los datos: un script no lee los avisos.
+        print({ tasks: rows, truncated }, () =>
           rows.length === 0
             ? "No hay tareas.\n"
             : table(
@@ -199,7 +241,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
                 rows.map((row) => [row.key, row.title, row.column ?? "", dueText(row)]),
               ),
         );
-        if (truncated) io.err(TRUNCATED);
+        if (truncated && !asJson()) io.err(TRUNCATED);
       },
     );
 
@@ -493,6 +535,8 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
 }
 
 const NOTHING = "Ya estaba así.\n";
+const dayIn = (instant: string, timeZone: string) =>
+  Temporal.Instant.from(instant).toZonedDateTimeISO(timeZone).toPlainDate().toString();
 const moved = (key: string, column: string) => `✔ ${key} → ${plain(column)}\n`;
 const withSubtasks = (count: number) =>
   count === 0 ? "" : count === 1 ? " con su subtarea" : ` con sus ${count} subtareas`;

@@ -45,13 +45,43 @@ export const masked = <T extends NodeJS.WriteStream>(stream: T): T =>
   });
 const output = masked(process.stderr);
 
+/** Escribe en una salida que quien lee puede cerrar antes de tiempo (`foco task list | head`): Bun lo
+ * dice al escribir o después, según cuánto quede por salir. No es un fallo del comando. */
+function writer(stream: NodeJS.WriteStream, closed: () => void): (text: string) => void {
+  const failed = (error: unknown) => {
+    if ((error as { code?: unknown }).code !== "EPIPE") throw error;
+    closed();
+  };
+  stream.on("error", failed);
+  return (text) => {
+    try {
+      stream.write(text);
+    } catch (error) {
+      failed(error);
+    }
+  };
+}
+
+export const sleep: Io["sleep"] = (ms, signal) =>
+  new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done);
+  });
+
 export const processIo = (): Io => ({
   env: process.env,
   outTty: process.stdout.isTTY === true,
   inTty: process.stdin.isTTY === true,
   interactive: process.stdin.isTTY === true && process.stderr.isTTY === true,
-  out: (line) => void process.stdout.write(line),
-  err: (line) => void process.stderr.write(line),
+  // Sin nadie que lea el resultado no hay más que hacer, tampoco seguir una sesión en marcha.
+  out: writer(process.stdout, () => process.exit(0)),
+  err: writer(process.stderr, () => undefined),
   readStdin: () => Bun.stdin.text(),
   async askSecret(message) {
     const value = await password({ message, output });
@@ -66,17 +96,7 @@ export const processIo = (): Io => ({
     return value === true;
   },
   now: () => performance.now(),
-  sleep: (ms, signal) =>
-    new Promise((resolve) => {
-      if (signal.aborted) return resolve();
-      const done = () => {
-        clearTimeout(timer);
-        signal.removeEventListener("abort", done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      signal.addEventListener("abort", done);
-    }),
+  sleep,
   screen: { stdout: process.stdout, stdin: process.stdin },
   // A la terminal, no al resultado: con la salida en un archivo, la campana suena igual.
   bell: () => {

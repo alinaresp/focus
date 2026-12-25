@@ -13,6 +13,8 @@ import {
   listedProject,
   liveBoards,
   liveProjects,
+  pick,
+  projectBy,
   quoted,
   structureOf,
   workspaceIdOf,
@@ -55,9 +57,8 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
       print(made, () => `✔ Proyecto ${quoted(name)} creado\n`);
     });
 
-  program
-    .command("folder")
-    .description("Carpetas del workspace activo")
+  const folder = program.command("folder").description("Carpetas del workspace activo");
+  folder
     .command("list")
     .description("Lista las carpetas")
     .option("--project <proyecto>", "solo las de un proyecto")
@@ -83,6 +84,20 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
               rows.map((row) => [row.name, row.project, String(row.boards)]),
             ),
       );
+    });
+
+  folder
+    .command("create")
+    .description("Crea una carpeta en un proyecto")
+    .argument("<nombre>", "nombre de la carpeta")
+    .requiredOption("--project <proyecto>", "proyecto en el que va")
+    .action(async (name: string, options: { project: string }) => {
+      const session = await openSession(io);
+      const inside = projectBy(await structureOf(session), options.project);
+      const made = await session.write((api) =>
+        api.folders.create.mutate({ projectId: inside.projectId, name }),
+      );
+      print(made, () => `✔ Carpeta ${quoted(name)} creada en ${quoted(inside.name)}\n`);
     });
 
   const board = program.command("board").description("Tableros del workspace activo");
@@ -113,6 +128,30 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
       );
     });
   board
+    .command("create")
+    .description("Crea un tablero en un proyecto, con sus columnas de partida")
+    .argument("<nombre>", "nombre del tablero")
+    .requiredOption("--project <proyecto>", "proyecto en el que va")
+    .option("--folder <carpeta>", "carpeta de ese proyecto")
+    .action(async (name: string, options: { project: string; folder?: string }) => {
+      const session = await openSession(io);
+      const inside = projectBy(await structureOf(session), options.project);
+      const folderId =
+        options.folder === undefined
+          ? null
+          : pick(
+              inside.folders,
+              options.folder,
+              "la carpeta",
+              (one) => ({ id: one.folderId, name: one.name }),
+              { list: true },
+            ).folderId;
+      const made = await session.write((api) =>
+        api.boards.create.mutate({ projectId: inside.projectId, folderId, name }),
+      );
+      print(made, () => `✔ Tablero ${quoted(name)} creado en ${quoted(inside.name)}\n`);
+    });
+  board
     .command("show")
     .description("Muestra un tablero por columnas")
     .argument("<tablero>", "nombre, proyecto/tablero o id")
@@ -134,7 +173,7 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
         });
         return `${plain(found.project.name)} / ${plain(found.name)}\n${parts.join("")}`;
       });
-      if (value.truncated) io.err(TRUNCATED);
+      if (value.truncated && !asJson()) io.err(TRUNCATED);
     });
   board
     .command("watch")

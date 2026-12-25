@@ -52,3 +52,73 @@ test("lo que no está, lo repetido y lo que no se puede escribir", async () => {
     expect((await reader.foco("checklist", ...argv)).code).toBe(4);
   }
 });
+
+test("renombrar y borrar: ítems y checklists, por su texto o su id", async () => {
+  const { foco } = await s.loggedIn("member");
+  const shown = async () => (await foco("task", "show", "FOC-4")).out;
+  await foco("checklist", "add", "FOC-4", "Borrador");
+  await foco("checklist", "item", "add", "FOC-4", "Borrador", "Uno");
+  await foco("checklist", "item", "add", "FOC-4", "Borrador", "Dos");
+  await foco("checklist", "item", "toggle", "FOC-4", "Dos");
+
+  expect((await foco("checklist", "rename", "FOC-4", "borrador", "Definitiva")).out).toBe(
+    "✔ FOC-4: checklist «Definitiva»\n",
+  );
+  // Cambiar el texto no lo desmarca.
+  expect((await foco("checklist", "item", "rename", "FOC-4", "dos", "Segundo")).out).toBe(
+    "✔ FOC-4: [x] Segundo\n",
+  );
+  expect(await shown()).toContain("Definitiva (1/2)\n  [ ] Uno\n  [x] Segundo\n");
+  expect((await foco("checklist", "item", "delete", "FOC-4", "Uno")).out).toBe(
+    "✔ FOC-4: ítem «Uno» borrado\n",
+  );
+  expect(await shown()).toContain("Definitiva (1/1)\n  [x] Segundo\n");
+  for (const argv of [
+    ["rename", "FOC-4", "Otra", "x"],
+    ["delete", "FOC-4", "Otra"],
+    ["item", "rename", "FOC-4", "Uno", "x"],
+    ["item", "delete", "FOC-4", "Uno"],
+  ]) {
+    expect([argv, (await foco("checklist", ...argv)).code]).toEqual([argv, 5]);
+  }
+  expect((await foco("checklist", "rename", "FOC-4", "Definitiva", " ")).code).toBe(2);
+});
+
+test("borrar una checklist con ítems se confirma; sin nadie a quien preguntar, con --yes", async () => {
+  const { foco } = await s.loggedIn("member");
+  const make = async () => {
+    await foco("checklist", "add", "FOC-5", "Vieja");
+    await foco("checklist", "item", "add", "FOC-5", "Vieja", "Uno");
+  };
+  const there = async () => (await foco("task", "show", "FOC-5")).out.includes("Vieja");
+  await make();
+  const refused = await foco("checklist", "delete", "FOC-5", "Vieja");
+  expect([refused.code, refused.err]).toEqual([2, expect.stringContaining("«Vieja», con su ítem")]);
+  expect(await there()).toBe(true);
+
+  let answer = false;
+  const asked: string[] = [];
+  const person = await s.loggedIn("member");
+  person.io.interactive = true;
+  person.io.confirm = async (message) => {
+    asked.push(message);
+    return answer;
+  };
+  expect((await person.foco("checklist", "delete", "FOC-5", "Vieja")).out).toBe(
+    "No se ha borrado nada.\n",
+  );
+  expect(await there()).toBe(true);
+  answer = true;
+  expect((await person.foco("checklist", "delete", "FOC-5", "Vieja")).code).toBe(0);
+  expect(asked).toEqual(["¿Borrar «Vieja», con su ítem?", "¿Borrar «Vieja», con su ítem?"]);
+  expect(await there()).toBe(false);
+
+  await make();
+  expect((await foco("checklist", "delete", "FOC-5", "Vieja", "--yes")).out).toBe(
+    "✔ FOC-5: checklist «Vieja» borrada\n",
+  );
+  expect(await there()).toBe(false);
+  // Vacía, no hay nada que perder.
+  await foco("checklist", "add", "FOC-5", "Vacía");
+  expect((await foco("checklist", "delete", "FOC-5", "Vacía")).code).toBe(0);
+});

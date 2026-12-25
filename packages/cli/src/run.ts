@@ -48,8 +48,8 @@ function localize(command: Command, io: Io, asJson: () => boolean): void {
   for (const child of command.commands) localize(child, io, asJson);
 }
 
-export async function run(argv: readonly string[], raw: Io, version = "0.0.0"): Promise<number> {
-  const io = guarded(raw);
+/** Todos los comandos, sin ejecutar ninguno. */
+export function createProgram(io: Io, version: string, argv: readonly string[] = []) {
   const program = new Command("foco")
     .description("Foco desde la terminal: tareas, tableros y sesiones de foco")
     .version(version, "-V, --version", "muestra la versión")
@@ -70,7 +70,12 @@ export async function run(argv: readonly string[], raw: Io, version = "0.0.0"): 
   checklistCommands(program, io, asJson);
   pomodoroCommands(program, io, asJson);
   localize(program, io, asJson);
+  return { program, asJson };
+}
 
+export async function run(argv: readonly string[], raw: Io, version = "0.0.0"): Promise<number> {
+  const io = guarded(raw);
+  const { program, asJson } = createProgram(io, version, argv);
   try {
     await program.parseAsync([...argv], { from: "user" });
     return EXIT.ok;

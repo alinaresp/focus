@@ -7,8 +7,7 @@ import { startWorker } from "../../../apps/worker/src/worker";
 import { createTestAuth } from "../../core/test/auth";
 import type { TestDb } from "../../core/test/db";
 import { createPgTestDb } from "../../core/test/pg";
-import type { Io } from "../src/io";
-import { processIo } from "../src/io";
+import { type Io, sleep } from "../src/io";
 import { setUp, URL_FOCO } from "./support";
 
 export interface Connection {
@@ -121,7 +120,7 @@ export async function setUpLive() {
       }
     };
     return {
-      ...s.machine({ env, sleep: processIo().sleep, fetch, ...options }),
+      ...s.machine({ env, sleep, fetch, ...options }),
       /** No pregunta nada a la API desde hace `ms`. */
       quiet: (ms: number) => asking === 0 && performance.now() - askedAt > ms,
       env,
