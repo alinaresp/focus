@@ -4,9 +4,17 @@ import { isPublicError } from "@foco/api";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { LOGIN_PATH, PATH_HEADER, RETURN_PARAM } from "../proxy";
+import { BUSY_DIGEST } from "../components/api/page-problem";
 import { server } from "./services";
 
 type Api = ReturnType<ReturnType<typeof server>["callApi"]>;
+
+/** Demasiadas peticiones: la página de error lo distingue de un fallo (el `digest` es lo único de un
+ * error del servidor que llega al navegador). */
+class BusyError extends Error {
+  override readonly name = "BusyError";
+  readonly digest = BUSY_DIGEST;
+}
 
 /** Ejecuta `read` con la sesión de la petición. Sin sesión, vuelve tras entrar a la ruta pedida
  * con su consulta (la pone el proxy). */
@@ -22,6 +30,7 @@ export async function loadFromApi<T>(read: (api: Api) => Promise<T>): Promise<T>
     if (!isPublicError(error)) throw error;
     if (error.code === "UNAUTHORIZED") outcome = "login";
     else if (error.code === "NOT_FOUND" || error.code === "FORBIDDEN") outcome = "missing";
+    else if (error.code === "TOO_MANY_REQUESTS") throw new BusyError("too many requests");
     else throw error;
   }
   // Fuera del try: `redirect` y `notFound` se señalan lanzando.

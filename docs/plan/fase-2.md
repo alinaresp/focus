@@ -203,7 +203,7 @@ prd: docs/PRD.md
 
 ### Hito 4 · Servidor MCP y cierre
 
-**Objetivo:** corregir lo que encontró la revisión del proyecto del 2026-12-24 (T14c–T14p); después, Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
+**Objetivo:** corregir lo que encontró la revisión del proyecto del 2026-12-24 (T14c–T14q); después, Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
 
 #### F2-T14c · Documentos al día, licencia y correcciones en el plan
 - [x] Hecha
@@ -254,8 +254,8 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): ✨ ajustes de cuenta y cerrar sesión desde el menú`
 
 #### F2-T14k · Errores, cargas y cabeceras de seguridad
-- [ ] Hecha
-- **Hace:** páginas propias de error, de «no existe» y de carga, en español y con salida; cabeceras de seguridad en todas las respuestas de la web (CSP con nonce, sin marcos ajenos, `nosniff`, `Referrer-Policy`, HSTS en producción).
+- [x] Hecha
+- **Hace:** páginas propias de error y de «no existe», en español y con salida; «Cargando…» cuando una navegación tarda; cabeceras de seguridad en todas las respuestas de la web (CSP con nonce, sin marcos ajenos, `nosniff`, `Referrer-Policy`, HSTS en producción).
 - **Tests primero:** `web.security-headers`, `web.error-pages` (E2E y axe).
 - **Commit:** `feat(web): 🥅 páginas de error propias y cabeceras de seguridad`
 
@@ -288,6 +288,12 @@ prd: docs/PRD.md
 - **Hace:** las filas 39 a 41 de §4: en un tablero con tareas sin enseñar, mover una fuera de lo visible deja el foco en su columna de destino, y Alt+↓ pasa también por delante de las que no se enseñan; el E2E de dos personas no depende de qué lectura llega antes.
 - **Tests primero:** E2E con un tablero recortado: «Mover a» y Alt+↓ en el borde; caso de `tasks.move` con la siguiente sin enseñar.
 - **Commit:** `fix(web): ♿️ mover con teclado más allá de lo que se enseña`
+
+#### F2-T14q · Últimos detalles de la cuenta
+- [ ] Hecha
+- **Hace:** las filas 47 a 52 de §4: el último workspace que se abre es siempre el activo; las páginas de la cuenta enseñan el activo aunque allí se sea guest; guardar los datos no pisa lo que se escribe entretanto; y sin workspace también se puede volver a entrar sin salir de la página.
+- **Tests primero:** casos nuevos de `web.switch-workspace-order`, `web.account-settings` y `web.controls-wait-for-hydration`.
+- **Commit:** `fix(web): 🐛 respetar el último workspace y lo que se escribe`
 
 #### F2-T15 · Servidor MCP y tools de lectura
 - [ ] Hecha
@@ -362,7 +368,7 @@ prd: docs/PRD.md
 | 26 | Revisión de F2-T14c (P2): F2-T16 pide las tools de DP-22 y la tabla del TRD §10 aún no las lista. | Añadir a la tabla sus nombres, scopes y total antes de escribir las tools. | F2-T16 |
 | 27 | Revisión de F2-T14c (P2): `binaries.yml` adjunta a la release solo los ejecutables, sin el aviso de la licencia MIT. | Publicar `LICENSE` junto a los binarios. | F2-T14m |
 | 28 | Revisión de F2-T14c (P2): el commit propuesto de F2-T14g lleva 🩺, que `commit-msg` solo admite con `feat`. | Usar 🐛 al commitear esa tarea. | F2-T14g (resuelto) |
-| 29 | Revisión de F2-T14d (P2): agotado el cupo por IP, `/invitacion/<id>` cae en el error genérico al pintarse en vez de decir que se espere. | La página trata `TOO_MANY_REQUESTS` y lo dice; test contra la dirección de verdad. | F2-T14k |
+| 29 | Revisión de F2-T14d (P2): agotado el cupo por IP, `/invitacion/<id>` cae en el error genérico al pintarse en vez de decir que se espere. | La página trata `TOO_MANY_REQUESTS` y lo dice; test contra la dirección de verdad. **Resuelto.** | F2-T14k |
 | 30 | Revisión de F2-T14d (P2): reenviar una invitación cancelada o inexistente gasta el cupo de emails sin mandar ninguno. | Reservar el cupo dentro de `resendInvitation`, tras comprobarla, como al crear. | F2-T14e (resuelto) |
 | 31 | Revisión de F2-T14e (P2): `createToken` compara la caducidad de la sesión con `now()`, la hora en que empezó la transacción; si espera el bloqueo de la sesión hasta que caduca, el token nace igual. | Comparar con `clock_timestamp()` tras tomar el bloqueo, y test. **Resuelto.** | F2-T14j |
 | 32 | Revisión de F2-T14e (P2 y P3): las dos carreras de `credentials-race-pg.test.ts` dependen de una pausa fija; en un equipo lento pueden pasar sin que las dos operaciones se crucen. | Retener la primera hasta ver a la otra esperando el bloqueo. **Resuelto.** | F2-T14j |
@@ -387,6 +393,11 @@ prd: docs/PRD.md
 | 51 | Revisión de F2-T14j (P2): lo que se escribe en los datos de la cuenta mientras se guardan lo pisa la respuesta, y se da por guardado. | Conservar lo escrito después y no decir que está guardado; caso de E2E. | F2-T14q |
 | 52 | Revisión de F2-T14j (P3): la lista de zonas horarias se puede tocar antes de hidratar, y enseña la primera zona hasta entonces. | Desactivarla hasta hidratar, con la guardada ya elegida; añadir la página a `web.controls-wait-for-hydration`. | F2-T14q |
 | 53 | Revisión de F2-T14j (P3): sin ningún workspace, guardar con la sesión cerrada no ofrece volver a entrar. | Montar la hoja también en ese marco; caso de E2E. | F2-T14q |
+| 54 | Revisión de F2-T14k (P2): una dirección inexistente que parece un archivo (`/missing.html`) recibe la 404 sin la política de contenido. | Que el proxy deje fuera los archivos que hay, no todo lo que lleva extensión; mirarlo en una 404 de verdad. | F2-T14q |
+| 55 | Revisión de F2-T14k (P2): con `FOCO_ENV` sin poner, que es producción (D30), la web no manda HSTS. | Usar `resolveFocoEnv`, como el resto. | F2-T14q |
+| 56 | Revisión de F2-T14k (P2): al refrescar la página, el marco recibe un nonce nuevo, y la política del documento sigue siendo la del primero: el estilo que pone el cambio de tema se bloquea. | Quedarse en el navegador con el nonce de la carga; caso de E2E. | F2-T14q |
+| 57 | Revisión de F2-T14k (P3): los E2E solo miran los bloqueos de la política en el contexto por defecto, no en los que abre cada test. | Mirarlos en todos los contextos del navegador. | F2-T14q |
+| 58 | Revisión de F2-T14k (P3): `global-error.tsx` se prueba pintándolo suelto, no viendo que Next lo enseña si falla el marco. | Un E2E que haga fallar el marco y pase axe. | F2-T14q |
 
 ---
 

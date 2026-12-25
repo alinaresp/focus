@@ -9,6 +9,19 @@
     "body": "Puede que no exista o que no tengas acceso.",
     "home": "Ir a Mis tareas"
   },
+  "pageError": {
+    "title": "Algo ha fallado",
+    "body": "No hemos podido abrir esta página. Tus datos no han cambiado.",
+    "busyTitle": "Demasiadas peticiones seguidas",
+    "busyBody": "Espera un minuto y vuelve a intentarlo.",
+    "retry": "Reintentar",
+    "retrying": "Reintentando…",
+    "home": "Ir a Mis tareas",
+    "code": "Código del error: {code}"
+  },
+  "navigation": {
+    "loading": "Cargando…"
+  },
   "account": {
     "fields": {
       "name": "Nombre",
