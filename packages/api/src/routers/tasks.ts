@@ -78,7 +78,15 @@ export const tasksRouter = router({
     ),
 
   move: writeProcedure
-    .input(task.extend({ columnId: id, afterTaskId: id.nullable().optional() }))
+    .input(
+      task.extend({
+        columnId: id,
+        afterTaskId: z
+          .union([id, z.literal("next")])
+          .nullable()
+          .optional(),
+      }),
+    )
     .mutation(({ ctx, input }) => moveTask(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
   /** Los tableros a los que se puede transferir, con sus columnas. */

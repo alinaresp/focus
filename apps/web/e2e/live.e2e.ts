@@ -242,22 +242,21 @@ test("dos personas en un tablero: cambios en vivo, corte de red y pérdida de ac
     await open(url);
     const column = other.getByRole("region", { name: "Columna Por hacer" });
     const before = await titlesIn(other, "Por hacer").count();
-    await other.route(
-      /tasks\.list/,
-      async (route) => {
-        const response = await route.fetch();
-        const text = await response.text();
-        // Las tarjetas que faltan son de la primera columna: «Por hacer».
-        await route.fulfill({ response, body: text.replace('"hidden":0', '"hidden":1200') });
-      },
-      { times: 1 },
-    );
+    // Desde la lectura que trae el cambio: puede haber otra en camino, la de la suscripción.
+    await other.route(/tasks\.list/, async (route) => {
+      const response = await route.fetch();
+      const text = await response.text();
+      // Las tarjetas que faltan son de la primera columna: «Por hacer».
+      const body = text.includes("Tres ter") ? text.replace('"hidden":0', '"hidden":1200') : text;
+      await route.fulfill({ response, body });
+    });
     await update("Tres", { title: "Tres ter" });
     await expect(column).toContainText(`Se muestran ${before} de ${before + 1200}.`);
     await expect(column.getByRole("heading", { level: 2 })).toContainText(String(before + 1200));
     await expect(other.getByRole("region", { name: "Columna Hecho" })).not.toContainText(
       "Se muestran",
     );
+    await other.unroute(/tasks\.list/);
     await update("Tres", { title: "Tres bis" });
     await expect(column).not.toContainText("Se muestran");
   });

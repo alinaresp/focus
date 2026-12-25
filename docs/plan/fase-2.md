@@ -284,7 +284,7 @@ prd: docs/PRD.md
 - **Commit:** `fix(worker): 🐛 no apartar eventos si falla la cola entera`
 
 #### F2-T14p · Teclado en tableros grandes
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** las filas 39 a 41 de §4: en un tablero con tareas sin enseñar, mover una fuera de lo visible deja el foco en su columna de destino, y Alt+↓ pasa también por delante de las que no se enseñan; el E2E de dos personas no depende de qué lectura llega antes.
 - **Tests primero:** E2E con un tablero recortado: «Mover a» y Alt+↓ en el borde; caso de `tasks.move` con la siguiente sin enseñar.
 - **Commit:** `fix(web): ♿️ mover con teclado más allá de lo que se enseña`
@@ -384,9 +384,9 @@ prd: docs/PRD.md
 | 36 | Revisión de F2-T14g (P2): si la cola rechaza todos los eventos (un permiso retirado, por ejemplo), cada uno gasta sus intentos y acaba apartado, y `/health` sigue en 200 porque los lotes se confirman. | Cuando falla todo un lote no cuenta como intento de cada evento, y la entrega se da por parada; test que rechaza todos y luego los acepta. **Resuelto.** | F2-T14o |
 | 37 | Revisión de F2-T14g (P2): Bun mira el tope de memoria de un socket antes de encolar; el mensaje que lo cruza se acepta, y el socket sigue abierto por encima hasta el siguiente envío. | Mirar lo pendiente tras enviar y cortar ahí; test con un último mensaje que cruza el tope. **Resuelto.** | F2-T14o |
 | 38 | Revisión de F2-T14h (P2): con un servidor anterior, que no dice `hidden` por columna, `board show` y `board watch` pintarían «3 de NaN». | Nada: no hay ningún servidor desplegado ni binario publicado anterior a ese campo. | Descartado |
-| 39 | Revisión de F2-T14h (P2): en un tablero con más tareas de las que se enseñan, mover una al final de su columna con «Mover a» la saca de la lista, y el foco se pierde. | Llevar el foco a un control visible de la columna de destino; caso con un tablero recortado. | F2-T14p |
-| 40 | Revisión de F2-T14h (P2): Alt+↓ sobre la última tarjeta que se enseña no hace nada, aunque la columna siga. | Que el servidor resuelva la siguiente cuando la columna tiene tareas sin enseñar. | F2-T14p |
-| 41 | Revisión de F2-T14h (P2): en `live.e2e.ts`, la relectura que sigue a la suscripción puede gastar la respuesta retocada antes de que llegue el cambio que se comprueba. | Mantener la ruta hasta ver la respuesta con ese cambio. | F2-T14p |
+| 39 | Revisión de F2-T14h (P2): en un tablero con más tareas de las que se enseñan, mover una al final de su columna con «Mover a» la saca de la lista, y el foco se pierde. | Llevar el foco a un control visible de la columna de destino; caso con un tablero recortado. **Resuelto.** | F2-T14p |
+| 40 | Revisión de F2-T14h (P2): Alt+↓ sobre la última tarjeta que se enseña no hace nada, aunque la columna siga. | Que el servidor resuelva la siguiente cuando la columna tiene tareas sin enseñar. **Resuelto.** | F2-T14p |
+| 41 | Revisión de F2-T14h (P2): en `live.e2e.ts`, la relectura que sigue a la suscripción puede gastar la respuesta retocada antes de que llegue el cambio que se comprueba. | Mantener la ruta hasta ver la respuesta con ese cambio. **Resuelto.** | F2-T14p |
 | 42 | Revisión de F2-T14i (P2): `checklist delete` decide si pregunta con lo que leyó antes; si otro cliente añade un ítem entre medias, se borra sin que nadie lo confirme. | Mandar con el borrado cuántos ítems se confirmaron y comprobarlo en su transacción; caso con un ítem añadido entre la lectura y el borrado. | F2-T17b |
 | 43 | Revisión de F2-T14i (P2): al encoger la terminal, Ink puede volver a pintar el tablero con el alto de antes, y ese cuadro se sale. El test solo mira el cuadro final. | Mirar todo lo que se escribe durante el cambio de tamaño. | F2-T17b |
 | 44 | Revisión de F2-T14i (P2): si no caben todas las columnas, `board watch` deja fuera las últimas sin decirlo. | Una línea que diga cuántas columnas no se enseñan; caso con una terminal de seis líneas. | F2-T17b |
@@ -418,6 +418,8 @@ prd: docs/PRD.md
 | 70 | Revisión de F2-T14n (P3): por cada evento del outbox se copia la lista de canales abiertos, y solo hace falta al archivar o desarchivar un proyecto. | Que `core` la pida solo cuando la usa. **Resuelto.** | F2-T14o |
 | 71 | Revisión de F2-T14o (P2): mover una tarea entre tableros del mismo proyecto también es una transferencia: al reconectar se callan los archivados y desarchivados anteriores, que sí pasaron por su canal, y con uno de ellos como último recibido se recarga. | Contar solo la transferencia que la trajo de otro proyecto; caso entre dos tableros del mismo. | F2-T17b |
 | 72 | Revisión de F2-T14o (P2): si una regla de la base descarta en silencio todos los jobs, la prueba de la cola da por bueno un envío sin id: los eventos gastan sus intentos y se apartan, y `/health` sigue en 200. | Exigir un id también en la prueba; caso con un trigger que descarta. | F2-T17b |
+| 73 | Revisión de F2-T14p (P2): quien solo tiene acceso a una tarea puede bajarla un sitio sin decir tras cuál, y por la posición que vuelve sabe si debajo hay otra que no puede leer. | Pedir para eso el permiso de leer el tablero; caso con un guest de una sola tarea. | F2-T14r |
+| 74 | Revisión de F2-T14p (P2): si mover sale bien y la relectura falla, el tablero da por buena la tarjeta que pintó él y olvida adónde llevar el foco: al volver la red, la tarjeta se va de lo visible y el foco se pierde. | Olvidarlo solo tras releer bien; caso con una lectura que falla. | F2-T14r |
 
 ---
 
