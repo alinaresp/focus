@@ -296,9 +296,9 @@ prd: docs/PRD.md
 - **Commit:** `fix(web): 🐛 respetar el último workspace y lo que se escribe`
 
 #### F2-T14r · Últimos detalles de organizar
-- [ ] Hecha
-- **Hace:** las filas 59 a 63 de §4: crear el primer proyecto lleva siempre a su página; ni el foco ni lo escrito se pierden al renombrar un tag o mover un tablero, tampoco con una red lenta; y cada texto del catálogo se busca con el traductor que lo pide.
-- **Tests primero:** casos nuevos de `a11y.focus-returns` y `web.messages-used`, y E2E con la respuesta retenida.
+- [x] Hecha
+- **Hace:** las filas 59 a 63 y 73 a 76 de §4: crear el primer proyecto lleva siempre a su página; ni el foco ni lo escrito se pierden al renombrar un tag o mover un tablero, tampoco con una red lenta; mover una tarjeta con una relectura que falla tampoco lo pierde; bajar una tarjeta un sitio pide poder leer su tablero; repetir un cambio de workspace no pisa el de otra pestaña; y cada texto del catálogo se busca con el traductor que lo pide.
+- **Tests primero:** casos nuevos de `a11y.focus-returns`, `task.list-large-board`, `web.switch-workspace-order`, `web.security-headers` y `web.messages-used`, E2E con la respuesta retenida, y `tasks/move.test.ts` con un guest de una sola tarea.
 - **Commit:** `fix(web): ♿️ no perder el foco ni lo escrito al organizar`
 
 #### F2-T15 · Servidor MCP y tools de lectura
@@ -404,11 +404,11 @@ prd: docs/PRD.md
 | 56 | Revisión de F2-T14k (P2): al refrescar la página, el marco recibe un nonce nuevo, y la política del documento sigue siendo la del primero: el estilo que pone el cambio de tema se bloquea. | Quedarse en el navegador con el nonce de la carga; caso de E2E. **Resuelto.** | F2-T14q |
 | 57 | Revisión de F2-T14k (P3): los E2E solo miran los bloqueos de la política en el contexto por defecto, no en los que abre cada test. | Mirarlos en todos los contextos del navegador. **Resuelto.** | F2-T14q |
 | 58 | Revisión de F2-T14k (P3): `global-error.tsx` se prueba pintándolo suelto, no viendo que Next lo enseña si falla el marco. | Un E2E que haga fallar el marco y pase axe. **Resuelto.** | F2-T14q |
-| 59 | Revisión de F2-T14l (P2): al crear el primer proyecto desde Mis tareas, si el aviso en tiempo real llega antes que la respuesta, el formulario se va y no se abre el proyecto creado. | Navegar desde la propia petición, no desde quien puede desaparecer; caso con la respuesta retenida. | F2-T14r |
-| 60 | Revisión de F2-T14l (P2): con más de ocho tags y un filtro escrito, renombrar uno a algo que ya no encaja quita su fila, y el foco se pierde. | Llevar el foco al filtro si la fila se va; caso de E2E. | F2-T14r |
-| 61 | Revisión de F2-T14l (P2): con una red lenta, cancelar «Mover a una carpeta» y abrir otro formulario del árbol: al contestar la primera, se cierra el segundo con lo que se hubiera escrito. | Que cada respuesta cierre solo su formulario; caso con la respuesta retenida. | F2-T14r |
-| 62 | Revisión de F2-T14l (P3): dentro del panel de proyectos, Esc en la lista de carpetas cierra el formulario y también el panel. | Que Esc cierre solo lo de dentro; caso de E2E en móvil. | F2-T14r |
-| 63 | Revisión de F2-T14l (P3): `web.messages-used` mira el grupo y la clave por separado: una clave sin usar pasa si otra igual de otro grupo se usa. | Unir cada clave al traductor que la pide. | F2-T14r |
+| 59 | Revisión de F2-T14l (P2): al crear el primer proyecto desde Mis tareas, si el aviso en tiempo real llega antes que la respuesta, el formulario se va y no se abre el proyecto creado. | Navegar desde la propia petición, no desde quien puede desaparecer; caso con la respuesta retenida. **Resuelto.** | F2-T14r |
+| 60 | Revisión de F2-T14l (P2): con más de ocho tags y un filtro escrito, renombrar uno a algo que ya no encaja quita su fila, y el foco se pierde. | Llevar el foco al filtro si la fila se va; caso de E2E. **Resuelto.** | F2-T14r |
+| 61 | Revisión de F2-T14l (P2): con una red lenta, cancelar «Mover a una carpeta» y abrir otro formulario del árbol: al contestar la primera, se cierra el segundo con lo que se hubiera escrito. | Que cada respuesta cierre solo su formulario; caso con la respuesta retenida. **Resuelto.** | F2-T14r |
+| 62 | Revisión de F2-T14l (P3): dentro del panel de proyectos, Esc en la lista de carpetas cierra el formulario y también el panel. | Que Esc cierre solo lo de dentro; caso de E2E en móvil. **Resuelto.** | F2-T14r |
+| 63 | Revisión de F2-T14l (P3): `web.messages-used` mira el grupo y la clave por separado: una clave sin usar pasa si otra igual de otro grupo se usa. | Unir cada clave al traductor que la pide. **Resuelto.** | F2-T14r |
 | 64 | Revisión de F2-T14m (P2): al repetir un E2E se vacía la base, pero la web sigue contando en memoria los intentos de entrar por email (10 cada 15 minutos): con `--repeat-each=4`, un test que entra tres veces por pasada agota el cupo. | Una dirección distinta en cada pasada, o volver a cero también lo que cuenta la web. | F2-T17b |
 | 65 | Revisión de F2-T14m (P2): con `--workers=2`, el reintento de un test vacía la base mientras otro corre. | Que el lanzador no admita más de uno, porque la base es común. | F2-T17b |
 | 66 | Revisión de F2-T14m (P2): con `core.commentChar=auto`, un mensaje sin ayuda de git cuya última línea empiece por `;` se da por comentado: el hook lo acepta y la CI no. | Tomar el carácter solo del texto de ayuda que escribe git, no de la última línea. | F2-T17b |
@@ -418,10 +418,16 @@ prd: docs/PRD.md
 | 70 | Revisión de F2-T14n (P3): por cada evento del outbox se copia la lista de canales abiertos, y solo hace falta al archivar o desarchivar un proyecto. | Que `core` la pida solo cuando la usa. **Resuelto.** | F2-T14o |
 | 71 | Revisión de F2-T14o (P2): mover una tarea entre tableros del mismo proyecto también es una transferencia: al reconectar se callan los archivados y desarchivados anteriores, que sí pasaron por su canal, y con uno de ellos como último recibido se recarga. | Contar solo la transferencia que la trajo de otro proyecto; caso entre dos tableros del mismo. | F2-T17b |
 | 72 | Revisión de F2-T14o (P2): si una regla de la base descarta en silencio todos los jobs, la prueba de la cola da por bueno un envío sin id: los eventos gastan sus intentos y se apartan, y `/health` sigue en 200. | Exigir un id también en la prueba; caso con un trigger que descarta. | F2-T17b |
-| 73 | Revisión de F2-T14p (P2): quien solo tiene acceso a una tarea puede bajarla un sitio sin decir tras cuál, y por la posición que vuelve sabe si debajo hay otra que no puede leer. | Pedir para eso el permiso de leer el tablero; caso con un guest de una sola tarea. | F2-T14r |
-| 74 | Revisión de F2-T14p (P2): si mover sale bien y la relectura falla, el tablero da por buena la tarjeta que pintó él y olvida adónde llevar el foco: al volver la red, la tarjeta se va de lo visible y el foco se pierde. | Olvidarlo solo tras releer bien; caso con una lectura que falla. | F2-T14r |
-| 75 | Revisión de F2-T14q (P2): si un cambio de workspace colgado contesta tarde, la pestaña repite el último que pidió sin mirar cuál está activo: puede pisar el que se eligió después en otra pestaña. | Repetirlo solo si el activo es el que dejó el colgado (`expected`); caso con otra pestaña. | F2-T14r |
-| 76 | Revisión de F2-T14q (P3): el E2E de cabeceras da por 404 `/missing.html`, que sin sesión lleva a entrar: la 404 de una ruta con extensión no se mira. | Una ruta pública con extensión que no exista, y su estado. | F2-T14r |
+| 73 | Revisión de F2-T14p (P2): quien solo tiene acceso a una tarea puede bajarla un sitio sin decir tras cuál, y por la posición que vuelve sabe si debajo hay otra que no puede leer. | Pedir para eso el permiso de leer el tablero; caso con un guest de una sola tarea. **Resuelto.** | F2-T14r |
+| 74 | Revisión de F2-T14p (P2): si mover sale bien y la relectura falla, el tablero da por buena la tarjeta que pintó él y olvida adónde llevar el foco: al volver la red, la tarjeta se va de lo visible y el foco se pierde. | Olvidarlo solo tras releer bien; caso con una lectura que falla. **Resuelto.** | F2-T14r |
+| 75 | Revisión de F2-T14q (P2): si un cambio de workspace colgado contesta tarde, la pestaña repite el último que pidió sin mirar cuál está activo: puede pisar el que se eligió después en otra pestaña. | Repetirlo solo si el activo es el que dejó el colgado (`expected`); caso con otra pestaña. **Resuelto.** | F2-T14r |
+| 76 | Revisión de F2-T14q (P3): el E2E de cabeceras da por 404 `/missing.html`, que sin sesión lleva a entrar: la 404 de una ruta con extensión no se mira. | Una ruta pública con extensión que no exista, y su estado. **Resuelto.** | F2-T14r |
+| 77 | Revisión de F2-T14r (P2): al repetir un cambio de workspace, la condición nueva sustituye a la que traía: una entrada automática que esperaba otro activo puede pisar el que eligió otra pestaña. | Si la activación ya llevaba su condición, repetirla con esa; caso con las dos. | F2-T17b |
+| 78 | Revisión de F2-T14r (P2): si se tarda en crear el primer proyecto y la persona se va a otra página, al llegar la respuesta se la lleva al proyecto. | Ir solo si sigue en Mis tareas; caso con la respuesta retenida. | F2-T17b |
+| 79 | Revisión de F2-T14r (P2): si al renombrar un tag falla la relectura, el selector olvida que la fila se va a ir: cuando se vaya, el foco se pierde. | Olvidarlo cuando la fila ya no esté, no cuando se vuelva a pintar la lista. | F2-T17b |
+| 80 | Revisión de F2-T14r (P3): al pasar del menú de una columna al de otra con el de una tarjeta abierto, Esc cierra el de la tarjeta y no el último. | Que cuente qué menú está abierto, no solo si hay uno. | F2-T17b |
+| 81 | Revisión de F2-T14r (P3): si dos funciones de un archivo llaman igual a traductores distintos, `web.messages-used` da por usada una clave de cualquiera de los dos. | Mirar cada llamada con el traductor de su función. | F2-T17b |
+| 82 | Revisión de F2-T14r (P3): el E2E que cancela con la respuesta en camino mira el formulario antes de que la web la trate: pasaría aunque lo cerrara. | Esperar a que el botón vuelva a estar activo. | F2-T17b |
 
 ---
 

@@ -30,9 +30,19 @@ test("sin proyectos, Mis tareas ofrece crear el primero", async ({ page }) => {
     page.getByText("Escribe un nombre de 1 a 80 caracteres, en una línea."),
   ).toBeVisible();
   await expect(name).toBeFocused();
+  // La respuesta tarda más que el aviso en tiempo real, que ya quita el formulario: se va igual a él.
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/trpc/projects.create**", async (route) => {
+    const response = await route.fetch();
+    await release.promise;
+    await route.fulfill({ response });
+  });
   await name.fill("Mudanza");
   await name.press("Enter");
+  await expect(page.getByRole("heading", { name: "Crea tu primer proyecto" })).toHaveCount(0);
+  release.resolve();
   await page.waitForURL("**/w/casa-garbi/p/mudanza");
+  await page.unroute("**/api/trpc/projects.create**");
   await page.goto("/me");
   await expect(page.getByText("No tienes tareas asignadas.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Crea tu primer proyecto" })).toHaveCount(0);
@@ -107,6 +117,46 @@ test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni 
   await page.keyboard.press("Escape");
   await expect(nav.getByRole("button", { name: "Nuevo proyecto" })).toBeFocused();
 
+  // Cancelar mientras se guarda y abrir otro: al llegar la respuesta, el segundo sigue como estaba.
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/trpc/boards.move**", async (route) => {
+    const response = await route.fetch();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  await choose("Obra", "Mover a carpeta");
+  await folder.selectOption({ label: "Planta baja" });
+  await nav.getByRole("button", { name: "Mover", exact: true }).press("Enter");
+  await expect.poll(() => placeOf("Obra")).toBe("Planta baja");
+  await nav.getByRole("button", { name: "Cancelar" }).press("Enter");
+  await nav.getByRole("button", { name: "Nuevo proyecto" }).press("Enter");
+  await nav.getByLabel("Nombre del proyecto").fill("A medias");
+  const answered = page.waitForResponse("**/api/trpc/boards.move**");
+  release.resolve();
+  await answered;
+  await expect(inside.getByRole("link", { name: "Obra" })).toBeVisible();
+  await expect(nav.getByLabel("Nombre del proyecto")).toHaveValue("A medias");
+  await page.keyboard.press("Escape");
+  await page.unroute("**/api/trpc/boards.move**");
+
+  // En el panel de un teléfono, Escape cierra solo lo último que se abrió.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = page.getByRole("button", { name: "Mostrar proyectos" });
+  await panel.press("Enter");
+  await actions("Obra").press("Enter");
+  await expect(nav.getByRole("button", { name: "Mover a carpeta" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(nav.getByRole("button", { name: "Mover a carpeta" })).toHaveCount(0);
+  await expect(actions("Obra")).toBeFocused();
+  await choose("Obra", "Mover a carpeta");
+  await expect(folder).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(actions("Obra")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(actions("Obra")).toBeHidden();
+  await expect(panel).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
   // Personas: cancelar una invitación quita su fila.
   await mutate(page, "invitations.create", {
     workspaceId,
@@ -133,8 +183,23 @@ test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni 
   await name.fill("para ya");
   await name.press("Enter");
   await expect(page.getByRole("button", { name: "Renombrar el tag para ya" })).toBeFocused();
+  // Con muchos y un filtro, uno que deja de encajar se va de la lista: el foco pasa al filtro.
+  for (let i = 0; i < 8; i++) await mutate(page, "tags.create", { workspaceId, name: `otro ${i}` });
+  await page.reload();
+  await page.getByRole("button", { name: "Cambiar tags" }).press("Enter");
+  const filter = page.getByRole("region", { name: "Tags" }).getByLabel("Filtrar");
+  await filter.fill("para");
+  await page.getByRole("button", { name: "Renombrar el tag para ya" }).press("Enter");
+  await name.fill("para nada");
+  await name.press("Enter");
+  await expect(page.getByRole("button", { name: "Renombrar el tag para nada" })).toBeFocused();
+  await page.getByRole("button", { name: "Renombrar el tag para nada" }).press("Enter");
+  await name.fill("hoy");
+  await name.press("Enter");
+  await expect(page.getByRole("button", { name: /^Renombrar el tag/ })).toHaveCount(0);
+  await expect(filter).toBeFocused();
   await expect(
-    page.getByRole("region", { name: "Tags" }).getByRole("listitem").filter({ hasText: "para ya" }),
+    page.getByRole("region", { name: "Tags" }).getByRole("listitem").filter({ hasText: "hoy" }),
   ).toBeVisible();
   expect(await violations(page)).toEqual([]);
   expect(await textOutsideCatalog(page)).toEqual([]);

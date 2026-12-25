@@ -1,6 +1,6 @@
 // Un tablero con más tareas de las que se enseñan (F2-T14p): con teclado, una tarjeta también pasa de
 // lo que se ve, y el foco no se pierde con ella (DESIGN-SYSTEM §7).
-import { query } from "./support/api";
+import { mutate, query } from "./support/api";
 import { violations } from "./support/axe";
 import { setUpBoard } from "./support/board";
 import { sql } from "./support/sql";
@@ -56,6 +56,22 @@ test("task.list-large-board: Alt+↓ y «Mover a» pasan del borde de lo que se 
   await dialog.getByRole("button", { name: "Mover", exact: true }).click();
   await expect(status).toContainText(`${middle.key} movida a ${name}`);
   await expect(menuOf(middle)).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  // Se mueve, pero la relectura falla: la tarjeta sigue pintada. Al volver la red se va, y el foco no.
+  const edge = (await read()).tasks.filter((task) => task.columnId === columnId).at(-1)!;
+  await page.route(/tasks\.list/, (route) => route.abort());
+  await menuOf(edge).focus();
+  const sent = page.waitForResponse(/tasks\.move/);
+  const failed = page.waitForEvent("requestfailed", (request) => /tasks\.list/.test(request.url()));
+  await page.keyboard.press("Alt+ArrowDown");
+  await sent;
+  await failed;
+  await expect(menuOf(edge)).toBeFocused();
+  await page.unroute(/tasks\.list/);
+  await mutate(page, "tasks.update", { taskId: shown[0]!.id, changes: { title: "Primera" } });
+  // Tras un fallo, la siguiente lectura espera unos segundos.
+  await expect(menuOf(edge)).toHaveCount(0, { timeout: 20_000 });
   await expect(add).toBeFocused();
   expect(await violations(page)).toEqual([]);
 });

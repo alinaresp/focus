@@ -187,9 +187,10 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         }
       } finally {
         await queryClient.invalidateQueries({ queryKey: key });
-        // Sigue ahí, con su foco.
-        const now = queryClient.getQueryData<TaskList>(key);
-        if (now?.tasks.some((task) => task.id === taskId) === true) focusAfter.current = null;
+        // Sigue ahí, con su foco. Si no se pudo releer, aún no se sabe: lo dirá la próxima lectura.
+        const now = queryClient.getQueryState<TaskList>(key);
+        const kept = now?.data?.tasks.some((task) => task.id === taskId) === true;
+        if (kept && !now.isInvalidated) focusAfter.current = null;
       }
     },
     [announce, listOptions.queryKey, moveTask, prefix, queryClient, t, toast],

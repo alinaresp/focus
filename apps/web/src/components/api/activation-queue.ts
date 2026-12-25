@@ -4,7 +4,9 @@ let last: Promise<void> | null = null;
 
 interface Activation {
   workspaceId: string;
-  send: () => Promise<unknown>;
+  /** Solo si el activo sigue siendo este; sin decirlo, sea cual sea. */
+  expected?: string | null | undefined;
+  send: (input: { workspaceId: string; expected?: string | null }) => Promise<unknown>;
 }
 /** El último que se pidió desde esta pestaña, haya salido ya o no. */
 let newest: Activation | null = null;
@@ -38,15 +40,22 @@ export function enqueueActivation(activation: Activation, patience = PATIENCE_MS
   return run(activation, patience);
 }
 
-function run(activation: Activation, patience: number): Promise<void> {
+function run(activation: Activation, patience: number, over?: string): Promise<void> {
   const mine: Promise<void> = waitForActivation(patience)
     .then(() => {
       const turn = ++sent;
       const settled = () => {
-        // Tardó tanto que otra salió sin esperarla y pudo guardarse antes: se repite la última.
-        if (turn !== sent && newest !== null && newest !== activation) void run(newest, patience);
+        // Tardó tanto que otra salió sin esperarla y pudo guardarse antes: se repite la última, pero solo
+        // sobre lo que esta dejó, porque el activo pudo elegirlo después otra pestaña.
+        if (turn !== sent && newest !== null && newest !== activation) {
+          void run(newest, patience, activation.workspaceId);
+        }
       };
-      return activation.send().then(settled, settled);
+      const { workspaceId } = activation;
+      const expected = over ?? activation.expected;
+      return activation
+        .send({ workspaceId, ...(expected === undefined ? {} : { expected }) })
+        .then(settled, settled);
     })
     .finally(() => {
       if (last === mine) last = null;

@@ -243,7 +243,7 @@ function Password({ email, workspaceId }: { email: string; workspaceId: string |
       setOutcome("changed");
       // Quien la cambia sigue dentro con una sesión nueva, que nace sin workspace activo.
       if (workspaceId !== null) {
-        await enqueueActivation({ workspaceId, send: () => setActive({ workspaceId }) });
+        await enqueueActivation({ workspaceId, send: setActive });
       }
       reconnect();
       router.refresh();

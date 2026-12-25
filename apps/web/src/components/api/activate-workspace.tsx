@@ -23,10 +23,7 @@ export function ActivateWorkspace({
   const { mutateAsync } = useMutation(trpc.session.setActive.mutationOptions());
   useEffect(() => {
     if (!needsActivation(workspaceId, active)) return;
-    void enqueueActivation({
-      workspaceId,
-      send: () => mutateAsync({ workspaceId, ...(expected === undefined ? {} : { expected }) }),
-    });
+    void enqueueActivation({ workspaceId, expected, send: mutateAsync });
   }, [workspaceId, active, expected, mutateAsync]);
   return null;
 }

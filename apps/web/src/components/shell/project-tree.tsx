@@ -100,6 +100,11 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
   const folderField = useRef<HTMLSelectElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const focus = useFocusReturn(structure);
+  /** El formulario abierto ahora: el de una petición que tarda puede ser ya otro. */
+  const shown = useRef(mode);
+  useEffect(() => {
+    shown.current = mode;
+  }, [mode]);
   // Al abrir un formulario, el foco va a su campo; en una confirmación, a «Cancelar».
   useEffect(() => {
     if (mode === null) return;
@@ -165,12 +170,16 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
     setProblem(null);
     try {
       const destination = await action();
-      // Su nodo puede irse o cambiar de sitio al releer la estructura: entonces, el título.
-      if (mode !== null) focus.done(triggerOf(mode), headingId);
-      setMode(null);
-      if (destination !== null) router.push(destination);
+      // Si entretanto se canceló, lo que haya abierto ahora no es suyo: ni se cierra ni se va.
+      if (shown.current === mode) {
+        // Su nodo puede irse o cambiar de sitio al releer la estructura: entonces, el título.
+        if (mode !== null) focus.done(triggerOf(mode), headingId);
+        setMode(null);
+        if (destination !== null) router.push(destination);
+      }
       router.refresh();
     } catch (error) {
+      if (shown.current !== mode) return;
       const reason = apiError(error).reason;
       setProblem(reason !== undefined && reason in REASONS ? REASONS[reason]! : "failed");
     }
@@ -291,7 +300,10 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
       );
     }
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancel();
+      if (event.key !== "Escape") return;
+      // Es del formulario: el panel que lo contiene sigue abierto.
+      event.preventDefault();
+      cancel();
     };
     const label =
       mode.kind === "rename"

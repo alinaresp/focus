@@ -13,6 +13,7 @@ import { tasks } from "../../db/schema/work";
 import { Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { columnIn } from "../../work/columns";
+import { resolveProject } from "../../work/resolve";
 import { lockColumnPositions, resolveTask, writableTask } from "../../work/tasks";
 import { NothingChanged, writeUseCase } from "../define";
 
@@ -61,6 +62,10 @@ export const moveTask = writeUseCase(
     } else {
       if (input.afterTaskId === "next" && column.id !== task.columnId) {
         throw new Invalid("next_elsewhere", ["columnId"]);
+      }
+      // Que haya otra debajo ya dice algo del tablero: quien no lo lee entero no lo sabe por aquí.
+      if (input.afterTaskId === "next") {
+        await authorize(tx, input.actor, "project.read", await resolveProject(tx, task.projectId));
       }
       await lockColumnPositions(tx, column.id);
       let before: string | null;

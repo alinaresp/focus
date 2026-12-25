@@ -51,7 +51,7 @@ export function WorkspaceSwitcher({
     setOpen(false);
     // Tras la que esté en curso (abrir un tablero de otro workspace): esta elección es la última.
     const { workspaceId } = option;
-    await enqueueActivation({ workspaceId, send: () => setActive.mutateAsync({ workspaceId }) });
+    await enqueueActivation({ workspaceId, send: setActive.mutateAsync });
     window.location.assign(option.role === "guest" ? "/compartido" : homePath(option.slug));
   }
 
