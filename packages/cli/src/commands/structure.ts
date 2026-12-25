@@ -7,8 +7,9 @@ import { CliError, EXIT } from "../errors";
 import { dueText } from "../fields";
 import type { Io } from "../io";
 import { boardRows, folderRows, projectRows } from "../listings";
+import { createBoard, createFolder } from "../operations";
 import { json, plain, table } from "../output";
-import { boardBy, boardsOf, pick, projectBy, quoted, structureOf, workspaceIdOf } from "../refs";
+import { boardBy, boardsOf, quoted, structureOf, workspaceIdOf } from "../refs";
 import { openSession } from "../session";
 
 export function structureCommands(program: Command, io: Io, asJson: () => boolean): void {
@@ -63,11 +64,10 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
     .argument("<nombre>", "nombre de la carpeta")
     .requiredOption("--project <proyecto>", "proyecto en el que va")
     .action(async (name: string, options: { project: string }) => {
-      const session = await openSession(io);
-      const inside = projectBy(await structureOf(session), options.project);
-      const made = await session.write((api) =>
-        api.folders.create.mutate({ projectId: inside.projectId, name }),
-      );
+      const { made, project: inside } = await createFolder(await openSession(io), {
+        name,
+        project: options.project,
+      });
       print(made, () => `✔ Carpeta ${quoted(name)} creada en ${quoted(inside.name)}\n`);
     });
 
@@ -94,21 +94,10 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
     .requiredOption("--project <proyecto>", "proyecto en el que va")
     .option("--folder <carpeta>", "carpeta de ese proyecto")
     .action(async (name: string, options: { project: string; folder?: string }) => {
-      const session = await openSession(io);
-      const inside = projectBy(await structureOf(session), options.project);
-      const folderId =
-        options.folder === undefined
-          ? null
-          : pick(
-              inside.folders,
-              options.folder,
-              "la carpeta",
-              (one) => ({ id: one.folderId, name: one.name }),
-              { list: true },
-            ).folderId;
-      const made = await session.write((api) =>
-        api.boards.create.mutate({ projectId: inside.projectId, folderId, name }),
-      );
+      const { made, project: inside } = await createBoard(await openSession(io), {
+        name,
+        ...options,
+      });
       print(made, () => `✔ Tablero ${quoted(name)} creado en ${quoted(inside.name)}\n`);
     });
   board

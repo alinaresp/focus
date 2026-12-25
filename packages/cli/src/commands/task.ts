@@ -1,7 +1,7 @@
 // `foco task`: todo lo que se hace con una tarea, por su clave (`FOC-42`) o su UUID, sin salir de la
 // terminal (PRD §16). Una clave ya dice su workspace, aunque el activo sea otro (PRD §5.6).
 import { type Command, Option } from "commander";
-import { CliError, EXIT, fromReason } from "../errors";
+import { CliError, EXIT } from "../errors";
 import {
   DUE_CHOICES,
   type DueChoice,
@@ -13,24 +13,20 @@ import {
 } from "../fields";
 import type { Io } from "../io";
 import { taskRows, trashRows } from "../listings";
-import { block, json, plain, table } from "../output";
 import {
-  boardBy,
-  boardsOf,
-  columnBy,
-  isId,
-  liveBoards,
-  personBy,
-  pick,
-  same,
-  structureOf,
-  workspaceIdOf,
-} from "../refs";
-import { openSession, type Session } from "../session";
-import { editable, getTask, noTask, REF, sessionFor, type Task, taskDetail } from "../task-ref";
+  assignTask,
+  createTask,
+  moveTask,
+  restoreTask,
+  tagTask,
+  transferTask,
+  trashTask,
+  updateTask,
+} from "../operations";
+import { block, json, plain, table } from "../output";
+import { openSession } from "../session";
+import { editable, REF, type Task, taskDetail } from "../task-ref";
 import { TRUNCATED } from "../board";
-
-type Known = Pick<Task["options"], "people" | "tags">;
 
 const collect = (value: string, before: string[]) => [...before, value];
 
@@ -129,74 +125,18 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
           tag: string[];
         },
       ) => {
-        const { title, ...fields } = {
-          ...(await fieldsFrom(io, options)),
-          title: options.title,
-        };
-        let session: Session;
-        let boardId: string;
-        let parentId: string | undefined;
-        /** Lo que se puede asignar y poner, solo si hace falta. */
-        let known: Known = { people: [], tags: [] };
-        const named = options.assign.length + options.tag.length > 0;
-        if (options.parent === undefined) {
-          session = await openSession(io);
-          boardId = await boardFor(session, options.board);
-          if (named) {
-            const { people, readerIds, tags } = await session.read((api) =>
-              api.tasks.filters.query({ boardId }),
-            );
-            known = { people: people.filter(({ userId }) => readerIds.includes(userId)), tags };
-          }
-        } else {
-          if (options.board !== undefined) {
-            throw new CliError(
-              EXIT.usage,
-              "Una subtarea va en el tablero de su padre: quita --board.",
-              "board_with_parent",
-            );
-          }
-          const parent = await editable(io, options.parent);
-          ({ session } = parent);
-          if (parent.found.place === null) throw fromReason("forbidden");
-          ({ boardId } = parent.found.place.board);
-          parentId = parent.found.taskId;
-          // Quien solo ve el padre también verá a su hija.
-          known = parent.found.options;
-        }
-        // Todo lo que se nombra se busca antes de crear nada.
-        const people = options.assign.map((handle) => personBy(known.people, handle).userId);
-        const columnId =
-          options.column === undefined
-            ? undefined
-            : await columnFor(session, boardId, options.column);
-        const made = await session.write((api) =>
-          api.tasks.create.mutate({
-            title,
-            boardId,
-            ...fields,
-            ...(columnId === undefined ? {} : { columnId }),
-            ...(parentId === undefined ? {} : { parentId }),
-          }),
-        );
-        try {
-          const { taskId } = made;
-          if (people.length > 0) {
-            await session.write((api) =>
-              api.tasks.setAssignees.mutate({ taskId, add: people, remove: [] }),
-            );
-          }
-          await addTags(session, taskId, known.tags, options.tag);
-        } catch (error) {
-          if (!(error instanceof CliError)) throw error;
-          // Ya existe: repetir el comando la duplicaría.
-          throw new CliError(
-            error.exitCode,
-            `${made.key} se ha creado, pero sin todo lo que pedías. ${error.message}`,
-            error.reason,
-          );
-        }
-        print({ taskId: made.taskId, key: made.key }, () => `✔ ${made.key} creada\n`);
+        const { title, parent, board, column, assign, tag } = options;
+        const { title: _, ...fields } = await fieldsFrom(io, options);
+        const made = await createTask(await openSession(io), {
+          title,
+          parent,
+          board,
+          column,
+          assign,
+          tag,
+          fields,
+        });
+        print(made, () => `✔ ${made.key} creada\n`);
       },
     );
 
@@ -211,11 +151,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     if (Object.keys(changes).length === 0) {
       throw new CliError(EXIT.usage, "Di qué cambia: --title, --due…", "no_changes");
     }
-    const session = await sessionFor(io, ref);
-    const { changed } = await session.write(
-      (api) => api.tasks.update.mutate({ taskId: ref, changes }),
-      noTask(ref),
-    );
+    const { changed } = await updateTask(await openSession(io), ref, changes);
     print({ changed }, () => (changed ? `✔ ${plain(ref)} actualizada\n` : NOTHING));
   });
 
@@ -225,12 +161,8 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .argument("<tarea>", REF)
     .requiredOption("--to <columna>", "columna de destino")
     .action(async (ref: string, options: { to: string }) => {
-      const { session, found } = await editable(io, ref);
-      const column = columnBy(found.options.columns, options.to, ({ columnId }) => columnId);
-      await session.write((api) =>
-        api.tasks.move.mutate({ taskId: found.taskId, columnId: column.columnId }),
-      );
-      print({ key: found.key, column: column.name }, () => moved(found.key, column.name));
+      const now = await moveTask(await openSession(io), ref, options.to);
+      print(now, () => moved(now.key, now.column));
     });
 
   task
@@ -238,7 +170,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .description("Mueve una tarea a la primera columna de hechas de su tablero")
     .argument("<tarea>", REF)
     .action(async (ref: string) => {
-      const { session, found } = await editable(io, ref);
+      const { session, found } = await editable(await openSession(io), ref);
       if (found.column?.category === "done") {
         print({ key: found.key, column: found.column.name }, () => NOTHING);
         return;
@@ -264,39 +196,8 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .requiredOption("--board <tablero>", "tablero de destino")
     .option("--column <columna>", "columna; por defecto, la equivalente a la suya")
     .action(async (ref: string, options: { board: string; column?: string }) => {
-      const { session, found } = await editable(io, ref);
-      if (found.parent !== null) throw fromReason("subtask_follows_parent");
-      const { projects } = await session.read((api) =>
-        api.tasks.destinations.query({ taskId: found.taskId }),
-      );
-      const board = pick(
-        projects.flatMap(({ name, boards }) => boards.map((to) => ({ ...to, project: name }))),
-        options.board,
-        "el tablero",
-        ({ boardId, slug, name, project }) => ({
-          id: boardId,
-          slug,
-          name,
-          full: `${project}/${name}`,
-        }),
-        { list: true },
-      );
-      const chosen =
-        options.column === undefined
-          ? {}
-          : {
-              columnId: columnBy(board.columns, options.column, (column) => column.columnId)
-                .columnId,
-            };
-      // Sin --column, la equivalente la elige el servidor: la tarea pudo moverse entre medias.
-      const { columnId } = await session.write((api) =>
-        api.tasks.transfer.mutate({ taskId: found.taskId, boardId: board.boardId, ...chosen }),
-      );
-      const column = board.columns.find((item) => item.columnId === columnId)?.name ?? "";
-      print(
-        { key: found.key, board: board.name, column },
-        () => `✔ ${found.key} → ${plain(board.name)} · ${plain(column)}\n`,
-      );
+      const now = await transferTask(await openSession(io), ref, options);
+      print(now, () => `✔ ${now.key} → ${plain(now.board)} · ${plain(now.column)}\n`);
     });
 
   for (const [name, description] of [
@@ -309,22 +210,14 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
       .argument("<tarea>", REF)
       .argument("<@persona>", "su nombre de usuario")
       .action(async (ref: string, handle: string) => {
-        const { session, found } = await editable(io, ref);
-        const person = personBy(name === "assign" ? found.options.people : found.assignees, handle);
-        const { changed } = await session.write((api) =>
-          api.tasks.setAssignees.mutate({
-            taskId: found.taskId,
-            add: name === "assign" ? [person.userId] : [],
-            remove: name === "assign" ? [] : [person.userId],
-          }),
-        );
-        const now = found.assignees
-          .map(({ handle: other }) => other)
-          .filter((other) => other !== person.handle)
-          .concat(name === "assign" ? [person.handle] : []);
-        print({ key: found.key, changed, assignees: now }, () =>
-          changed
-            ? `✔ ${found.key}: ${now.length === 0 ? "sin asignar" : now.map((other) => `@${plain(other)}`).join(" ")}\n`
+        const now = await assignTask(await openSession(io), ref, {
+          add: name === "assign" ? [handle] : [],
+          remove: name === "assign" ? [] : [handle],
+        });
+        const { key, assignees } = now;
+        print(now, () =>
+          now.changed
+            ? `✔ ${key}: ${assignees.length === 0 ? "sin asignar" : assignees.map((other) => `@${plain(other)}`).join(" ")}\n`
             : NOTHING,
         );
       });
@@ -340,17 +233,11 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
       if (options.add.length + options.remove.length === 0) {
         throw new CliError(EXIT.usage, "Di qué tag, con --add o --remove.", "no_changes");
       }
-      const { session, found } = await editable(io, ref);
-      const { taskId } = found;
-      const gone = options.remove.map((name) => tagBy(found.tags, name));
-      await addTags(session, taskId, found.options.tags, options.add);
-      for (const { tagId } of gone) {
-        await session.write((api) => api.tasks.removeTag.mutate({ taskId, tagId }));
-      }
-      const tags = (await getTask(session, ref)).tags.map((tag) => tag.name);
+      const now = await tagTask(await openSession(io), ref, options);
       print(
-        { key: found.key, tags },
-        () => `✔ ${found.key}: ${tags.length === 0 ? "sin tags" : tags.map(plain).join(", ")}\n`,
+        now,
+        () =>
+          `✔ ${now.key}: ${now.tags.length === 0 ? "sin tags" : now.tags.map(plain).join(", ")}\n`,
       );
     });
 
@@ -359,15 +246,8 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .description("Envía una tarea, con sus subtareas, a la papelera")
     .argument("<tarea>", REF)
     .action(async (ref: string) => {
-      const session = await sessionFor(io, ref);
-      const { subtasks } = await session.write(
-        (api) => api.tasks.trash.mutate({ taskId: ref }),
-        noTask(ref),
-      );
-      print(
-        { trashed: true, subtasks },
-        () => `✔ ${plain(ref)} está en la papelera${withSubtasks(subtasks)}\n`,
-      );
+      const gone = await trashTask(await openSession(io), ref);
+      print(gone, () => `✔ ${plain(ref)} está en la papelera${withSubtasks(gone.subtasks)}\n`);
     });
 
   task
@@ -375,15 +255,8 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .description("Saca una tarea de la papelera")
     .argument("<tarea>", REF)
     .action(async (ref: string) => {
-      const session = await sessionFor(io, ref);
-      const { subtasks } = await session.write(
-        (api) => api.tasks.restore.mutate({ taskId: ref }),
-        noTask(ref),
-      );
-      print(
-        { restored: true, subtasks },
-        () => `✔ ${plain(ref)} vuelve a su tablero${withSubtasks(subtasks)}\n`,
-      );
+      const back = await restoreTask(await openSession(io), ref);
+      print(back, () => `✔ ${plain(ref)} vuelve a su tablero${withSubtasks(back.subtasks)}\n`);
     });
 }
 
@@ -393,51 +266,6 @@ const dayIn = (instant: string, timeZone: string) =>
 const moved = (key: string, column: string) => `✔ ${key} → ${plain(column)}\n`;
 const withSubtasks = (count: number) =>
   count === 0 ? "" : count === 1 ? " con su subtarea" : ` con sus ${count} subtareas`;
-
-const tagBy = (tags: readonly { tagId: string; name: string }[], name: string) =>
-  pick(tags, name, "el tag", (tag) => ({ id: tag.tagId, name: tag.name }));
-
-/** Pone los tags que se llaman así, o los crea, como al escribirlos en la web. */
-async function addTags(
-  session: Session,
-  taskId: string,
-  visible: Known["tags"],
-  names: readonly string[],
-): Promise<void> {
-  const tags = [...visible];
-  for (const name of names) {
-    // Un id que no está no es el nombre de uno nuevo.
-    let tag = isId(name)
-      ? tagBy(tags, name)
-      : tags.find((known) => same(known.name) === same(name));
-    if (tag === undefined) {
-      const workspaceId = await workspaceIdOf(session);
-      const { tagId } = await session.write((api) => api.tags.create.mutate({ workspaceId, name }));
-      tag = { tagId, name };
-      tags.push(tag);
-    }
-    const { tagId } = tag;
-    await session.write((api) => api.tasks.addTag.mutate({ taskId, tagId }));
-  }
-}
-
-/** El tablero donde crear: el que se dice o, si no hay otro, el único. */
-async function boardFor(session: Session, typed: string | undefined): Promise<string> {
-  if (typed !== undefined && isId(typed)) return typed.trim();
-  const structure = await structureOf(session);
-  if (typed !== undefined) return boardBy(boardsOf(structure), typed).boardId;
-  const [only, ...others] = liveBoards(structure);
-  if (only === undefined || others.length > 0) {
-    throw new CliError(EXIT.usage, "Di en qué tablero, con --board.", "board_missing");
-  }
-  return only.boardId;
-}
-
-async function columnFor(session: Session, boardId: string, typed: string): Promise<string> {
-  if (isId(typed)) return typed.trim();
-  const { columns } = await session.read((api) => api.tasks.list.query({ boardId }));
-  return columnBy(columns, typed, ({ id }) => id).id;
-}
 
 function described(task: Omit<Task, "options">): string {
   const when = (date: string | null, time: string | null) =>

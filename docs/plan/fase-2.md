@@ -308,7 +308,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(mcp): ✨ servidor MCP por stdio con tools de lectura`
 
 #### F2-T16 · Tools de escritura y de foco
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** tools de escritura y de foco de F2, test que compara la lista de tools del servidor con la tabla del TRD. Incluye las de DP-22 (checklists completas y crear estructura). Ninguna de purga, archivo ni administración.
 - **Tests primero:** `mcp.scope.read-token-write-tools-error`, `adv.mcp.trash-not-destructive`, `adv.mcp.injection-roundtrip`, `mcp.tools-scope-table`.
 - **Commit:** `feat(mcp): ✨ tools de escritura y de foco con su scope`
@@ -377,7 +377,7 @@ prd: docs/PRD.md
 | 23 | Revisión de F2-T14 (P2): cada relectura de `board watch` hace tres llamadas (`workspaces.list`, `workspaces.structure`, `tasks.list`); con unas cuatro relecturas por segundo agota en unos 50 s la cuota de 600 por minuto del token (TRD §9) y muestra «Sin conexión» con el socket sano. | Caso en `board-watch.test.ts`: contar las llamadas de una ráfaga de eventos; traer los nombres de la cabecera con la lectura del tablero o releerlos aparte de los eventos de tarea. | F2-T17b |
 | 24 | Revisión de F2-T14c (P2): `repo.docs-links` da por usada una variable con que un comentario la nombre. | Buscar lecturas (`env.X`, `env["X"]`, `${X}`), no menciones. **Resuelto.** | F2-T14m |
 | 25 | Revisión de F2-T14c (P2): `repo.docs-links` no ve los enlaces con título ni los de referencia. | Reconocer los dos en el mismo test. **Resuelto.** | F2-T14m |
-| 26 | Revisión de F2-T14c (P2): F2-T16 pide las tools de DP-22 y la tabla del TRD §10 aún no las lista. | Añadir a la tabla sus nombres, scopes y total antes de escribir las tools. | F2-T16 |
+| 26 | Revisión de F2-T14c (P2): F2-T16 pide las tools de DP-22 y la tabla del TRD §10 aún no las lista. | Añadir a la tabla sus nombres, scopes y total antes de escribir las tools. **Resuelto.** | F2-T16 |
 | 27 | Revisión de F2-T14c (P2): `binaries.yml` adjunta a la release solo los ejecutables, sin el aviso de la licencia MIT. | Publicar `LICENSE` junto a los binarios. **Resuelto.** | F2-T14m |
 | 28 | Revisión de F2-T14c (P2): el commit propuesto de F2-T14g lleva 🩺, que `commit-msg` solo admite con `feat`. | Usar 🐛 al commitear esa tarea. | F2-T14g (resuelto) |
 | 29 | Revisión de F2-T14d (P2): agotado el cupo por IP, `/invitacion/<id>` cae en el error genérico al pintarse en vez de decir que se espere. | La página trata `TOO_MANY_REQUESTS` y lo dice; test contra la dirección de verdad. **Resuelto.** | F2-T14k |
@@ -434,10 +434,16 @@ prd: docs/PRD.md
 | 80 | Revisión de F2-T14r (P3): al pasar del menú de una columna al de otra con el de una tarjeta abierto, Esc cierra el de la tarjeta y no el último. | Que cuente qué menú está abierto, no solo si hay uno. | F2-T17c |
 | 81 | Revisión de F2-T14r (P3): si dos funciones de un archivo llaman igual a traductores distintos, `web.messages-used` da por usada una clave de cualquiera de los dos. | Mirar cada llamada con el traductor de su función. | F2-T17c |
 | 82 | Revisión de F2-T14r (P3): el E2E que cancela con la respuesta en camino mira el formulario antes de que la web la trate: pasaría aunque lo cerrara. | Esperar a que el botón vuelva a estar activo. | F2-T17c |
-| 83 | Revisión de F2-T15 (P2): una tool que no existe o unos argumentos que no valen los contesta el SDK: en inglés, sin las marcas y repitiendo el nombre que le dieron. | Comprobarlos aquí y contestar como los demás errores; caso con un nombre con marcas falsas. | F2-T16 |
-| 84 | Revisión de F2-T15 (P2): `limit` recorta al final: pedir una tarea lee antes todos los tableros, o todas las páginas de las asignadas. | Dejar de leer al llegar, con `total` en null si no se sabe. | F2-T16 |
-| 85 | Revisión de F2-T15 (P3): el `id` de una petición con un carácter invisible vuelve sin él, y el asistente no reconoce la respuesta. | Escaparlo al escribir el mensaje, sin quitarlo. | F2-T16 |
-| 86 | Revisión de F2-T15 (P3): el nombre del asistente va entero en una cabecera de cada petición; uno enorme haría que un proxy las rechazara todas. | Recortarlo también aquí. | F2-T16 |
+| 83 | Revisión de F2-T15 (P2): una tool que no existe o unos argumentos que no valen los contesta el SDK: en inglés, sin las marcas y repitiendo el nombre que le dieron. | Comprobarlos aquí y contestar como los demás errores; caso con un nombre con marcas falsas. **Resuelto.** | F2-T16 |
+| 84 | Revisión de F2-T15 (P2): `limit` recorta al final: pedir una tarea lee antes todos los tableros, o todas las páginas de las asignadas. | Dejar de leer al llegar, con `total` en null si no se sabe. **Resuelto.** | F2-T16 |
+| 85 | Revisión de F2-T15 (P3): el `id` de una petición con un carácter invisible vuelve sin él, y el asistente no reconoce la respuesta. | Escaparlo al escribir el mensaje, sin quitarlo. **Resuelto.** | F2-T16 |
+| 86 | Revisión de F2-T15 (P3): el nombre del asistente va entero en una cabecera de cada petición; uno enorme haría que un proxy las rechazara todas. | Recortarlo también aquí. **Resuelto.** | F2-T16 |
+| 87 | Revisión de F2-T16 (P2): `delete_checklist` cuenta los ítems antes de borrar: uno añadido entre medias se va sin `with_items`. Es la fila 42, que ahora llega también por MCP. | Mandar cuántos se vieron y comprobarlo al borrar, como en la terminal. | F2-T17b |
+| 88 | Revisión de F2-T16 (P2): un parámetro con el nombre mal escrito se descarta sin decirlo: con `expectedDescription`, la descripción se reescribe sin comprobar nada. | Rechazar los parámetros que la tool no tiene. | F2-T17b |
+| 89 | Revisión de F2-T16 (P2): `list_tasks` con `trashed` lee la papelera entera antes de recortar a `limit`. | Dejar de leer al llegar, como los demás listados. | F2-T17b |
+| 90 | Revisión de F2-T16 (P2): alguien que va a la vez en `add` y en `remove` sale en la respuesta como asignado, y la API lo ha quitado. | Que la respuesta siga a la API. | F2-T17b |
+| 91 | Revisión de F2-T16 (P2): `pomodoro_stop` se anuncia como no destructiva, y con `discard` el tiempo de la sesión se pierde. | Anunciarla como destructiva. | F2-T17b |
+| 92 | Revisión de F2-T16 (P3): el máximo de `expected_description` es menor que el de core: una descripción con muchos emojis se lee pero no se puede editar con esa guarda. | Tomarlo de los límites de core. | F2-T17b |
 
 ---
 

@@ -9,6 +9,7 @@ import {
   RequestIdSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import type { Io } from "../io";
+import { json } from "../output";
 
 /** El mensaje más grande que se lee. Lo que una tool admite es mucho menos: esto solo cuida la memoria. */
 export const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
@@ -36,7 +37,8 @@ export class StdioTransport implements Transport {
   }
 
   async send(message: JSONRPCMessage): Promise<void> {
-    this.#io.out(`${JSON.stringify(message)}\n`);
+    // Lo que `guarded` quitaría va escapado: un `id` con esos caracteres vuelve tal como llegó.
+    this.#io.out(json(message, 0));
   }
 
   async close(): Promise<void> {
