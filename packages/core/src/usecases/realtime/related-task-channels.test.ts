@@ -16,6 +16,11 @@ afterAll(async () => {
   await db.close();
 });
 
+/** Los canales abiertos solo se miran al archivar o desarchivar un proyecto. */
+const unused = (): never => {
+  throw new Error("este evento no necesita los canales abiertos");
+};
+
 const eventOf = (type: string, taskId: string | null): StoredEvent =>
   ({
     id: "0190a000-0000-7000-8000-0000000000e2",
@@ -35,23 +40,25 @@ const eventOf = (type: string, taskId: string | null): StoredEvent =>
 test("al enviar, restaurar o transferir una tarea, los canales de sus subtareas", async () => {
   const { portada, boceto, texto } = world.work.tasks;
   for (const type of ["task.trashed", "task.restored", "task.transferred"]) {
-    expect(await relatedTaskChannels(db, { event: eventOf(type, portada.id), open: [] })).toEqual([
-      `task:${boceto.id}`,
-    ]);
-    expect(await relatedTaskChannels(db, { event: eventOf(type, texto.id), open: [] })).toEqual([]);
+    expect(
+      await relatedTaskChannels(db, { event: eventOf(type, portada.id), open: unused }),
+    ).toEqual([`task:${boceto.id}`]);
+    expect(await relatedTaskChannels(db, { event: eventOf(type, texto.id), open: unused })).toEqual(
+      [],
+    );
   }
   // Lo que solo cambia al padre no las alcanza.
   expect(
-    await relatedTaskChannels(db, { event: eventOf("task.updated", portada.id), open: [] }),
+    await relatedTaskChannels(db, { event: eventOf("task.updated", portada.id), open: unused }),
   ).toEqual([]);
   expect(
-    await relatedTaskChannels(db, { event: eventOf("board.renamed", null), open: [] }),
+    await relatedTaskChannels(db, { event: eventOf("board.renamed", null), open: unused }),
   ).toEqual([]);
   // Cualquier cambio de una subtarea alcanza a su padre, que la muestra.
   for (const type of ["task.created", "task.updated", "task.trashed"]) {
-    expect(await relatedTaskChannels(db, { event: eventOf(type, boceto.id), open: [] })).toEqual([
-      `task:${portada.id}`,
-    ]);
+    expect(
+      await relatedTaskChannels(db, { event: eventOf(type, boceto.id), open: unused }),
+    ).toEqual([`task:${portada.id}`]);
   }
 });
 
@@ -59,14 +66,14 @@ test("ws.focus-private-to-owner: un foco terminado avisa a su tarea, y ningún o
   const { portada, boceto } = world.work.tasks;
   for (const { id } of [portada, boceto]) {
     expect(
-      await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", id), open: [] }),
+      await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", id), open: unused }),
     ).toEqual([`task:${id}`]);
     for (const type of ["pomodoro.started", "pomodoro.paused", "pomodoro.abandoned"]) {
-      expect(await relatedTaskChannels(db, { event: eventOf(type, id), open: [] })).toEqual([]);
+      expect(await relatedTaskChannels(db, { event: eventOf(type, id), open: unused })).toEqual([]);
     }
   }
   expect(
-    await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", null), open: [] }),
+    await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", null), open: unused }),
   ).toEqual([]);
 });
 
@@ -83,14 +90,14 @@ test("ws.archived-reaches-task: al archivar un proyecto, los canales abiertos de
   for (const type of ["project.archived", "project.unarchived"]) {
     const event = eventOf(type, null);
     // Ni la de otro proyecto, ni la que nadie mira.
-    expect((await relatedTaskChannels(db, { event, open })).toSorted()).toEqual(
+    expect((await relatedTaskChannels(db, { event, open: () => open })).toSorted()).toEqual(
       [`task:${portada.id}`, `task:${boceto.id}`].toSorted(),
     );
-    expect(await relatedTaskChannels(db, { event, open: [] })).toEqual([]);
+    expect(await relatedTaskChannels(db, { event, open: () => [] })).toEqual([]);
   }
-  expect(await relatedTaskChannels(db, { event: eventOf("project.renamed", null), open })).toEqual(
-    [],
-  );
+  expect(
+    await relatedTaskChannels(db, { event: eventOf("project.renamed", null), open: unused }),
+  ).toEqual([]);
 });
 
 test("ws.archived-reaches-task: quien solo tiene la tarea sabe que algo cambió, no el proyecto", async () => {

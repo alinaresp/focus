@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { addProject } from "../../../test/work";
 import { clearFocus, passMinutes, sessionsOf } from "../../../test/focus";
 import { session, token } from "../../../test/invitations";
-import { createPgTestDb, waitForBackend } from "../../../test/pg";
+import { createPgTestDb, waitForBackend, waitForBlockedBy } from "../../../test/pg";
 import { pgWorkspace } from "../../../test/pg-workspace";
 import { addBoard, addTask } from "../../../test/work";
 import { NotFound } from "../../errors";
@@ -241,8 +241,8 @@ test("adv.pomodoro.archived-project: si se transfiere a uno que se está archiva
       await transfer.execute(sql`UPDATE tasks SET board_id = ${target.boardId},
                                  column_id = ${target.columns.active} WHERE id = ${task.id}`);
     });
-    // Espera al archivado del proyecto al que ha ido a parar; sin mirarlo, habría acabado ya.
-    await Promise.race([starting.catch(() => undefined), waitForBackend(db, "transactionid")]);
+    // Lo para el archivado del proyecto al que ha ido a parar; sin mirarlo, habría acabado ya.
+    await Promise.race([starting.catch(() => undefined), waitForBlockedBy(db, archiving)]);
     expect(settled).toBe(false);
   });
   const failure = await starting.catch((error: unknown) => error);

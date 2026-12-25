@@ -53,7 +53,7 @@ export async function deliver(ctx: DeliveryContext, event: StoredEvent): Promise
     await recheck(ctx, affected === "everyone" ? ctx.hub.all() : ctx.hub.socketsOf(affected));
   }
 
-  const related = await relatedTaskChannels(ctx.db, { event, open: ctx.hub.openChannels() });
+  const related = await relatedTaskChannels(ctx.db, { event, open: ctx.hub.openChannels });
   const channels = [...eventChannels(event), ...related];
   for (const channel of channels) {
     // Decidir y enviar dentro de la misma época abierta de la compuerta; si se cerró mientras

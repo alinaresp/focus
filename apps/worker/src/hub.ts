@@ -3,7 +3,7 @@
 import type { ServerWebSocket } from "bun";
 import { CLOSE_CODES, type ServerMessage } from "@foco/core/realtime-protocol";
 import type { Scope } from "@foco/core";
-import type { SocketLimits } from "./limits";
+import { MAX_BUFFERED_BYTES, type SocketLimits } from "./limits";
 
 export interface SocketData {
   /** La sesión de su cookie o su token; `null` mientras espera el mensaje `auth`. */
@@ -57,8 +57,8 @@ export interface Hub {
   all(): Socket[];
   credentialIds(): string[];
   socketsOfCredential(credentialId: string): Socket[];
-  /** Envía si el socket sigue abierto y su credencial no ha caducado. Un cliente tan lento que Bun
-   * descarta el mensaje se corta: reconectará y recargará, en vez de quedarse sin él. */
+  /** Envía si el socket sigue abierto y su credencial no ha caducado. Un cliente tan lento que
+   * pasa del tope de lo que se le guarda se corta: reconectará y recargará. */
   send(ws: Socket, message: ServerMessage): boolean;
   /** Cierra con 4001 todos los sockets de una credencial revocada o caducada. */
   closeCredential(credentialId: string): void;
@@ -151,7 +151,9 @@ export function createHub(
         onExpired(ws);
         return false;
       }
-      if (ws.send(JSON.stringify(message)) === 0) {
+      // 0: Bun lo descartó. -1: lo guarda, porque el cliente no lee; el que cruza el tope también entra.
+      const sent = ws.send(JSON.stringify(message));
+      if (sent === 0 || (sent === -1 && ws.getBufferedAmount() > MAX_BUFFERED_BYTES)) {
         hub.remove(ws);
         // Sin mensaje de cierre: iría detrás de todo lo que no lee, y lo guardado seguiría ocupando.
         ws.terminate();

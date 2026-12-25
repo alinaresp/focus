@@ -363,6 +363,36 @@ test("ws.archived-reaches-task: al reconectar, que se archivó el proyecto de la
   expect(await replay("member", `task:${nomina.id}`, first)).toEqual(RESYNC);
 });
 
+test("ws.archived-reaches-task: lo que le pasó al proyecto antes de llegar la tarea no es suyo", async () => {
+  const { portada, boceto } = tasks();
+  const project = world.resources.project;
+  const since = await change(60, "Antes");
+  const before = await put(20, { type: "project.archived", projectId: project, payload: {} });
+  const moved = await put(15, {
+    type: "task.transferred",
+    projectId: project,
+    boardId: boards().tablero.boardId,
+    taskId: portada.id,
+    payload: {
+      title: "Portada",
+      fromBoardId: boards().interno.boardId,
+      fromProjectId: SPARE_RESOURCES.focProject,
+      columnId: boards().tablero.columns.active,
+      position: "a0",
+      subtasks: 1,
+    },
+  });
+  const after = await put(10, { type: "project.unarchived", projectId: project, payload: {} });
+  // Su subtarea llegó con ella.
+  for (const { id } of [portada, boceto]) {
+    const channel = `task:${id}`;
+    const late = await replay("member", channel, moved);
+    expect(ids(late), channel).toEqual([after]);
+    expect(await replay("member", channel, before), channel).toEqual(RESYNC);
+  }
+  expect(ids(await replay("member", `task:${portada.id}`, since))).toEqual([moved, after]);
+});
+
 test("un token sin `read`: lo que no puede recibir no llena el tope ni sirve de `since`", async () => {
   const me = world.people.outsider;
   const channel = `user:${me}`;

@@ -5,8 +5,8 @@ import { connect as connectTcp } from "node:net";
 import { issueToken } from "../../../packages/core/test/tokens";
 import { APP_URL, connect, open, setUp, until } from "../test/support";
 import { createHub, type Socket, type SocketData } from "./hub";
-import { newLimits } from "./limits";
-import { MAX_BUFFERED_BYTES, SOCKET_LIMITS } from "./worker";
+import { MAX_BUFFERED_BYTES, newLimits } from "./limits";
+import { SOCKET_LIMITS } from "./worker";
 
 let s: Awaited<ReturnType<typeof setUp>>;
 beforeAll(async () => {
@@ -103,14 +103,15 @@ test("ws.slow-reader-closed: a quien no lee se le guarda hasta el tope y se cort
     const message = { t: "error", code: "not_found", channel: "x".repeat(64 * 1024) } as const;
     let most = 0;
     let sent = 0;
-    // Los búferes del sistema se llevan los primeros megas.
+    // Los búferes del sistema se llevan los primeros megas. El que cruza el tope ya lo corta: uno que
+    // sigue abierto no guarda más.
     while (hub.send(ws, message) && sent < 1_000) {
       sent += 1;
       most = Math.max(most, ws.getBufferedAmount());
     }
     expect(sent).toBeLessThan(1_000);
     expect(most).toBeGreaterThan(0);
-    expect(most).toBeLessThanOrEqual(MAX_BUFFERED_BYTES + 128 * 1024);
+    expect(most).toBeLessThanOrEqual(MAX_BUFFERED_BYTES);
     expect(hub.has(ws)).toBe(false);
     // Sin esperar a que lea lo que tenía pendiente.
     await until(() => closed, 2_000);

@@ -85,7 +85,7 @@ export { liveCredentials, socketSession } from "./auth/sessions";
 export { eventForScopes } from "./realtime/scopes";
 export type { SocketSession } from "./auth/sessions";
 export { accessLossAccounts, eventChannels } from "./realtime/channels";
-export { createJobs, EVENT_PROCESS, FOCUS_COMPLETE } from "./jobs/queue";
+export { createJobs, EVENT_PROCESS, FOCUS_COMPLETE, QueueUnavailable } from "./jobs/queue";
 export type { EventProcessData, FocusCompleteData, Jobs, JobsOptions } from "./jobs/queue";
 export { checkHealth, HEALTH_TIMEOUT_MS, pingDb } from "./health";
 export type { HealthReport, HealthScope } from "./health";

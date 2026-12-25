@@ -278,9 +278,9 @@ prd: docs/PRD.md
 - **Commit:** `fix(core): 🐛 no iniciar foco en un proyecto que se archiva`
 
 #### F2-T14o · Fallos de toda la cola y tope exacto de los sockets
-- [ ] Hecha
-- **Hace:** las filas 36 y 37 de §4: si falla la cola entera, ningún evento gasta sus intentos ni se aparta, y `/health` lo enseña; y el socket que cruza el tope de memoria pendiente se corta en ese envío, no en el siguiente.
-- **Tests primero:** `outbox.shared-failure-not-quarantined`; `ws.slow-reader-closed` con un último mensaje que cruza el tope.
+- [x] Hecha
+- **Hace:** las filas 36, 37 y 68 a 70 de §4: si falla la cola entera, ningún evento gasta sus intentos ni se aparta, y `/health` lo enseña; el socket que cruza el tope de memoria pendiente se corta en ese envío, no en el siguiente; y al reconectar al canal de una tarea no llega lo que le pasó a su proyecto antes de que ella llegara.
+- **Tests primero:** `outbox.shared-failure-not-quarantined`; `ws.slow-reader-closed` con un último mensaje que cruza el tope; `ws.archived-reaches-task` con una tarea transferida después.
 - **Commit:** `fix(worker): 🐛 no apartar eventos si falla la cola entera`
 
 #### F2-T14p · Teclado en tableros grandes
@@ -381,8 +381,8 @@ prd: docs/PRD.md
 | 33 | Revisión de F2-T14f (P2): si la tarea se transfiere mientras empieza el foco, el proyecto de destino se mira sin bloquear, y un archivado en curso puede confirmarse antes: queda un foco ligado a una tarea de un proyecto archivado. | Volver a empezar con el proyecto de destino bloqueado (workspace → proyecto → tarea), y test. **Resuelto.** | F2-T14n |
 | 34 | Revisión de F2-T14f (P3): quien solo tiene un grant de tarea no recibe que su proyecto se archiva o se desarchiva, así que «Iniciar foco» sigue como estaba hasta volver a leer la tarea. | Avisar a la tarea (`task:`) sin nombrar el proyecto, como con el tiempo dedicado. **Resuelto.** | F2-T14n |
 | 35 | Revisión de F2-T14g (P2): la política de reintentos se aplica a los jobs nuevos; los que ya estuvieran en la cola antes de actualizar conservan la anterior (dos reintentos seguidos). | No hay ninguna instalación con jobs anteriores: el primer despliegue (F0-T22) ya crea las colas así. **Descartado.** | F2-T14g |
-| 36 | Revisión de F2-T14g (P2): si la cola rechaza todos los eventos (un permiso retirado, por ejemplo), cada uno gasta sus intentos y acaba apartado, y `/health` sigue en 200 porque los lotes se confirman. | Cuando falla todo un lote no cuenta como intento de cada evento, y la entrega se da por parada; test que rechaza todos y luego los acepta. | F2-T14o |
-| 37 | Revisión de F2-T14g (P2): Bun mira el tope de memoria de un socket antes de encolar; el mensaje que lo cruza se acepta, y el socket sigue abierto por encima hasta el siguiente envío. | Mirar lo pendiente tras enviar y cortar ahí; test con un último mensaje que cruza el tope. | F2-T14o |
+| 36 | Revisión de F2-T14g (P2): si la cola rechaza todos los eventos (un permiso retirado, por ejemplo), cada uno gasta sus intentos y acaba apartado, y `/health` sigue en 200 porque los lotes se confirman. | Cuando falla todo un lote no cuenta como intento de cada evento, y la entrega se da por parada; test que rechaza todos y luego los acepta. **Resuelto.** | F2-T14o |
+| 37 | Revisión de F2-T14g (P2): Bun mira el tope de memoria de un socket antes de encolar; el mensaje que lo cruza se acepta, y el socket sigue abierto por encima hasta el siguiente envío. | Mirar lo pendiente tras enviar y cortar ahí; test con un último mensaje que cruza el tope. **Resuelto.** | F2-T14o |
 | 38 | Revisión de F2-T14h (P2): con un servidor anterior, que no dice `hidden` por columna, `board show` y `board watch` pintarían «3 de NaN». | Nada: no hay ningún servidor desplegado ni binario publicado anterior a ese campo. | Descartado |
 | 39 | Revisión de F2-T14h (P2): en un tablero con más tareas de las que se enseñan, mover una al final de su columna con «Mover a» la saca de la lista, y el foco se pierde. | Llevar el foco a un control visible de la columna de destino; caso con un tablero recortado. | F2-T14p |
 | 40 | Revisión de F2-T14h (P2): Alt+↓ sobre la última tarjeta que se enseña no hace nada, aunque la columna siga. | Que el servidor resuelva la siguiente cuando la columna tiene tareas sin enseñar. | F2-T14p |
@@ -413,9 +413,11 @@ prd: docs/PRD.md
 | 65 | Revisión de F2-T14m (P2): con `--workers=2`, el reintento de un test vacía la base mientras otro corre. | Que el lanzador no admita más de uno, porque la base es común. | F2-T17b |
 | 66 | Revisión de F2-T14m (P2): con `core.commentChar=auto`, un mensaje sin ayuda de git cuya última línea empiece por `;` se da por comentado: el hook lo acepta y la CI no. | Tomar el carácter solo del texto de ayuda que escribe git, no de la última línea. | F2-T17b |
 | 67 | Revisión de F2-T14m (P3): `e2e-build.test.ts` lanza `bun run build` suelto, no el build que hace `scripts/e2e.ts`. | Una función común para los dos, y probarla. | F2-T17b |
-| 68 | Revisión de F2-T14n (P2): al reconectar al canal de una tarea, el archivado y desarchivado de su proyecto se reenvía aunque sea de antes de que la tarea llegara a él, y ese evento, que no pasó por el canal, vale como último recibido (TRD §8). | Contar solo los posteriores a su última transferencia; caso con una tarea transferida después. | F2-T14o |
-| 69 | Revisión de F2-T14n (P3): el test que transfiere a un proyecto que se está archivando puede ver aún la primera espera y soltar el archivado antes de tiempo: pasaría sin mirar el destino. | Esperar a que quien bloquea sea la transacción que archiva. | F2-T14o |
-| 70 | Revisión de F2-T14n (P3): por cada evento del outbox se copia la lista de canales abiertos, y solo hace falta al archivar o desarchivar un proyecto. | Que `core` la pida solo cuando la usa. | F2-T14o |
+| 68 | Revisión de F2-T14n (P2): al reconectar al canal de una tarea, el archivado y desarchivado de su proyecto se reenvía aunque sea de antes de que la tarea llegara a él, y ese evento, que no pasó por el canal, vale como último recibido (TRD §8). | Contar solo los posteriores a su última transferencia; caso con una tarea transferida después. **Resuelto.** | F2-T14o |
+| 69 | Revisión de F2-T14n (P3): el test que transfiere a un proyecto que se está archivando puede ver aún la primera espera y soltar el archivado antes de tiempo: pasaría sin mirar el destino. | Esperar a que quien bloquea sea la transacción que archiva. **Resuelto.** | F2-T14o |
+| 70 | Revisión de F2-T14n (P3): por cada evento del outbox se copia la lista de canales abiertos, y solo hace falta al archivar o desarchivar un proyecto. | Que `core` la pida solo cuando la usa. **Resuelto.** | F2-T14o |
+| 71 | Revisión de F2-T14o (P2): mover una tarea entre tableros del mismo proyecto también es una transferencia: al reconectar se callan los archivados y desarchivados anteriores, que sí pasaron por su canal, y con uno de ellos como último recibido se recarga. | Contar solo la transferencia que la trajo de otro proyecto; caso entre dos tableros del mismo. | F2-T17b |
+| 72 | Revisión de F2-T14o (P2): si una regla de la base descarta en silencio todos los jobs, la prueba de la cola da por bueno un envío sin id: los eventos gastan sus intentos y se apartan, y `/health` sigue en 200. | Exigir un id también en la prueba; caso con un trigger que descarta. | F2-T17b |
 
 ---
 

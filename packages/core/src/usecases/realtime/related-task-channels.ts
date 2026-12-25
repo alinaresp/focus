@@ -22,13 +22,13 @@ export const relatedTaskChannels = readUseCase(
     tx,
     input: {
       event: StoredEvent;
-      /** Los canales con alguien suscrito ahora. */
-      open: readonly string[];
+      /** Los canales con alguien suscrito ahora; se piden solo si hacen falta. */
+      open: () => readonly string[];
     },
   ): Promise<ChannelName[]> => {
     const { event, open } = input;
     if (changesProjectTasks(event)) {
-      const watched = open.filter((name) => parseChannel(name)?.kind === "task");
+      const watched = open().filter((name) => parseChannel(name)?.kind === "task");
       if (watched.length === 0) return [];
       const resources = await resolveChannels(tx, watched);
       return watched.filter((name) => {

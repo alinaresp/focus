@@ -3,7 +3,7 @@
 // un pool de una sola conexión se rechaza al arrancar, porque la entrega se atascaría.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
-import { connectDb, createLogger, OUTBOX_BATCH } from "@foco/core";
+import { connectDb, createLogger, OUTBOX_BATCH, QueueUnavailable } from "@foco/core";
 import { createPgTestDb } from "../../../packages/core/test/pg";
 import { APP_URL } from "../test/support";
 import { MIN_POOL_SIZE, startWorker, type Worker, type WorkerOptions } from "./worker";
@@ -132,6 +132,30 @@ test("ops.delivery-stall-detected: una pasada que avanza lote a lote no está pa
   } finally {
     release();
   }
+});
+
+test("outbox.shared-failure-not-quarantined: con la cola caída, 503 hasta que vuelve, y sale lo pendiente", async () => {
+  await db.execute(sql`DELETE FROM event_outbox`);
+  await backlog(2);
+  let up = false;
+  const url = start(db, {
+    sweepMs: 50,
+    stallMs: 300,
+    enqueue: () => (up ? Promise.resolve() : Promise.reject(new QueueUnavailable("cola caída"))),
+  });
+  const reaches = async (expected: number) => {
+    const deadline = Date.now() + 5_000;
+    while ((await fetch(url)).status !== expected && Date.now() < deadline) await Bun.sleep(20);
+    const response = await fetch(url);
+    expect(response.status).toBe(expected);
+    return (await response.json()) as unknown;
+  };
+  expect(await reaches(503)).toEqual({ status: "error", delivery: "stalled" });
+  const waiting = await db.execute(sql`SELECT attempts, retry_at FROM event_outbox`);
+  expect(waiting.rows).toEqual([1, 2].map(() => ({ attempts: 0, retry_at: null })));
+  up = true;
+  expect(await reaches(200)).toEqual({ status: "ok" });
+  expect((await db.execute(sql`SELECT 1 FROM event_outbox`)).rows).toEqual([]);
 });
 
 test("outbox.poison-event-quarantined: si la base falla al arrancar, lo apartado se prueba después", async () => {
