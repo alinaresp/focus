@@ -6,7 +6,7 @@ prd: docs/PRD.md
 
 # Plan F1 — Tareas y Kanban en tiempo real
 
-**Fase:** F1 · **Hitos:** 4 · **Estado:** no empezado · **Última actualización:** 2026-12-21
+**Fase:** F1 · **Hitos:** 4 · **Estado:** código hecho; faltan las pruebas del autor (teléfono real y persona externa, §9) · **Última actualización:** 2026-12-24
 
 **Fuente normativa:** [PRD](../PRD.md) [§4 Fases de entrega](../PRD.md#4-fases-de-entrega) (fila F1), [§5 Modelo de acceso](../PRD.md#5-modelo-de-acceso), [§7 Proyectos, carpetas y tableros](../PRD.md#7-proyectos-carpetas-y-tableros), [§8 Tareas](../PRD.md#8-tareas) ([§8.1](../PRD.md#81-contenido), [§8.2](../PRD.md#82-mover-y-transferir), [§8.3](../PRD.md#83-papelera)), [§9 Tiempo real](../PRD.md#9-tiempo-real), [§16 Clientes y paridad](../PRD.md#16-clientes-y-paridad) (columna web), [§19.1 Criterios de éxito](../PRD.md#191-criterios-de-éxito) (C1, C4 y C5), [§22 Checklist de salida](../PRD.md#22-checklist-de-salida) y [§23 Decisiones de producto](../PRD.md#23-decisiones-de-producto).
 
@@ -253,8 +253,8 @@ Ninguna hipótesis del [TRD §16](../TRD.md#16-hipótesis-por-verificar) se veri
 
 | # | Hallazgo | Cómo se verifica | Tarea |
 |---|---|---|---|
-| 1 | Revisión de F0-T04b: la vista de papelera necesita una entrada visible desde la navegación del workspace; si no, quien perdió el «Deshacer» y no recuerda la clave sigue sin llegar a ella (motivo de DP-18). | Entrada en la navegación del workspace en [FLUJO §11](../FLUJO.md#11-papelera) y un E2E que recupera una tarea sin conocer la URL ni la clave. | F1-T18b |
-| 2 | Revisión de F0-T07: el TRD §6 no define `project.write`, y `can()` hoy se lo da a un guest con grant `edit` de proyecto. PRD §5.2 le deja crear tareas, pero no tocar ajustes del proyecto. Hay que fijar qué acción exige crear una tarea y qué cubre `project.write` (anotarlo en TRD §6). | `can.guest-project-edit-grant-creates-tasks` y un caso de que el guest no cambia el proyecto. | F1-T04 |
+| 1 | Revisión de F0-T04b: la vista de papelera necesita una entrada visible desde la navegación del workspace; si no, quien perdió el «Deshacer» y no recuerda la clave sigue sin llegar a ella (motivo de DP-18). | Entrada en la navegación del workspace en [FLUJO §11](../FLUJO.md#11-papelera) y un E2E que recupera una tarea sin conocer la URL ni la clave. | F1-T18b (resuelto) |
+| 2 | Revisión de F0-T07: el TRD §6 no define `project.write`, y `can()` hoy se lo da a un guest con grant `edit` de proyecto. PRD §5.2 le deja crear tareas, pero no tocar ajustes del proyecto. Hay que fijar qué acción exige crear una tarea y qué cubre `project.write` (anotarlo en TRD §6). | `can.guest-project-edit-grant-creates-tasks` y un caso de que el guest no cambia el proyecto. | F1-T04 (resuelto) |
 | 3 | F1-T21: el [FLUJO §7](../FLUJO.md) dice que sin conexión las mutaciones se desactivan con explicación. Hoy sale «Reconectando…» y cada cambio que falla lo explica con «Reintentar», pero los controles siguen activos: desactivarlos cortaría a quien está escribiendo y dejaría la app en solo lectura si solo falla el tiempo real. | **Resuelto** (decisión del autor, 2026-12-23): los controles siguen activos y se cambia el FLUJO. | F1-T26 |
 | 4 | F1-T21: el FLUJO («Estados comunes») pide una hoja «Vuelve a entrar» que conserve la ruta y el borrador al caducar la sesión. Hoy el chip lo avisa sin tocar el borrador y su enlace conserva la ruta, pero al seguirlo el borrador se pierde. | **Resuelto**: `ui.sign-in-again-keeps-draft` (TRD D68). | F1-T26 |
 | 5 | F1-T21: el límite por IP de Better Auth cuenta los intentos seguidos y solo vuelve a cero tras 60 s sin ninguno. Los «10 por minuto» de entradas y altas ([TRD](../TRD.md), D19) pueden bloquear a una oficina con una sola IP sin que nadie pase de ese ritmo. | **Resuelto**: `auth.rate-limit-sign-in`, con 25 intentos a un ritmo menor que el límite (TRD D69). | F1-T26 |

@@ -1,6 +1,6 @@
 # TRD — Foco
 
-> **Estado:** especificación. No hay código todavía. Revisión 1, 2026-12-20.
+> **Estado:** especificación viva: describe lo construido y, marcado con su fase (F3, F4), lo que falta. Qué tarea está hecha, en los [planes](./plan/README.md). Última revisión, 2026-12-24.
 >
 > Implementa el [PRD](./PRD.md). Los términos son los del [glosario](../CONTEXT.md). Este documento es la **única fuente de versiones** del proyecto (sección 4) y de las decisiones técnicas (sección 15). Las reglas de código están en [ESTANDARES](./ESTANDARES.md), los tokens visuales en [DESIGN-SYSTEM](./DESIGN-SYSTEM.md) y las pruebas de ataque en [TESTING-ADVERSARIAL](./TESTING-ADVERSARIAL.md).
 
@@ -25,22 +25,24 @@ foco/
 │  │  ├─ src/app/           rutas y layouts; api/auth/[...all] monta Better Auth y api/trpc/[trpc] el router
 │  │  ├─ src/proxy.ts       protección de rutas (sin cookie de sesión → /entrar?volver=)
 │  │  ├─ src/server/        servicios del proceso: base, Better Auth, emails y API, en la primera petición
-│  │  ├─ src/components/    ui/ (shadcn y propios: botón, campo) y <área>/ (Foco: account/…)
+│  │  ├─ src/components/    ui/ (piezas comunes: botón, campo, aviso, modal) y <área>/ (board/, task/…)
 │  │  ├─ e2e/               Playwright contra el build (`bun run test:e2e`, D35)
 │  │  ├─ src/styles/        tokens.css: variables del sistema de diseño (desde F0)
 │  │  └─ messages/es.json   todos los textos de la interfaz (next-intl)
 │  └─ worker/               servicio Bun: WebSocket, listener de eventos, jobs
-│     ├─ realtime/          Bun.serve, canales, presencia
-│     ├─ listener.ts        LISTEN foco_events → reenvío y encolado
-│     └─ jobs/              notificaciones, automatizaciones, foco, recurrencias, purga
+│     ├─ src/worker.ts      Bun.serve, handshake y arranque de todo lo demás
+│     ├─ src/delivery.ts    outbox → recomprobar accesos → sockets
+│     ├─ src/hub.ts         sockets y suscripciones; presence.ts, la presencia
+│     ├─ src/jobs.ts        manejadores de pg-boss: hoy, foco; en F3 y F4, el resto
+│     └─ scripts/           copia de los adjuntos
 ├─ packages/
 │  ├─ core/                 dominio: esquema Drizzle, Zod, Better Auth, tokens, can(), casos de uso, eventos;
 │  │                        `@foco/core/account-forms`: esquemas de los formularios de cuenta, sin código de servidor
 │  ├─ api/                  router tRPC (procedimientos que llaman a core) y sus tipos
-│  ├─ cli/                  binario foco (commander + Ink) y foco mcp
+│  ├─ cli/                  binario foco (commander + Ink) y, desde F2-T15, foco mcp
 │  └─ email/                plantillas React Email
 ├─ docker/                  Dockerfiles: dev, web, worker
-├─ scripts/                 smoke-cli.sh, seed, restore.sh, check-contrast
+├─ scripts/                 CI, puerta de las tareas, comprobaciones, E2E y restore.sh
 ├─ compose.dev.yml          desarrollo: dev + postgres
 ├─ compose.coolify.yml      producción: migrate + web + worker
 ├─ bunfig.toml              [lint], [fmt], [test]
@@ -54,7 +56,7 @@ foco/
 | Pieza | Runtime | Cómo se construye | Cómo corre |
 |---|---|---|---|
 | Web | Node (LTS) | `bun run build` → `next build`, `output: 'standalone'` | `node apps/web/server.js` en imagen `node` slim |
-| Worker | Bun | `bun build --target=bun` a un solo archivo | `bun run dist/worker.js` (JIT, no AOT: el AOT fue más lento en caliente, S2) |
+| Worker | Bun | no se compila: la imagen lleva `apps/worker` y `packages/core` | `bun apps/worker/src/main.ts` (JIT, no AOT: el AOT fue más lento en caliente, S2) |
 | Migraciones | Bun | — | servicio de un solo uso `migrate` antes de web y worker |
 | CLI `foco` | binario nativo | `bun build --compile --aot` en CI, un job por sistema operativo (el AOT no compila para otro sistema, S1) | ejecutable sin runtime instalado |
 | Desarrollo | Node + Bun | `docker/dev.Dockerfile` | contenedor `dev` (uid 1000) junto a Postgres; todo comando corre dentro (pasos en el README) |
@@ -76,7 +78,7 @@ Versiones verificadas en npm el 2026-12-20 desde el contenedor de desarrollo. **
 | Validación | Zod | 4.6.x | Valibot | tRPC, formularios y SDK de MCP lo aceptan. |
 | Base de datos | PostgreSQL | 19 | — | Full-text, `LISTEN/NOTIFY`, JSONB, CTE recursivas; misma versión que PGlite (S5). |
 | ORM | Drizzle ORM + drizzle-kit, driver `pg` | 0.45.x / 0.31.x | Prisma 7, Kysely | Esquema en TypeScript dentro de `core`, SQL tipado, funciona con PGlite y con Bun (S2, S5). |
-| Fechas | `Temporal` nativo; `temporal-polyfill` solo en navegadores sin él | polyfill 1.0.x | date-fns, Luxon | Nativo en Node 26, Bun 1.5 y el binario AOT (S6). Safari/iOS aún no lo trae. |
+| Fechas | `Temporal` nativo, solo en el servidor, el worker y el CLI; el navegador recibe las fechas ya calculadas. `temporal-polyfill`, si algún día hace falta en él | — (polyfill 1.0.x) | date-fns, Luxon | Nativo en Node 26, Bun 1.5 y el binario AOT (S6). Safari/iOS aún no lo trae. |
 | Orden de tarjetas | `fractional-indexing` | 4.0.x | reindexar enteros | Mover una tarjeta escribe una sola fila. |
 
 ### API y datos en el cliente
@@ -85,7 +87,7 @@ Versiones verificadas en npm el 2026-12-20 desde el contenedor de desarrollo. **
 |---|---|---|---|---|
 | API tipada | tRPC | 11.37.x | oRPC | Tipos de extremo a extremo sin generar código; su cliente funciona dentro del binario AOT (S1); integración oficial con TanStack Query. |
 | Estado de servidor | TanStack Query (vía tRPC) | 5.108.x | SWR | Caché, invalidación por eventos y actualizaciones optimistas. |
-| Estado local | Zustand | 5.1.x | Context | Solo estado transversal (tablero activo, panel, sesión de foco). |
+| Estado local | Estado y contexto de React (D85) | (React) | Zustand | Lo transversal es poco: la sesión de foco, los avisos y la conexión. |
 | Estado en URL | `nuqs` | 2.10.x | parseo manual | Filtros y orden de la lista, tipados y compartibles. |
 
 ### Identidad y permisos
@@ -112,16 +114,17 @@ Versiones verificadas en npm el 2026-12-20 desde el contenedor de desarrollo. **
 | Necesidad | Elección | Versión | Alternativas | Por qué |
 |---|---|---|---|---|
 | Estilos | Tailwind CSS | 4.3.x | CSS Modules | Tokens como variables CSS; tema por clase. |
-| Componentes | shadcn/ui (Radix) | — (código copiado) | Mantine | Accesible por defecto, código propio. |
+| Componentes | Propios, sobre `<dialog>` y los controles nativos del navegador (D85) | — | shadcn/ui (Radix), Mantine | El navegador ya da foco, capa superior y teclado; menos código que mantener. |
 | Iconos | `lucide-react` | 1.94.x | Phosphor | SVG consistentes. |
 | Tema | `next-themes` | 0.4.x | propio | Evita el parpadeo del modo oscuro. |
 | Textos | `next-intl` con un solo idioma `es` | 4.17.x | react-i18next | Ningún texto en componentes (D14). |
 | Arrastre | `@atlaskit/pragmatic-drag-and-drop` + `-auto-scroll` | 4.0.x (auto-scroll 3.2.x) | dnd-kit | Arrastre nativo del navegador, táctil sin sensores propios (D13). |
 | Movimiento | CSS y Web Animations API del navegador, sin librería (D64, D65) | — | `motion` | Lo único que se anima al recolocar es `transform` en las tarjetas de un tablero. El resto son animaciones de CSS. |
 | Tablas | TanStack Table + TanStack Virtual | 9.3.x / 3.15.x | propia | Lista, campos personalizados y gantt virtualizados. |
-| Formularios | react-hook-form + `@hookform/resolvers` (Zod) | 7.94.x / 7.0.x | TanStack Form | Integración con shadcn y los esquemas de `core`. |
+| Formularios | react-hook-form + `@hookform/resolvers` (Zod) | 7.94.x / 7.0.x | TanStack Form | Mismos esquemas que `core`. |
 | Markdown | `react-markdown` + `remark-gfm` + `rehype-sanitize` | 10.1.x / 4.0.x / 6.0.x | Tiptap | Markdown plano según el PRD; sanitizado. |
-| Toasts y paleta | `sonner`, `cmdk` | 2.0.x / 1.1.x | — | Vienen con shadcn. |
+| Avisos | Propios (`components/ui/toast.tsx`, D85) | — | `sonner` | «Deshacer» y la región en vivo, a medida. |
+| Paleta de búsqueda (F3) | `cmdk` | 1.1.x | propia | Lista filtrable accesible. |
 | Gráficas | chart.js + `react-chartjs-2` | 4.6.x / 6.0.x | Recharts | Preferencia del autor; colores leídos de los tokens. |
 | Calendario (F4) | FullCalendar React | 7.2.x | react-big-calendar | Mes, semana y arrastre. |
 | Gantt (F4) | SVG propio | — | frappe-gantt | Control total del arrastre y del tiempo real. |
@@ -162,7 +165,7 @@ Versiones verificadas en npm el 2026-12-20 desde el contenedor de desarrollo. **
 | Secretos | gitleaks (binario verificado en la imagen `dev`, que usan los hooks y la CI) | 8.30.x | — | Detecta `foco_pat_` en commits y grabaciones. |
 | Vigilador de agentes | jq (paquete de Debian en la imagen `dev`; en el equipo, el del sistema) | 1.6 o posterior | `grep` sobre el JSON (se rompe con comillas escapadas); un script de Bun (arranca un contenedor en cada orden) | Lee la orden que recibe el hook (D82); en la imagen, para que la CI ejecute todos sus tests. |
 | Logs | pino | 10.4.x | winston | JSON estructurado; funciona en Bun. |
-| Errores | Sentry (opcional) | 11.28.x | — | Se activa con `SENTRY_DSN`. |
+| Errores | Los logs (D85) | — | Sentry 11.28.x | Un servicio externo más para una instancia de una persona; se decide si los logs no bastan. |
 | Despliegue | Coolify en el VPS, Docker Compose desde GitHub | — | Railway, Fly | Fijo por decisión del autor. |
 
 ## 5. Modelo de datos
@@ -381,7 +384,7 @@ Total: 26 tools en F2, 28 en F3 y 34 en F4. No existe tool ni comando de purga, 
   - `worker`: puerto 3001, `SERVICE_FQDN_WORKER_3001=/ws`, mismo volumen.
   - Postgres 19 como recurso gestionado de Coolify en la misma red.
 - **Enrutamiento:** el proxy de Coolify sirve `/` a la web y `/ws` al worker en el mismo dominio, con TLS automático. Plan B si el proxy recorta el prefijo: `WS_PATH=/` en el worker, o un subdominio `ws.` con cookies compartidas de Better Auth.
-- **Salud:** Coolify vigila `GET /api/health?scope=self` en la web (web y base) y `GET /health` en el worker, y reinicia el que falle. `GET /api/health` agrega ambos (200 con todo arriba, 503 si falla la base o el worker; al worker lo llama en `WORKER_URL`) para el smoke y el README. `/health` del worker solo mira la base: la conexión `LISTEN` se recupera sola. Así una caída del worker no marca la web como enferma (D18). La sonda de la base es un `SELECT 1` con `query_timeout` igual a su plazo (2 s): si la conexión no responde, el pool la descarta en vez de dejarla ocupada, y las sondas que llegan dentro del plazo comparten la misma.
+- **Salud:** Coolify vigila `GET /api/health?scope=self` en la web (web y base) y `GET /health` en el worker, y deja de mandar tráfico al que falle. `GET /api/health` agrega ambos (200 con todo arriba, 503 si falla la base o el worker; al worker lo llama en `WORKER_URL`) para el smoke y el README. `/health` del worker solo mira la base: la conexión `LISTEN` se recupera sola. Así una caída del worker no marca la web como enferma (D18). La sonda de la base es un `SELECT 1` con `query_timeout` igual a su plazo (2 s): si la conexión no responde, el pool la descarta en vez de dejarla ocupada, y las sondas que llegan dentro del plazo comparten la misma.
 - **Imágenes:** procesos con un usuario del sistema sin privilegios, límites de memoria en el compose y tope de heap acorde. La web se construye con Bun y se ejecuta en Node con la salida standalone; su entrada (`start.mjs`, empaquetada con Bun) valida las variables antes de cargar el servidor de Next, que abriría el puerto antes de `instrumentation`. El worker y `migrate` comparten imagen de Bun con solo las dependencias de producción del worker y sin peers opcionales. El build de Next consume mucha memoria en el VPS; en un VPS de 2 GB o menos, swap o build fuera del servidor.
 - **Copias:** en Coolify, copia diaria de Postgres con retención de 7 días y tarea programada diaria en el `worker` que empaqueta el volumen `attachments` en el volumen `attachment-backups` (retención de 7 días). `scripts/restore.sh` restaura ambas: la base en una transacción que solo se confirma si `pg_restore` leyó la copia entera, y los adjuntos extraídos aparte antes de sustituir los que hay. Procedimiento en el README.
 - **Variables de entorno:** la lista completa y su descripción están en el [README](../README.md#variables-de-entorno). Se validan al arrancar con Zod; si falta una, el proceso no abre el puerto y nombra la variable.
@@ -389,8 +392,8 @@ Total: 26 tools en F2, 28 en F3 y 34 en F4. No existe tool ni comando de purga, 
 ## 14. Observabilidad
 
 - Logs JSON con pino en web, worker y migraciones: `requestId`, `userId`, `via`, `actor_client`, duración. Nunca tokens, cookies ni la cabecera `Authorization`.
-- `/api/health` informa: base, worker (listener, sockets, jobs pendientes, retraso del listener, schedules activos) y espacio libre del volumen.
-- Sentry opcional en web y worker.
+- `/api/health` dice qué parte falla, sin detalles: `status`, `db` y, sin `scope=self`, `worker` (§13).
+- Sin servicio externo de errores (D85).
 
 ## 15. Decisiones
 
@@ -415,7 +418,7 @@ Cada decisión, en una línea de contexto y su porqué. Cambiar una decisión es
 | D15 | `Temporal` nativo; polyfill solo en navegadores sin él. | Nativo en Node 26, Bun 1.5 y el binario (S6). | Polyfill también en servidor. |
 | D16 | `bun lint` y `bun fmt`. | Cubren accesibilidad, hooks, Next, texto literal en JSX y formato (S4). | Biome. |
 | D17 | `bun test` con PGlite (Postgres 19) y, para el worker, Postgres real con una base efímera por archivo (D29). | Misma versión de Postgres en tests y producción (S5). | Vitest. |
-| D18 | Salud separada de web y worker. | Que la caída del worker no reinicie la web. | — |
+| D18 | Salud separada de web y worker. | Que la caída del worker no saque la web de servicio. | — |
 | D19 | Límite de tasa en memoria por proceso: el de Better Auth por IP en autenticación y `rate-limiter-flexible` por email (inicio de sesión), sesión, token, IP y socket. | Un proceso por servicio. | Valkey (D1). |
 | D20 | Exactamente un owner, con transferencia; índice único parcial. Quitar al owner, cambiar su rol o que abandone el workspace se rechaza: el único camino es la transferencia. | Decisión del autor; el índice impide dos owners y el trigger diferido `member_owner_required` impide cero (F0-T11); los casos de uso impiden cero (2026-12-21). | — |
 | D21 | Las mutaciones de identidad del dominio (crear, borrar y transferir workspaces; invitar, aceptar, cancelar; quitar miembros y cambiar roles) son transacciones de `core` que escriben en las tablas de Better Auth y emiten su evento; no usan `auth.api`. | Con `auth.api` (H2) la escritura se confirmaba en otra conexión, sin su evento; el diseño anterior en dos pasos con reconciliación tampoco lo resolvía (2026-12-21). | Dos pasos con fallo seguro y reconciliación. |
@@ -482,6 +485,7 @@ Cada decisión, en una línea de contexto y su porqué. Cambiar una decisión es
 | D82 | Orquestación del plan (F2-T12b, 2026-12-24): un workflow de Claude Code en el repo lleva cada tarea por el ciclo del plan con dos agentes, uno que lee (Haiku) y otro que escribe (Sonnet), en serie y con instancias distintas para los tests y para el código. Lo que decide si se commitea o se sube es `scripts/task.sh`, que compara el contenido del árbol con el que pasó las comprobaciones y Codex. Un hook sin modelo vigila las órdenes de los agentes, y las lecciones van en un solo archivo corto que solo lee el lector. | Un agente puede dar por bueno lo que no ha pasado; un script, no. Separar tests y código evita que el examen se ajuste a la respuesta. | GitHub Actions con Codex y Claude (necesita sus claves en un repo público y no hay `dev` ni base al lado); un solo agente que se revisa a sí mismo; confiar en las instrucciones, sin puerta; un agente que vigile a los demás (gasta tokens en cada paso y también se equivoca); la memoria propia de cada agente (no se comparte y da escritura al lector). |
 | D83 | Tablero en vivo en el CLI (F2-T13, 2026-12-24): `board watch` abre `<FOCO_URL>/ws` con el `WebSocket` de Bun, manda `auth` y se suscribe a `board:<id>` (§8); cada evento es solo la señal de volver a leer `tasks.list`. Dibuja cuando ya está al día (o sabe que no hay conexión), necesita una terminal (sin ella o con `--json` sale con 2) y sale con 0 con `q` o Ctrl+C, con 3 si el token deja de valer y con 5 si se pierde el acceso. El CLI solo sigue tras un foco el descanso que lo continúa: ninguna otra sesión se ha cerrado después de él. El aviso sin sonido lleva `silent` (en Windows, `<audio silent="true">`). La limpieza de la salida deja pasar el `CR LF` de un CSV. | El origen es el mismo que el de la API (§13), así que el token no va a otra dirección que la guardada (D79). Volver a leer aplica los permisos de hoy sin pintar nada del payload. | Una variable aparte para la dirección del socket (otro destino para el token); aplicar en local el contenido de cada evento; en desarrollo, con web y worker en puertos distintos, `board watch` no conecta sin un proxy delante. |
 | D84 | Binarios del CLI (F2-T14, 2026-12-24): `bun run cli:build` compila para el sistema actual y deja `dist/foco` (`.exe` en Windows), con AOT, sin leer `.env` ni `bunfig.toml` de la carpeta donde se lanza y con `react-devtools-core` fuera. `binaries.yml` lo compila y lo prueba en runners de Linux, macOS y Windows (cada uno el suyo) en los PR y al publicar una release. Cada runner pasa `check-secrets.sh` por su binario y por su texto (gitleaks se salta los ejecutables) antes de subirlo como artefacto, que en un repo público descarga cualquiera con sesión; para eso instala el gitleaks de la versión de `dev`, verificado contra sus sumas. Solo el job que adjunta tiene `contents: write`, necesita los tres en verde y los vuelve a analizar. En `board watch`, los nombres de la cabecera se releen con el tablero, y «Sin conexión» sigue puesto hasta que una lectura posterior a la suscripción o al fallo sale bien; en la cuenta atrás, la respuesta de una pausa o reanudación más antigua que lo ya leído no se dibuja. | El AOT no compila para otro sistema y macOS y Windows no salen de Docker: los runners son la única excepción a «todo en Docker», también para analizar su binario (el job que adjunta lo hace en `dev`). | `--compile` sin AOT o Node SEA (D3); compilar cruzado; adjuntar sin analizar. |
+| D85 | Dependencias que no hicieron falta (F2-T14c, 2026-12-24): la web usa componentes y avisos propios sobre `<dialog>` y los controles nativos, y estado de React, en lugar de shadcn/ui, `sonner` y Zustand. Se retira Sentry: `SENTRY_DSN` se validaba al arrancar y ninguna línea lo leía. | La tabla de §4 debe decir lo que hay, y una variable que no hace nada engaña a quien despliega. | Cada una se añade con su fila en §4 cuando algo la necesite; Sentry, si los logs no bastan para entender un fallo en producción. |
 
 ## 16. Hipótesis por verificar
 

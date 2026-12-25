@@ -36,7 +36,7 @@ ok() { echo "ok: $*"; }
 
 # Variables de una instalación de prueba; el secreto se genera en cada ejecución. Las opcionales,
 # sin heredar del shell: se prueban sus valores por defecto.
-unset WORKER_URL SERVICE_NAME_WORKER WS_PATH LOG_LEVEL SENTRY_DSN ATTACHMENTS_QUOTA_MB RESEND_API_KEY
+unset WORKER_URL SERVICE_NAME_WORKER WS_PATH LOG_LEVEL ATTACHMENTS_QUOTA_MB RESEND_API_KEY
 export DATABASE_URL="postgres://foco:foco@postgres:5432/foco"
 export APP_URL="http://localhost:${web_port}"
 BETTER_AUTH_SECRET="$(head -c 48 /dev/urandom | base64 | tr -d '\n')"

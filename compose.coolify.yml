@@ -35,7 +35,6 @@ services:
       ATTACHMENTS_DIR: /data/attachments
       ATTACHMENTS_QUOTA_MB: ${ATTACHMENTS_QUOTA_MB:-2048}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      SENTRY_DSN: ${SENTRY_DSN:-}
     volumes:
       - attachments:/data/attachments
     depends_on:
@@ -72,7 +71,6 @@ services:
       WS_PATH: ${WS_PATH:-/ws}
       ATTACHMENTS_DIR: /data/attachments
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      SENTRY_DSN: ${SENTRY_DSN:-}
     volumes:
       - attachments:/data/attachments
       # Copias de los adjuntos: la tarea programada de Coolify (README, Copias de seguridad).

@@ -8,7 +8,7 @@ prd: docs/PRD.md
 
 # Plan F2 — Foco, CLI y MCP
 
-**Fase:** F2 · **Hitos:** 4 · **Estado:** en curso · **Última actualización:** 2026-12-23
+**Fase:** F2 · **Hitos:** 4 · **Estado:** en curso · **Última actualización:** 2026-12-24
 
 **Fuente normativa:** [PRD](../PRD.md) [§4](../PRD.md#4-fases-de-entrega) (fila F2), [§5.7](../PRD.md#57-tokens-personales), [§6.5](../PRD.md#65-tokens-personales), [§8.1](../PRD.md#81-contenido) (tiempo dedicado), [§10](../PRD.md#10-foco), [§14](../PRD.md#14-cli-y-mcp), [§16](../PRD.md#16-clientes-y-paridad) y [§19.1](../PRD.md#191-criterios-de-éxito) (C2, C3 y C6).
 
@@ -203,7 +203,73 @@ prd: docs/PRD.md
 
 ### Hito 4 · Servidor MCP y cierre
 
-**Objetivo:** Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
+**Objetivo:** corregir lo que encontró la revisión del proyecto del 2026-12-24 (T14c–T14m); después, Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
+
+#### F2-T14c · Documentos al día, licencia y correcciones en el plan
+- [x] Hecha
+- **Hace:** lo que dejó la revisión de todo el proyecto del 2026-12-24. Corrige los documentos que decían algo falso (estado del TRD, el PRD, el README y los planes de F0 y F1; árbol del repo; build; salud; Sentry), publica la licencia MIT (DP-23), registra las decisiones DP-20 a DP-23 y reparte el resto en F2-T14d a F2-T14m. Retira `SENTRY_DSN`, que se validaba y no hacía nada (TRD D85).
+- **Tests primero:** `repo.docs-links` (`scripts/docs.test.ts`): ningún enlace interno roto y toda variable de `env.ts` está en el README, y al revés.
+- **Commit:** `docs(docs): 📝 poner los documentos al día y fijar la licencia MIT`
+
+#### F2-T14d · Invitaciones que no devuelven el acceso
+- [ ] Hecha
+- **Hace:** quitar a alguien, que se vaya o que deje de poder invitar cancela también las invitaciones pendientes que envió; la vista previa pública de una invitación tiene límite por IP; invitar y reenviar tienen un límite propio por cuenta, porque cada uno envía un email; un token solo crea tableros y carpetas en el workspace de su cabecera.
+- **Tests primero:** `adv.invite.removed-inviter-comes-back`, `adv.invite.preview-rate-limit`, `adv.invite.email-flood`, `adv.token.structure-other-workspace`.
+- **Commit:** `fix(core): 🔒️ cancelar las invitaciones de quien pierde el acceso`
+
+#### F2-T14e · Credenciales y sesiones
+- [ ] Hecha
+- **Hace:** restablecer la contraseña revoca los tokens personales y cierra sus sockets (DP-21); las filas 65 y 79 de [fase-0 §4](./fase-0.md#4-hallazgos-conocidos): `superseded` solo si la contraseña cambió de verdad, y activar un workspace mientras se borra no acaba en deadlock; se decide la fila 83; las sesiones caducadas y las verificaciones vencidas se borran solas.
+- **Tests primero:** `auth.password-reset-revokes-tokens`, `auth.reset-superseded-only-if-changed`, `race.activate-vs-delete-workspace`, `ops.expired-credentials-purged`.
+- **Commit:** `fix(core): 🔒️ revocar los tokens al restablecer la contraseña`
+
+#### F2-T14f · Foco privado
+- [ ] Hecha
+- **Hace:** los eventos `pomodoro.*` salen solo por `user:` de su dueño (DP-20); quien mira la tarea se entera de que cambió su tiempo dedicado sin saber de quién; no se inicia foco en una tarea de un proyecto archivado. TRD §7, §8 y §11 dicen lo mismo.
+- **Tests primero:** `ws.focus-private-to-owner`, `adv.pomodoro.archived-project`.
+- **Commit:** `fix(core): 🔒️ no revelar quién está en foco en una tarea`
+
+#### F2-T14g · Outbox, jobs y salud que no se atascan
+- [ ] Hecha
+- **Hace:** un evento que falla siempre se aparta tras varios intentos en vez de bloquear los siguientes; los jobs fallidos quedan en el log y reintentan con espera; las conexiones largas detectan un corte de red silencioso; un socket que no lee no acumula memoria sin límite y hay un tope de sockets por cuenta; `/health` del worker dice cuándo la entrega está parada.
+- **Tests primero:** `outbox.poison-event-quarantined`, `jobs.failure-logged`, `ops.delivery-stall-detected`, `ws.slow-reader-closed`, `ws.sockets-per-account`.
+- **Commit:** `fix(worker): 🩺 detectar y apartar lo que detiene la entrega`
+
+#### F2-T14h · Tableros grandes y ediciones a la vez
+- [ ] Hecha
+- **Hace:** un tablero con más de 1.000 tareas reparte el tope por columna y dice cuándo falta algo; borrar una columna mueve sus tareas con un número fijo de consultas; dos personas que editan campos distintos de una tarea no se pisan; se retiran las columnas de la base que nadie escribe.
+- **Tests primero:** `task.list-large-board`, `race.edit-different-fields`, tests de comportamiento de `columns.delete`.
+- **Commit:** `fix(core): 🐛 no perder columnas ni ediciones en tableros grandes`
+
+#### F2-T14i · Terminal completa
+- [ ] Hecha
+- **Hace:** DP-22 en el CLI: renombrar y borrar checklists e ítems, y crear carpetas y tableros; ver la papelera; `task list` dice cuándo está cortada también con `--json`; `board watch` se ajusta al alto; `| head` no acaba en error. TRD §10 lista lo mismo que el binario.
+- **Tests primero:** `cli.commands-table` (los comandos del binario coinciden con TRD §10), `adv.cli.closed-pipe`.
+- **Commit:** `feat(cli): ✨ checklists completas y crear carpetas y tableros`
+
+#### F2-T14j · Cuenta y salidas en la web
+- [ ] Hecha
+- **Hace:** `/ajustes/cuenta` ([FLUJO §1](../FLUJO.md#1-registro-y-verificación)) con nombre, handle, zona horaria, contraseña y sesiones abiertas; «Cerrar sesión» en el menú de la cuenta; «Nuevo workspace» en el selector; salida de «Compartido conmigo»; filas 78, 80 y 81 de [fase-0 §4](./fase-0.md#4-hallazgos-conocidos).
+- **Tests primero:** `web.sign-out-everywhere`, `web.account-settings` (E2E y axe), `web.switch-workspace-order`.
+- **Commit:** `feat(web): ✨ ajustes de cuenta y cerrar sesión desde el menú`
+
+#### F2-T14k · Errores, cargas y cabeceras de seguridad
+- [ ] Hecha
+- **Hace:** páginas propias de error, de «no existe» y de carga, en español y con salida; cabeceras de seguridad en todas las respuestas de la web (CSP con nonce, sin marcos ajenos, `nosniff`, `Referrer-Policy`, HSTS en producción).
+- **Tests primero:** `web.security-headers`, `web.error-pages` (E2E y axe).
+- **Commit:** `feat(web): 🥅 páginas de error propias y cabeceras de seguridad`
+
+#### F2-T14l · Organizar tableros y tags en la web
+- [ ] Hecha
+- **Hace:** mover un tablero de carpeta y renombrar tags desde la web; «Crear proyecto» en `/me` cuando no hay ninguno; el foco del teclado vuelve a su sitio al cerrar cada confirmación; se retiran los textos que nadie usa.
+- **Tests primero:** `a11y.focus-returns`, `web.messages-used`, tests de comportamiento y E2E de mover y renombrar.
+- **Commit:** `feat(web): 🚸 mover tableros de carpeta y renombrar tags`
+
+#### F2-T14m · Operación y dependencias
+- [ ] Hecha
+- **Hace:** el worker acepta el WebSocket con y sin el prefijo `/ws`, porque Coolify lo recorta por defecto; Dependabot y `bun audit` en la CI; trazas de Playwright al fallar; imágenes base fijadas por digest; filas 11, 12, 53 y 56 de [fase-0 §4](./fase-0.md#4-hallazgos-conocidos). El README dice qué hace de verdad Coolify con un contenedor enfermo, cómo llevar las copias fuera del servidor y cómo pasa `develop` a `main` con las ramas protegidas.
+- **Tests primero:** `infra.ws-prefix-stripped`, `repo.dependency-audit`, `scripts/check-commit-msg.test.ts`, `scripts/check-secrets.test.sh`.
+- **Commit:** `ci(infra): 👷 preparar el despliegue y vigilar las dependencias`
 
 #### F2-T15 · Servidor MCP y tools de lectura
 - [ ] Hecha
@@ -213,7 +279,7 @@ prd: docs/PRD.md
 
 #### F2-T16 · Tools de escritura y de foco
 - [ ] Hecha
-- **Hace:** tools de escritura y de foco de F2, test que compara la lista de tools del servidor con la tabla del TRD. 26 tools en F2; ninguna de purga, archivo ni administración.
+- **Hace:** tools de escritura y de foco de F2, test que compara la lista de tools del servidor con la tabla del TRD. Incluye las de DP-22 (checklists completas y crear estructura). Ninguna de purga, archivo ni administración.
 - **Tests primero:** `mcp.scope.read-token-write-tools-error`, `adv.mcp.trash-not-destructive`, `adv.mcp.injection-roundtrip`, `mcp.tools-scope-table`.
 - **Commit:** `feat(mcp): ✨ tools de escritura y de foco con su scope`
 
@@ -222,6 +288,12 @@ prd: docs/PRD.md
 - **Hace:** `scripts/smoke-cli.sh` en CI contra una instancia efímera con el binario compilado (C3) y test con el cliente del SDK de MCP contra `foco mcp` (C2). El smoke hace login, crea y mueve una tarea e inicia y detiene una sesión de foco sin navegador; el cliente MCP lista, crea y mueve tareas por clave; los logs del servidor nunca contienen el token.
 - **Tests primero:** `adv.cli.token-never-in-server-logs`.
 - **Commit:** `test(cli): ✅ smoke del binario y test del servidor MCP real en CI`
+
+#### F2-T17b · Puerta, vigilador y tablero en vivo
+- [ ] Hecha
+- **Hace:** las filas 7, 12, 13 y 18 a 23 de §4, que no caben en F2-T17: la puerta y el vigilador sobre copias congeladas o con su límite aceptado en TRD D82, los secretos en UTF-16LE y las lecturas de `board watch`. La hace la sesión principal: los agentes no cambian su puerta.
+- **Tests primero:** `repo.task-gate`, `repo.agent-guard`, `scripts/check-secrets.test.sh`, `board-watch.test.ts`.
+- **Commit:** `fix(repo): 🐛 cerrar los hallazgos de la puerta y de board watch`
 
 #### F2-T18 · Documentación del CLI y demo
 - [ ] Hecha
@@ -235,7 +307,7 @@ prd: docs/PRD.md
 - **Tests primero:** los que salgan de la sesión manual.
 - **Commit:** `test(mcp): ✅ cerrar F2 con criterios 2, 3 y 6 y el ataque manual`
 
-**Listo cuando:** T15–T19 marcadas; `mcp.tools-scope-table` coincide con [TRD §10](../TRD.md#10-cli-y-mcp); `scripts/smoke-cli.sh` y el test del MCP real pasan en CI; la checklist de §5 está completa.
+**Listo cuando:** T14c–T19 marcadas; `mcp.tools-scope-table` coincide con [TRD §10](../TRD.md#10-cli-y-mcp); `scripts/smoke-cli.sh` y el test del MCP real pasan en CI; la checklist de §5 está completa.
 
 ---
 
@@ -250,23 +322,28 @@ prd: docs/PRD.md
 | 4 | Revisión de F2-T12 (P2): una lectura de `focus.status` que ya viajaba puede llegar después de pausar o reanudar con un `serverNow` posterior y deshacer en pantalla el cambio. | Test que entrega la lectura vieja después de la pausa: se descarta. **Resuelto:** una lectura que se cruzó con un cambio pedido se descarta. | F2-T13 |
 | 5 | Revisión de F2-T12 (P3): con el sonido desactivado, el aviso de Windows puede sonar igual. | Caso en `notify.test.ts`: sin sonido, el aviso se pide en silencio. **Resuelto** (`silent`). | F2-T13 |
 | 6 | Revisión de F2-T12 (P3): `stats --csv` pierde los `CR` de los finales de línea al pasar por la limpieza de la salida. | Test que compara los finales de línea del CSV del CLI con los de `focus.export`. **Resuelto.** | F2-T13 |
-| 7 | Revisión de F2-T12b (P2): la puerta solo exige los E2E si cambia `apps/web`; un cambio en `packages/` que la web muestra depende de que el agente los ejecute. La CI los corre siempre antes de fusionar. | Medir cuánto tardan y decidir si `packages/api` y `packages/core` también los exigen, con su caso en `scripts/task.test.sh`. | F2-T17 |
+| 7 | Revisión de F2-T12b (P2): la puerta solo exige los E2E si cambia `apps/web`; un cambio en `packages/` que la web muestra depende de que el agente los ejecute. La CI los corre siempre antes de fusionar. | Medir cuánto tardan y decidir si `packages/api` y `packages/core` también los exigen, con su caso en `scripts/task.test.sh`. | F2-T17b |
 | 8 | Revisión de F2-T12b (P2): la imagen `dev` no lleva `jq`, así que la CI solo prueba que el vigilador falla cerrado; sus demás casos corren en el equipo. | Añadir `jq` a la imagen (con su fila en TRD §4) y que `repo.agent-guard` corra entero en la CI. **Resuelto.** | F2-T13b |
 | 9 | Revisión de F2-T12b (P2): el vigilador protege cualquier `.reviews/run/`, también si es una carpeta por encima del repo; en una copia que esté dentro de ella bloquea el trabajo normal. | Caso en `scripts/agent-guard.test.sh` desde una copia bajo `.reviews/run/`. **Resuelto.** | F2-T13b |
 | 10 | Revisión de F2-T12b (P2): `check` no ejecuta un test cuyo nombre lleve tildes, porque git escribe esa ruta entre comillas. | Caso en `scripts/task.test.sh` con `sesión.test.ts`; leer las rutas con `-z`. **Resuelto.** | F2-T13b |
 | 11 | Revisión de F2-T12b (P2): un import nuevo en un test que ya existía se da por bueno sin que lo mire otro agente, y puede cambiar sus mocks. | Caso en `scripts/task.test.sh`: solo un import añadido sale con 10. **Resuelto.** | F2-T13b |
-| 12 | Revisión de F2-T12b (P2): `check` y `e2e` corren sobre la carpeta viva; un cambio que se deshace antes de acabar no se detecta. | Ejecutarlos sobre una copia congelada, como la revisión, o aceptar el límite en TRD D82. | F2-T17 |
-| 13 | Revisión de F2-T12b (P2): si algo cambia el índice justo entre la última comparación y el commit, se avisa después de commitear. | Commitear con un índice propio y comprobarlo tras el formateador. | F2-T17 |
+| 12 | Revisión de F2-T12b (P2): `check` y `e2e` corren sobre la carpeta viva; un cambio que se deshace antes de acabar no se detecta. | Ejecutarlos sobre una copia congelada, como la revisión, o aceptar el límite en TRD D82. | F2-T17b |
+| 13 | Revisión de F2-T12b (P2): si algo cambia el índice justo entre la última comparación y el commit, se avisa después de commitear. | Commitear con un índice propio y comprobarlo tras el formateador. | F2-T17b |
 | 14 | Revisión de F2-T12b (P2): `pre-push` corre sobre la carpeta viva, no sobre el commit fijado que se sube. | Caso en `scripts/task.test.sh`: cambiar de rama durante `pre-push` detiene la subida. **Resuelto.** | F2-T13b |
 | 15 | Revisión de F2-T13 (P2): `board watch` da el tablero por al día con `subscribed` aunque la relectura que pidió un `resync` no haya terminado; si `tasks.list` sigue fallando con el socket sano, se ve lo viejo sin aviso (TRD D83). | Caso en `board-watch.test.ts`: `resync` con `tasks.list` fallando; no se quita «Sin conexión» ni se dibuja como al día hasta leer. **Resuelto.** | F2-T14 |
 | 16 | Revisión de F2-T13 (P2): la respuesta tardía de una pausa o reanudación puede pisar un estado más nuevo que ya trajo una lectura posterior (otro cliente reanudó). | Caso en `pomodoro.test.ts`: retener la respuesta de la pausa, reanudar desde otro cliente y leer; al llegar la respuesta, sigue reanudado. **Resuelto.** | F2-T14 |
 | 17 | Revisión de F2-T13 (P3): al renombrar el tablero o su proyecto, la cabecera de `board watch` conserva el nombre del arranque. | Caso en `board-watch.test.ts`: renombrar el tablero mientras se mira y comprobar la cabecera. **Resuelto** para el tablero; el proyecto, en la fila 21. | F2-T14 |
-| 18 | Revisión de F2-T13b (P2): un cambio que se hace y se deshace mientras corre `pre-push` no se detecta. | Con la fila 12: `pre-push` sobre una copia del commit que se sube, o aceptar el límite en TRD D82. | F2-T17 |
-| 19 | Revisión de F2-T13b (P2): en una copia dentro de `.reviews/run/`, el vigilador aún bloquea las órdenes de Bash que escriben con ruta absoluta. | Caso de Bash en `scripts/agent-guard.test.sh` desde esa copia. | F2-T17 |
-| 20 | Revisión de F2-T13b (P2): el test de `board watch` sin conexión espera 300 ms sin lecturas, no la lectura que provoca el evento; con mucha carga podría volver a fallar. | Esperar a una lectura que empiece después de recibir el evento. | F2-T17 |
-| 21 | Revisión de F2-T14 (P3): `board watch` no se entera de que se renombra el proyecto si no cambia nada más: `project.renamed` va al canal del proyecto y solo escucha el del tablero. | Caso en `board-watch.test.ts`: renombrar solo el proyecto y comprobar la cabecera. | F2-T17 |
-| 22 | Revisión de F2-T14 (P2): el análisis del texto de un artefacto solo conserva ASCII de un byte; un secreto en UTF-16LE dentro de un ejecutable (Windows) no se detectaría antes de subirlo (TRD D84). | Caso en `scripts/check-secrets.test.sh`: un PE con un token en UTF-16LE se detecta; extraer y analizar también las cadenas anchas. | F2-T17 |
-| 23 | Revisión de F2-T14 (P2): cada relectura de `board watch` hace tres llamadas (`workspaces.list`, `workspaces.structure`, `tasks.list`); con unas cuatro relecturas por segundo agota en unos 50 s la cuota de 600 por minuto del token (TRD §9) y muestra «Sin conexión» con el socket sano. | Caso en `board-watch.test.ts`: contar las llamadas de una ráfaga de eventos; traer los nombres de la cabecera con la lectura del tablero o releerlos aparte de los eventos de tarea. | F2-T17 |
+| 18 | Revisión de F2-T13b (P2): un cambio que se hace y se deshace mientras corre `pre-push` no se detecta. | Con la fila 12: `pre-push` sobre una copia del commit que se sube, o aceptar el límite en TRD D82. | F2-T17b |
+| 19 | Revisión de F2-T13b (P2): en una copia dentro de `.reviews/run/`, el vigilador aún bloquea las órdenes de Bash que escriben con ruta absoluta. | Caso de Bash en `scripts/agent-guard.test.sh` desde esa copia. | F2-T17b |
+| 20 | Revisión de F2-T13b (P2): el test de `board watch` sin conexión espera 300 ms sin lecturas, no la lectura que provoca el evento; con mucha carga podría volver a fallar. | Esperar a una lectura que empiece después de recibir el evento. | F2-T17b |
+| 21 | Revisión de F2-T14 (P3): `board watch` no se entera de que se renombra el proyecto si no cambia nada más: `project.renamed` va al canal del proyecto y solo escucha el del tablero. | Caso en `board-watch.test.ts`: renombrar solo el proyecto y comprobar la cabecera. | F2-T17b |
+| 22 | Revisión de F2-T14 (P2): el análisis del texto de un artefacto solo conserva ASCII de un byte; un secreto en UTF-16LE dentro de un ejecutable (Windows) no se detectaría antes de subirlo (TRD D84). | Caso en `scripts/check-secrets.test.sh`: un PE con un token en UTF-16LE se detecta; extraer y analizar también las cadenas anchas. | F2-T17b |
+| 23 | Revisión de F2-T14 (P2): cada relectura de `board watch` hace tres llamadas (`workspaces.list`, `workspaces.structure`, `tasks.list`); con unas cuatro relecturas por segundo agota en unos 50 s la cuota de 600 por minuto del token (TRD §9) y muestra «Sin conexión» con el socket sano. | Caso en `board-watch.test.ts`: contar las llamadas de una ráfaga de eventos; traer los nombres de la cabecera con la lectura del tablero o releerlos aparte de los eventos de tarea. | F2-T17b |
+| 24 | Revisión de F2-T14c (P2): `repo.docs-links` da por usada una variable con que un comentario la nombre. | Buscar lecturas (`env.X`, `env["X"]`, `${X}`), no menciones. | F2-T14m |
+| 25 | Revisión de F2-T14c (P2): `repo.docs-links` no ve los enlaces con título ni los de referencia. | Reconocer los dos en el mismo test. | F2-T14m |
+| 26 | Revisión de F2-T14c (P2): F2-T16 pide las tools de DP-22 y la tabla del TRD §10 aún no las lista. | Añadir a la tabla sus nombres, scopes y total antes de escribir las tools. | F2-T16 |
+| 27 | Revisión de F2-T14c (P2): `binaries.yml` adjunta a la release solo los ejecutables, sin el aviso de la licencia MIT. | Publicar `LICENSE` junto a los binarios. | F2-T14m |
+| 28 | Revisión de F2-T14c (P2): el commit propuesto de F2-T14g lleva 🩺, que `commit-msg` solo admite con `feat`. | Usar 🐛 al commitear esa tarea. | F2-T14g |
 
 ---
 
@@ -310,5 +387,6 @@ Se marca verificada en la tarea de cierre (F2-T19).
 | ID | Fecha | Documento y sección | Qué dice | Qué se hace | Por qué | Documento a corregir |
 |---|---|---|---|---|---|---|
 | DV-F2-01 | 2026-12-23 | Este plan, §0 y §1 | F2 empieza con F1 cerrada, su casilla marcada y `develop` fusionada a `main`. | F2 empieza desde `develop` con F1-T26 hecha y las pruebas del autor pendientes. | Decisión del autor: ver [DV-F1-01 y DV-F1-02](./fase-1.md#9-desvíos). | Ninguno: se cumple al hacerlas. |
+| DV-F2-02 | 2026-12-24 | [ESTANDARES §9](../ESTANDARES.md#ramas-y-pull-requests) | La rama de un hito se crea desde `develop`. | `fase-2/hito-4` sale de la punta de `fase-2/hito-3`. | El PR del hito 3 espera al autor y el hito 4 se apoya en su código. | Ninguno: al fusionar el hito 3, el 4 se rebasa sobre `develop`. |
 
 Los desvíos de esta fase se numeran `DV-F2-01`, `DV-F2-02`…
