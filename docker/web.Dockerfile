@@ -1,7 +1,10 @@
 # Imagen de producción de la web (TRD §13, D3): se instala y se construye con Bun y se ejecuta en
 # Node con la salida standalone de Next. Contexto: la raíz del repo (.dockerignore).
-FROM node:26-bookworm-slim AS build
-COPY --from=oven/bun:1.5 /usr/local/bin/bun /usr/local/bin/bun
+# Cada imagen, en su línea FROM y por digest: es donde Dependabot la ve (TRD D93).
+FROM oven/bun:1.5@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS bun
+
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src
 # Primero los manifiestos: la instalación se cachea mientras no cambien las dependencias.
 COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
@@ -20,7 +23,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run --filter @foco/web build \
  && bun build apps/web/src/standalone-start.ts --target=node --format=esm --outfile=start.mjs
 
-FROM node:26-bookworm-slim
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \

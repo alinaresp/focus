@@ -31,9 +31,26 @@ describe("handshake", () => {
   test("ws.upgrade-on-wrong-path-rejected: fuera de WS_PATH no hay socket", async () => {
     const { cookies } = await s.account("ana@foco.test");
     const headers = { origin: APP_URL, cookie: cookies.join("; ") };
-    for (const path of ["/", "/otra", "/ws/x", "/ws/", "/WS"]) {
+    for (const path of ["/otra", "/ws/x", "/ws/", "/WS", "/x/ws", "/health"]) {
       expect(await handshake(s.worker.port, path, headers)).toBe(404);
     }
+  });
+
+  // Coolify recorta por defecto el prefijo del dominio: `https://foco/ws` llega como `/`.
+  test("infra.ws-prefix-stripped: sin el prefijo entra igual, con las mismas comprobaciones", async () => {
+    const { cookies } = await s.account("fina@foco.test");
+    const cookie = cookies.join("; ");
+    for (const path of ["/", "/ws"]) {
+      expect(await handshake(s.worker.port, path, { origin: APP_URL, cookie })).toBe(101);
+      expect(await handshake(s.worker.port, path, { origin: "http://otro.test", cookie })).toBe(
+        403,
+      );
+      expect(await handshake(s.worker.port, path, { origin: APP_URL })).toBe(401);
+      // Sin pedir un socket no hay nada que ver.
+      expect((await fetch(`http://127.0.0.1:${s.worker.port}${path}`)).status).toBe(426);
+    }
+    const client = await connect(s.url.replace(/ws$/, ""), cookies);
+    client.close();
   });
 
   test("ws.cross-origin-upgrade-rejected: Origin ajeno o ausente", async () => {

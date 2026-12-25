@@ -5,7 +5,7 @@
 #
 #   scripts/ci.sh prepare     levanta dev y postgres e instala las dependencias
 #   scripts/ci.sh <comprobación>
-#     format · lint · typecheck · test · scripts · secrets · e2e · images
+#     format · lint · typecheck · test · scripts · secrets · audit · e2e · images
 #     commits                 valida cada mensaje entre CI_BASE y CI_HEAD (por defecto HEAD)
 #
 # Tests de este script: scripts/ci.test.sh (ci.blocks-on-failure).
@@ -41,6 +41,15 @@ case "$check" in
     dc bun run check-contrast
     ;;
   secrets) dc bash scripts/check-secrets.sh ;;
+  audit)
+    # Avisos altos o críticos que ya se miraron y no nos alcanzan, con su motivo. Se quitan al subir el
+    # paquete; uno nuevo se arregla o se añade aquí con el suyo.
+    ignored=(
+      GHSA-42h4-gpjh-8xhf # domutils removeSubsets(): html-to-text, que convierte nuestros emails, no la llama
+      GHSA-67qx-9g9r-35qr # domutils getFeed(): solo al leer canales RSS, que Foco no lee
+    )
+    dc bun audit --audit-level=high "${ignored[@]/#/--ignore=}"
+    ;;
   # CI=true dentro del contenedor: Playwright rechaza un test.only olvidado (forbidOnly).
   e2e) "${compose[@]}" --profile e2e run --build --rm -e CI=true e2e ;;
   # Las imágenes de producción y la restauración de ida y vuelta (ops.restore-roundtrip).
@@ -69,7 +78,7 @@ case "$check" in
     ' bash "$base" "$head"
     ;;
   *)
-    echo "uso: scripts/ci.sh prepare|format|lint|typecheck|test|scripts|secrets|e2e|images|commits" >&2
+    echo "uso: scripts/ci.sh prepare|format|lint|typecheck|test|scripts|secrets|audit|e2e|images|commits" >&2
     exit 2
     ;;
 esac

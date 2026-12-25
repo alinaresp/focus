@@ -8,11 +8,13 @@ repo="$(cd "$(dirname "$0")/.." && pwd -P)"   # ruta física, la misma que da re
 config="$repo/.gitleaks.toml"
 # Carpeta temporal fuera del clon: los fixtures llevan secretos sintéticos y, dentro, el análisis del
 # árbol de trabajo los encontraría (pasa si TMPDIR apunta a una carpeta del repo).
+# Su ruta absoluta: con un TMPDIR relativo, la que da mktemp deja de valer al cambiar de carpeta.
 work="$(mktemp -d)"
-case "$(cd "$work" && pwd -P)/" in
-  "$repo"/*) rm -rf "$work"; work="$(TMPDIR=/tmp mktemp -d)" ;;
+work="$(cd "$work" && pwd -P)"
+case "$work/" in
+  "$repo"/*) rm -rf "$work"; work="$(TMPDIR=/tmp mktemp -d)"; work="$(cd "$work" && pwd -P)" ;;
 esac
-case "$(cd "$work" && pwd -P)/" in
+case "$work/" in
   "$repo"/*) echo "FALLO: no hay carpeta temporal fuera del repo" >&2; rm -rf "$work"; exit 1 ;;
 esac
 trap 'rm -rf "$work"' EXIT

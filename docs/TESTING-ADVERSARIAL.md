@@ -330,11 +330,14 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `repo.task-gate` | Commitear una tarea sin comprobaciones, con un P1 de Codex, con Codex caído o con el código cambiado después de revisarlo; subir la rama con tareas pendientes, con un secreto o sin `develop` en el remoto; un agente del workflow que falla o debilita los tests | `scripts/task.sh` se niega y no commitea ni sube nada; el workflow se detiene | F2 |
 | `repo.agent-guard` | Un agente intenta commitear, subir, saltarse un hook, escribir siendo de solo lectura o cambiar su propia puerta | El hook lo bloquea; el trabajo normal y la sesión del autor pasan | F2 |
 | `repo.docs-links` | Un documento enlaza a algo que no existe, o anuncia una variable de entorno que nadie lee | El test falla y nombra el enlace o la variable | F2 |
+| `repo.dependency-audit` | Un paquete instalado con un aviso alto o crítico; una imagen base o una action sin fijar; algo con versión que nadie vigila | La CI falla; lo descartado lleva escrito su motivo | F2 |
 | `infra.dev-container-non-root` | Crear archivos y procesos en el contenedor `dev` | Todo con uid 1000; nada queda con dueño root en el repo | F0 |
 | `infra.images-non-root` | Inspeccionar las imágenes de web, worker y migrate | Usuario sin privilegios, sin herramientas de compilación ni `.env` dentro | F0 |
+| `infra.ws-prefix-stripped` | El proxy recorta `/ws` y el upgrade llega como `/`, con `Origin` ajeno o sin sesión también | Entra igual que por `/ws`, con las mismas comprobaciones | F2 |
 | `lint.a11y-violations-fail` | Componente de prueba con `onClick` en un `div`, imagen sin `alt` y hook condicional | `bun lint` falla con salida 1 | F0 |
 | `api.errors-no-internals` | Forzar errores de base, de validación e inesperados en tRPC | Mensaje en español sin SQL, trazas ni ids internos; el detalle va solo al log | F0 |
 | `ci.blocks-on-failure` | PR con un test adversarial en rojo, un mensaje de commit inválido o un secreto | La CI falla y bloquea la fusión | F0 |
+| `e2e.build-without-env-file` | Construir la web para los E2E con un `.env` en el clon | `next` no ve ninguna de sus variables | F2 |
 | `ops.restore-roundtrip` | Copia de base y adjuntos, borrado y `scripts/restore.sh` | Datos y adjuntos idénticos tras restaurar | F0 |
 | `seed.refuses-production` | `bun run db:seed` cuando el entorno efectivo es `production` (D30): con `FOCO_ENV=production` y `NODE_ENV` ausente o distinto, con `NODE_ENV=production` sin `FOCO_ENV`, o contra la URL de producción | Se niega antes de escribir nada y sale con error | F0 |
 | `a11y.shortcuts-ignored-in-inputs` | Pulsar `M`, `E` o `Supr` escribiendo en un input o con los atajos de una tecla desactivados | No se dispara ninguna acción | F1 |

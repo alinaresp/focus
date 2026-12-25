@@ -18,6 +18,17 @@ export function sql(statement: string): void {
   );
 }
 
+/** Deja la base como recién migrada, con la web y el worker en marcha. */
+export function emptyDatabase(): void {
+  sql(`
+    -- Los eventos no se vacían ni a mano (0009): aquí sí, sin sus triggers.
+    SET LOCAL session_replication_role = replica;
+    DO $$ BEGIN
+      EXECUTE (SELECT 'TRUNCATE ' || string_agg(format('%I.%I', schemaname, tablename), ', ')
+               FROM pg_tables WHERE schemaname = 'public');
+    END $$;`);
+}
+
 /** Quita la tabla de en medio mientras dura `run`. */
 export async function withoutTable(table: string, run: () => Promise<void>): Promise<void> {
   sql(`ALTER TABLE ${table} RENAME TO ${table}_fuera`);

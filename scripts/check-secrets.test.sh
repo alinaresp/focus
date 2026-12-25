@@ -169,6 +169,17 @@ if out="$(cd "$l" && bash scripts/check-secrets.sh 2>&1)"; then echo "FALLO: rep
 else grep -qE "leaks found: [1-9]" <<< "$out" && echo "ok: repo usado a través de un enlace" || { echo "FALLO: repo por enlace falló por otra razón" >&2; fails=$((fails + 1)); }; fi
 rm -rf "$r" "$l"
 
+# TMPDIR relativo y el script lanzado desde otra carpeta: la suya sigue siendo la misma al moverse.
+r="$(new_repo)"; echo hola > "$r/a.txt"; git -C "$r" add -A; git -C "$r" commit -qm base
+fuera="$(mktemp -d)"; mkdir "$fuera/tmp"
+if out="$(cd "$fuera" && TMPDIR=tmp bash "$r/scripts/check-secrets.sh" 2>&1)" && grep -q "sin secretos" <<< "$out"; then
+  echo "ok: TMPDIR relativo"
+else
+  echo "FALLO: con un TMPDIR relativo no termina el análisis" >&2; tail -n 3 <<< "$out" >&2; fails=$((fails + 1))
+fi
+if [ -n "$(ls -A "$fuera/tmp")" ]; then echo "FALLO: con un TMPDIR relativo no recoge lo suyo" >&2; fails=$((fails + 1)); fi
+rm -rf "$r" "$fuera"
+
 # Enlace versionado que apunta a un archivo ignorado con un secreto: se analiza el enlace, no el destino.
 r="$(new_repo)"; echo "x $(new_token)" > "$r/.secreto"; echo ".secreto" > "$r/.gitignore"
 ln -s .secreto "$r/enlace"; git -C "$r" add -A; git -C "$r" commit -qm base

@@ -91,7 +91,7 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | `bun run db:seed` | Cuenta demo y workspace `FOC` con ejemplos (se niega en producción o contra una base o web no locales) |
 | `bun run cli:build` | Binario `foco` para el sistema actual en `dist/foco` |
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
-| `scripts/ci.sh <comprobación>` | Una comprobación de la CI tal como la corre GitHub Actions, **desde el equipo** (necesita Docker): `prepare` primero; luego `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets`, `e2e`, `images` o `commits` (con `CI_BASE`) |
+| `scripts/ci.sh <comprobación>` | Una comprobación de la CI tal como la corre GitHub Actions, **desde el equipo** (necesita Docker): `prepare` primero; luego `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets`, `audit`, `e2e`, `images` o `commits` (con `CI_BASE`) |
 | `scripts/task.sh <paso> [tarea o rama]` | La puerta del [ciclo de una tarea](docs/plan/README.md#con-el-workflow), **desde el equipo**: `status`, `red`, `tests-changed`, `check`, `e2e`, `review`, `commit`, `allow-pr`, `pr`, `ci` y `stop`. Si sale con 75, sigue en marcha: se repite la misma orden |
 | `scripts/ci.test.sh` | Prueba la CI en un clon completo en `.ci-test/`, **desde el equipo**: todas pasan en limpio y cada una falla con un fallo plantado de su tipo (lento) |
 | `scripts/restore.test.sh` | `ops.restore-roundtrip`, **desde el equipo** (necesita Docker): copia la base y los adjuntos de una instalación de prueba, los cambia o los borra, y comprueba que `scripts/restore.sh` los deja idénticos a la copia; con una copia rota no cambia nada |
@@ -125,7 +125,7 @@ Lista única. Se validan al arrancar: si falta una obligatoria, el servicio no a
 | `RESEND_API_KEY` | web, worker | En producción | Sin ella en `development`, emails al buzón local; con `FOCO_ENV=test` se ignora y van siempre al buzón (TRD D32) |
 | `FOCO_SIGNUP_EMAILS` | web | Sí | Emails, separados por comas, que pueden registrarse sin invitación y crear workspaces |
 | `WORKER_PORT` | worker | No | Puerto del worker (3001) |
-| `WS_PATH` | worker | No | Prefijo del WebSocket (`/ws`); `/` si el proxy recorta el prefijo |
+| `WS_PATH` | worker | No | Ruta del WebSocket (`/ws`). El worker lo acepta además en `/`, que es como llega si el proxy recorta el prefijo |
 | `WORKER_URL` | web | No | URL interna del worker para la salud agregada de `/api/health` (`http://localhost:3001`; en Coolify, `http://worker:3001`) |
 | `WS_PUBLIC_URL` | web | No | URL del WebSocket que usa el navegador. Por defecto, `/ws` en el mismo origen (como en Coolify); en desarrollo, `ws://localhost:3001/ws`, porque web y worker escuchan en puertos distintos y Next no reenvía WebSockets |
 | `ATTACHMENTS_DIR` | web, worker | No | Directorio de adjuntos (`/data/attachments`). Los adjuntos llegan en F3; hasta entonces está vacío |
@@ -136,11 +136,21 @@ Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WOR
 
 ## Integración continua
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada PR y en cada push a `develop` y `main`. Tiene un job por comprobación: `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets` (historial completo), `e2e`, `images` (con la restauración de ida y vuelta) y, en los PR, `commits` (el mensaje de cada commit del PR). Cada job llama a `scripts/ci.sh` sobre el mismo contenedor `dev` que en local.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada PR y en cada push a `develop` y `main`. Tiene un job por comprobación: `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets` (historial completo), `audit` (los paquetes instalados contra los avisos de seguridad), `e2e`, `images` (con la restauración de ida y vuelta) y, en los PR, `commits` (el mensaje de cada commit del PR). Cada job llama a `scripts/ci.sh` sobre el mismo contenedor `dev` que en local. Si falla `e2e`, deja sus trazas en el artefacto `trazas-e2e`, que se abren con `playwright show-trace`.
 
-Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una regla para `develop` y otra para `main` con **Require status checks to pass**, **Require branches to be up to date before merging** (un PR se prueba contra la base actual, no contra la que tenía) y esos nueve checks y los tres `binario (…)` marcados como obligatorios.
+`audit` puede fallar sin que el PR tenga la culpa: basta con que se publique un aviso alto o crítico. Se arregla subiendo el paquete o, si no nos alcanza, añadiéndolo con su motivo a la lista de `scripts/ci.sh`. [Dependabot](.github/dependabot.yml) avisa una vez al mes de las versiones nuevas de paquetes, actions e imágenes base; sus PR no se fusionan: la subida se hace como una tarea más.
 
-[`.github/workflows/binaries.yml`](.github/workflows/binaries.yml) compila `foco` y prueba el binario en Linux, macOS y Windows, sin el contenedor `dev` ([TRD D84](docs/TRD.md#15-decisiones)), en cada PR y al publicar una release, a la que adjunta los tres después de buscar secretos en ellos.
+Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una regla para `develop` y otra para `main` con **Require status checks to pass**, **Require branches to be up to date before merging** (un PR se prueba contra la base actual, no contra la que tenía) y esos diez checks y los tres `binario (…)` marcados como obligatorios. Sin **Require a pull request before merging** en la de `main`, por lo que sigue.
+
+**De `develop` a `main`**, al cerrar una fase, no se pasa con un PR: «Rebase and merge» crea commits nuevos aunque baste un avance rápido, y las dos ramas dejarían de compartir historia. Se sube el mismo commit, con los checks de `develop` ya en verde:
+
+```sh
+git fetch origin && git push origin origin/develop:main
+```
+
+Según la documentación de GitHub, una rama protegida admite ese push si el commit ya tiene superados sus checks obligatorios, y uno omitido (`commits`, que solo corre en los PR) cuenta como superado. Está sin comprobar en este repo hasta el cierre de la primera fase.
+
+[`.github/workflows/binaries.yml`](.github/workflows/binaries.yml) compila `foco` y prueba el binario en Linux, macOS y Windows, sin el contenedor `dev` ([TRD D84](docs/TRD.md#15-decisiones)), en cada PR, en cada push a `develop` y al publicar una release, a la que adjunta los tres con la [licencia](LICENSE) después de buscar secretos en ellos.
 
 ## Despliegue en Coolify
 
@@ -148,16 +158,21 @@ Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una 
 2. Crea una aplicación **Docker Compose** desde el repositorio de GitHub, rama `main`, archivo `compose.coolify.yml`. El primer despliegue (F0-T22) se hace desde la rama del hito, porque `main` aún no tiene ese archivo; al cerrar F0 y fusionar a `main`, se cambia la rama a `main` y se vuelve a comprobar `/api/health`.
 3. En **Advanced › Docker compose › Predefined network**, activa **Connect to predefined network**: sin ella, la aplicación tiene su propia red y no alcanza el recurso Postgres. Coolify puede entonces poner prefijo a los nombres de los servicios; `WORKER_URL` usa `SERVICE_NAME_WORKER`, que Coolify define.
 4. Define las variables obligatorias de la tabla anterior en la aplicación.
-5. Asigna el dominio al servicio `web` (`/`) y el mismo dominio con `/ws` al servicio `worker`. Si el proxy recorta el prefijo, aplica el plan B del [TRD §13](docs/TRD.md#13-despliegue).
+5. Asigna el dominio al servicio `web` (`/`) y el mismo dominio con `/ws` al servicio `worker`. Coolify recorta el prefijo por defecto antes de pasar la petición; da igual, porque el worker acepta las dos formas ([TRD §13](docs/TRD.md#13-despliegue)).
 6. Activa el despliegue automático en cada push.
 7. Primer despliegue: el servicio `migrate` aplica las migraciones y termina; `web` y `worker` esperan a que termine bien (hipótesis H10 del TRD: comprobada en Docker Compose con `scripts/check-images.sh`; en Coolify se verifica en el primer despliegue, F0-T22). `migrate` lleva `exclude_from_hc`, que Coolify entiende y Docker Compose no: no cuenta para la salud de la aplicación.
 8. Comprueba `https://<dominio>/api/health`: debe responder 200 con base y worker activos.
 
-Coolify vigila `/api/health?scope=self` en la web y `/health` en el worker: a uno que falla deja de mandarle tráfico. Según su documentación no lo reinicia por eso; lo que reinicia solo un contenedor que termina es `restart: unless-stopped`.
+Coolify vigila `/api/health?scope=self` en la web y `/health` en el worker. Según su documentación, a un contenedor enfermo su proxy deja de mandarle tráfico: con un solo contenedor por servicio, quien entra ve «No available server» o un 404 del proxy hasta que se recupere. **Nadie lo reinicia por estar enfermo**: `restart: unless-stopped` solo actúa si el proceso termina. Si no se recupera solo, mira sus logs y reinícialo a mano en Coolify. Y cada despliegue corta el servicio unos segundos: Coolify no hace actualizaciones graduales con Docker Compose.
 
 ## Copias de seguridad
 
-Las dos copias quedan en el servidor; para tenerlas fuera de él, Coolify puede subir además la de la base a un S3.
+Las dos copias quedan en el servidor, así que si se pierde el servidor se pierden con él. Para tenerlas también fuera:
+
+- **La de la base:** crea en Coolify un almacenamiento compatible con S3 (**Storage › New storage**; el bucket ya tiene que existir) y, en la copia programada, **S3 storage › Enable S3** con ese destino. Tiene su propia retención, aparte de la local.
+- **La de adjuntos:** Coolify también copia fuera los volúmenes de una aplicación, pero su documentación no dice si vale para las de Docker Compose. Si no lo ofrece, tráela desde otro equipo con una tarea diaria: `rsync -a <servidor>:<ruta del volumen attachment-backups>/ <carpeta>/`.
+
+Cómo se hace cada una en el servidor:
 
 - **Base:** en el recurso Postgres, **Backups**: copia programada diaria (`0 3 * * *`) con **Days to keep** en 7. Coolify usa `pg_dump --format=custom` y deja el archivo bajo `/data/coolify/backups`; la ruta exacta de cada copia está en **Executions › Backup path**.
 - **Adjuntos:** después de la de la base (TRD D41), en la aplicación, **Scheduled Tasks**: tarea diaria (`30 3 * * *`) en el contenedor `worker` con el comando `apps/worker/scripts/backup-attachments.sh`. Borra las de más de 7 días y empaqueta el volumen `attachments` en `attachments-<inicio UTC>-<fin UTC>.tar.gz` dentro del volumen `attachment-backups`. En el servidor, `docker volume ls | grep attachment-backups` da el nombre del volumen y `docker volume inspect` su ruta.

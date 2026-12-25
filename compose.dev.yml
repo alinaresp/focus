@@ -22,7 +22,7 @@ services:
       postgres:
         condition: service_healthy
   postgres:
-    image: postgres:19
+    image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     # Marca de servidor de desarrollo: `bun run db:seed` solo escribe donde la encuentra (TRD D40).
     # cluster_name solo se fija al arrancar: ni una conexión ni ALTER DATABASE pueden ponerlo, y un
     # Postgres de producción no lo lleva, aunque se llegue a él por un túnel local.

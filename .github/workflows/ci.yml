@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [format, lint, typecheck, test, scripts, secrets, e2e, images]
+        check: [format, lint, typecheck, test, scripts, secrets, audit, e2e, images]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,6 +39,15 @@ jobs:
         run: scripts/ci.sh prepare
       - name: ${{ matrix.check }}
         run: scripts/ci.sh ${{ matrix.check }}
+      # Las trazas de los E2E que fallan, para verlas con `playwright show-trace`. Las puede descargar
+      # cualquiera con sesión: llevan cookies y enlaces, pero de cuentas de una base que ya no existe, y
+      # este job no recibe ningún secreto (scripts/binaries-workflow.test.ts).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && matrix.check == 'e2e'
+        with:
+          name: trazas-e2e
+          path: test-results/
+          retention-days: 7
 
   commits:
     name: commits

@@ -1,5 +1,7 @@
 // repo.docs-links: la documentación no enlaza a nada que no exista, y las variables de entorno que
 // describe el README son las que leen los servicios (packages/core/src/env.ts), ni más ni menos.
+//
+// Una variable cuenta como usada si el código la lee (`env.X`, `env["X"]`), no si la nombra.
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -31,15 +33,70 @@ function anchors(text: string): Set<string> {
   return ids;
 }
 
+/** A dónde enlaza un documento: enlaces con y sin título, y los de referencia por su definición. Una
+ * referencia sin definir se devuelve tal cual, entre corchetes. */
+function links(text: string): string[] {
+  const body = prose(text);
+  const inline = [
+    ...body.matchAll(/\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g),
+  ];
+  const definitions = new Map(
+    [...body.matchAll(/^ {0,3}\[([^\]\n]+)\]:\s*(?:<([^>\n]+)>|(\S+))/gm)].map(
+      ([, name, angled, plain]) => [name!.toLowerCase(), (angled ?? plain)!],
+    ),
+  );
+  const undefinedOnes = [...body.matchAll(/\[([^\]\n]+)\]\[([^\]\n]*)\]/g)]
+    .map(([, label, name]) => (name === "" ? label! : name!))
+    .filter((name) => !definitions.has(name.toLowerCase()))
+    .map((name) => `[${name}]`);
+  return [
+    ...inline.map(([, angled, plain]) => (angled ?? plain)!),
+    ...definitions.values(),
+    ...undefinedOnes,
+  ];
+}
+
+/** Las variables que valida `env.ts`. */
+async function validated(): Promise<string[]> {
+  const source = await Bun.file(join(repo, "packages/core/src/env.ts")).text();
+  const names = [...source.matchAll(/^\s+([A-Z][A-Z_]+): (?:fromEnv\(|emailList)/gm)];
+  // FOCO_ENV se resuelve aparte (TRD D30).
+  return [...new Set(names.map(([, name]) => name!)), "FOCO_ENV"];
+}
+
+/** Si el código lee la variable; nombrarla en un comentario o en un texto no es leerla. */
+const reads = (code: string, name: string) =>
+  new RegExp(`\\benv(?:\\.${name}\\b|\\["${name}"\\])`, "i").test(
+    code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1"),
+  );
+
 describe("repo.docs-links", () => {
+  test("ve los enlaces con título y los de referencia", () => {
+    const sample = [
+      'Uno [con título](a.md "Título"), [otro](<b c.md>) y [normal](d.md#x).',
+      "Por referencia: [texto][uno], [Dos][] y [perdida][nada]. `[no][cuenta]`",
+      "",
+      "[uno]: e.md",
+      '[dos]: f.md "Título"',
+    ].join("\n");
+    expect(links(sample)).toEqual(["a.md", "b c.md", "d.md#x", "e.md", "f.md", "[nada]"]);
+  });
+
+  test("leer una variable no es nombrarla", () => {
+    expect(reads("const x = env.LOG_LEVEL;", "LOG_LEVEL")).toBe(true);
+    expect(reads('process.env["LOG_LEVEL"]', "LOG_LEVEL")).toBe(true);
+    expect(reads("// env.LOG_LEVEL\n/* env.LOG_LEVEL */", "LOG_LEVEL")).toBe(false);
+    expect(reads('log("falta LOG_LEVEL"); env.LOG_LEVELS', "LOG_LEVEL")).toBe(false);
+  });
+
   test("ningún enlace interno de los documentos está roto", async () => {
     expect(files.length).toBeGreaterThan(10);
     const broken: string[] = [];
     for (const file of files) {
       const text = await Bun.file(join(repo, file)).text();
-      for (const [, target] of prose(text).matchAll(/\]\(([^)\s]+)\)/g)) {
-        if (/^[a-z]+:/.test(target!)) continue;
-        const [path, anchor] = target!.split("#") as [string, string?];
+      for (const target of links(text)) {
+        if (/^[a-z]+:/.test(target)) continue;
+        const [path, anchor] = target.split("#") as [string, string?];
         const to = path === "" ? join(repo, file) : join(repo, dirname(file), path);
         if (!existsSync(to)) broken.push(`${file}: ${target}`);
         else if (anchor !== undefined && to.endsWith(".md")) {
@@ -58,15 +115,11 @@ describe("repo.docs-links", () => {
       readme.indexOf("Para el CLI (en el equipo"),
     );
     const documented = [...table.matchAll(/^\| `([A-Z_]+)` \|/gm)].map(([, name]) => name!);
-    const source = await Bun.file(join(repo, "packages/core/src/env.ts")).text();
-    const read = [...source.matchAll(/^\s+([A-Z][A-Z_]+): (?:fromEnv\(|emailList)/gm)];
-    const names = new Set(read.map(([, name]) => name!));
-    names.add("FOCO_ENV"); // se resuelve aparte (TRD D30)
-    expect(documented.toSorted()).toEqual([...names].toSorted());
+    expect(documented.toSorted()).toEqual((await validated()).toSorted());
   });
 
   test("toda variable del entorno de ejemplo y de producción la lee alguien", async () => {
-    const source = await Bun.file(join(repo, "packages/core/src/env.ts")).text();
+    const known = await validated();
     const unread: string[] = [];
     for (const file of [".env.example", "compose.coolify.yml"]) {
       const text = await Bun.file(join(repo, file)).text();
@@ -77,7 +130,7 @@ describe("repo.docs-links", () => {
       expect(names.length).toBeGreaterThan(5);
       for (const [, name] of names) {
         // SERVICE_* las lee Coolify, no Foco.
-        if (!name!.startsWith("SERVICE_") && !source.includes(name!)) {
+        if (!name!.startsWith("SERVICE_") && !known.includes(name!)) {
           unread.push(`${relative(repo, join(repo, file))}: ${name}`);
         }
       }
@@ -88,8 +141,6 @@ describe("repo.docs-links", () => {
   test("ninguna variable se valida sin que nadie la use", async () => {
     // Las de adjuntos se validan ya para que el volumen esté montado; se usan en F3 (README).
     const later = ["ATTACHMENTS_DIR", "ATTACHMENTS_QUOTA_MB"];
-    const source = await Bun.file(join(repo, "packages/core/src/env.ts")).text();
-    const names = [...source.matchAll(/^\s+([A-Z][A-Z_]+): (?:fromEnv\(|emailList)/gm)];
     const code = (
       await $`git ls-files -z -co --exclude-standard -- 'apps/*/src/*.ts' 'apps/*/src/*.tsx' 'packages/*/src/*.ts'`
         .cwd(repo)
@@ -104,9 +155,7 @@ describe("repo.docs-links", () => {
         .map((file) => Bun.file(join(repo, file)).text()),
     );
     const all = texts.join("\n");
-    const unused = names
-      .map(([, name]) => name!)
-      .filter((name) => !later.includes(name) && !all.includes(name));
+    const unused = (await validated()).filter((name) => !later.includes(name) && !reads(all, name));
     expect(unused).toEqual([]);
   });
 });

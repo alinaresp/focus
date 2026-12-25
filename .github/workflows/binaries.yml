@@ -1,6 +1,6 @@
 # Binarios del CLI (F2-T14, TRD D84): `foco` compilado con AOT en cada sistema operativo, porque el AOT
-# no compila para otro. Corre en los PR, donde solo compila y prueba, y al publicar una release, donde
-# además adjunta los binarios. Es la única excepción a «todo en Docker»: macOS y Windows no salen del
+# no compila para otro. Corre en los PR y en develop, donde solo compila y prueba, y al publicar una
+# release, donde además adjunta los binarios. Es la única excepción a «todo en Docker»: macOS y Windows no salen del
 # contenedor `dev`.
 name: Binarios
 
@@ -9,6 +9,9 @@ on:
     branches: [develop, main]
     # edited: cambiar la rama base de un PR cambia qué se fusiona (como en ci.yml).
     types: [opened, synchronize, reopened, edited]
+  # develop pasa a main tal cual, sin PR: GitHub exige sus checks en ese mismo commit (README).
+  push:
+    branches: [develop]
   release:
     types: [published]
 
@@ -109,4 +112,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" artifacts/* --clobber
+        run: gh release upload "$TAG" artifacts/* LICENSE --clobber

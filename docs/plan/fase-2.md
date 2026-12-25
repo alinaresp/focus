@@ -203,7 +203,7 @@ prd: docs/PRD.md
 
 ### Hito 4 · Servidor MCP y cierre
 
-**Objetivo:** corregir lo que encontró la revisión del proyecto del 2026-12-24 (T14c–T14q); después, Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
+**Objetivo:** corregir lo que encontró la revisión del proyecto del 2026-12-24 (T14c–T14r); después, Claude opera el tablero con `foco mcp` y la fase se cierra con C2, C3 y C6 verificados.
 
 #### F2-T14c · Documentos al día, licencia y correcciones en el plan
 - [x] Hecha
@@ -266,7 +266,7 @@ prd: docs/PRD.md
 - **Commit:** `feat(web): 🚸 mover tableros de carpeta y renombrar tags`
 
 #### F2-T14m · Operación y dependencias
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** el worker acepta el WebSocket con y sin el prefijo `/ws`, porque Coolify lo recorta por defecto; Dependabot y `bun audit` en la CI; trazas de Playwright al fallar; imágenes base fijadas por digest; filas 11, 12, 53 y 56 de [fase-0 §4](./fase-0.md#4-hallazgos-conocidos). El README dice qué hace de verdad Coolify con un contenedor enfermo, cómo llevar las copias fuera del servidor y cómo pasa `develop` a `main` con las ramas protegidas.
 - **Tests primero:** `infra.ws-prefix-stripped`, `repo.dependency-audit`, `scripts/check-commit-msg.test.ts`, `scripts/check-secrets.test.sh`.
 - **Commit:** `ci(infra): 👷 preparar el despliegue y vigilar las dependencias`
@@ -294,6 +294,12 @@ prd: docs/PRD.md
 - **Hace:** las filas 47 a 52 de §4: el último workspace que se abre es siempre el activo; las páginas de la cuenta enseñan el activo aunque allí se sea guest; guardar los datos no pisa lo que se escribe entretanto; y sin workspace también se puede volver a entrar sin salir de la página.
 - **Tests primero:** casos nuevos de `web.switch-workspace-order`, `web.account-settings` y `web.controls-wait-for-hydration`.
 - **Commit:** `fix(web): 🐛 respetar el último workspace y lo que se escribe`
+
+#### F2-T14r · Últimos detalles de organizar
+- [ ] Hecha
+- **Hace:** las filas 59 a 63 de §4: crear el primer proyecto lleva siempre a su página; ni el foco ni lo escrito se pierden al renombrar un tag o mover un tablero, tampoco con una red lenta; y cada texto del catálogo se busca con el traductor que lo pide.
+- **Tests primero:** casos nuevos de `a11y.focus-returns` y `web.messages-used`, y E2E con la respuesta retenida.
+- **Commit:** `fix(web): ♿️ no perder el foco ni lo escrito al organizar`
 
 #### F2-T15 · Servidor MCP y tools de lectura
 - [ ] Hecha
@@ -363,10 +369,10 @@ prd: docs/PRD.md
 | 21 | Revisión de F2-T14 (P3): `board watch` no se entera de que se renombra el proyecto si no cambia nada más: `project.renamed` va al canal del proyecto y solo escucha el del tablero. | Caso en `board-watch.test.ts`: renombrar solo el proyecto y comprobar la cabecera. | F2-T17b |
 | 22 | Revisión de F2-T14 (P2): el análisis del texto de un artefacto solo conserva ASCII de un byte; un secreto en UTF-16LE dentro de un ejecutable (Windows) no se detectaría antes de subirlo (TRD D84). | Caso en `scripts/check-secrets.test.sh`: un PE con un token en UTF-16LE se detecta; extraer y analizar también las cadenas anchas. | F2-T17b |
 | 23 | Revisión de F2-T14 (P2): cada relectura de `board watch` hace tres llamadas (`workspaces.list`, `workspaces.structure`, `tasks.list`); con unas cuatro relecturas por segundo agota en unos 50 s la cuota de 600 por minuto del token (TRD §9) y muestra «Sin conexión» con el socket sano. | Caso en `board-watch.test.ts`: contar las llamadas de una ráfaga de eventos; traer los nombres de la cabecera con la lectura del tablero o releerlos aparte de los eventos de tarea. | F2-T17b |
-| 24 | Revisión de F2-T14c (P2): `repo.docs-links` da por usada una variable con que un comentario la nombre. | Buscar lecturas (`env.X`, `env["X"]`, `${X}`), no menciones. | F2-T14m |
-| 25 | Revisión de F2-T14c (P2): `repo.docs-links` no ve los enlaces con título ni los de referencia. | Reconocer los dos en el mismo test. | F2-T14m |
+| 24 | Revisión de F2-T14c (P2): `repo.docs-links` da por usada una variable con que un comentario la nombre. | Buscar lecturas (`env.X`, `env["X"]`, `${X}`), no menciones. **Resuelto.** | F2-T14m |
+| 25 | Revisión de F2-T14c (P2): `repo.docs-links` no ve los enlaces con título ni los de referencia. | Reconocer los dos en el mismo test. **Resuelto.** | F2-T14m |
 | 26 | Revisión de F2-T14c (P2): F2-T16 pide las tools de DP-22 y la tabla del TRD §10 aún no las lista. | Añadir a la tabla sus nombres, scopes y total antes de escribir las tools. | F2-T16 |
-| 27 | Revisión de F2-T14c (P2): `binaries.yml` adjunta a la release solo los ejecutables, sin el aviso de la licencia MIT. | Publicar `LICENSE` junto a los binarios. | F2-T14m |
+| 27 | Revisión de F2-T14c (P2): `binaries.yml` adjunta a la release solo los ejecutables, sin el aviso de la licencia MIT. | Publicar `LICENSE` junto a los binarios. **Resuelto.** | F2-T14m |
 | 28 | Revisión de F2-T14c (P2): el commit propuesto de F2-T14g lleva 🩺, que `commit-msg` solo admite con `feat`. | Usar 🐛 al commitear esa tarea. | F2-T14g (resuelto) |
 | 29 | Revisión de F2-T14d (P2): agotado el cupo por IP, `/invitacion/<id>` cae en el error genérico al pintarse en vez de decir que se espere. | La página trata `TOO_MANY_REQUESTS` y lo dice; test contra la dirección de verdad. **Resuelto.** | F2-T14k |
 | 30 | Revisión de F2-T14d (P2): reenviar una invitación cancelada o inexistente gasta el cupo de emails sin mandar ninguno. | Reservar el cupo dentro de `resendInvitation`, tras comprobarla, como al crear. | F2-T14e (resuelto) |
@@ -403,6 +409,10 @@ prd: docs/PRD.md
 | 61 | Revisión de F2-T14l (P2): con una red lenta, cancelar «Mover a una carpeta» y abrir otro formulario del árbol: al contestar la primera, se cierra el segundo con lo que se hubiera escrito. | Que cada respuesta cierre solo su formulario; caso con la respuesta retenida. | F2-T14r |
 | 62 | Revisión de F2-T14l (P3): dentro del panel de proyectos, Esc en la lista de carpetas cierra el formulario y también el panel. | Que Esc cierre solo lo de dentro; caso de E2E en móvil. | F2-T14r |
 | 63 | Revisión de F2-T14l (P3): `web.messages-used` mira el grupo y la clave por separado: una clave sin usar pasa si otra igual de otro grupo se usa. | Unir cada clave al traductor que la pide. | F2-T14r |
+| 64 | Revisión de F2-T14m (P2): al repetir un E2E se vacía la base, pero la web sigue contando en memoria los intentos de entrar por email (10 cada 15 minutos): con `--repeat-each=4`, un test que entra tres veces por pasada agota el cupo. | Una dirección distinta en cada pasada, o volver a cero también lo que cuenta la web. | F2-T17b |
+| 65 | Revisión de F2-T14m (P2): con `--workers=2`, el reintento de un test vacía la base mientras otro corre. | Que el lanzador no admita más de uno, porque la base es común. | F2-T17b |
+| 66 | Revisión de F2-T14m (P2): con `core.commentChar=auto`, un mensaje sin ayuda de git cuya última línea empiece por `;` se da por comentado: el hook lo acepta y la CI no. | Tomar el carácter solo del texto de ayuda que escribe git, no de la última línea. | F2-T17b |
+| 67 | Revisión de F2-T14m (P3): `e2e-build.test.ts` lanza `bun run build` suelto, no el build que hace `scripts/e2e.ts`. | Una función común para los dos, y probarla. | F2-T17b |
 
 ---
 
