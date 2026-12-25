@@ -1,5 +1,5 @@
 // cli.commands-table: la tabla de TRD §10 y los comandos que hay son los mismos, con sus argumentos y
-// sus opciones.
+// sus opciones; y los ejemplos del README, comandos que existen.
 import { expect, test } from "bun:test";
 import type { Command } from "commander";
 import { readFileSync } from "node:fs";
@@ -34,7 +34,7 @@ function shapeOf(text: string): { words: string[]; shape: Shape } {
   // Fuera lo opcional y el valor de cada opción: queda el comando y sus argumentos.
   let bare = text;
   while (/\[[^[\]]*\]/.test(bare)) bare = bare.replaceAll(/\[[^[\]]*\]/g, "");
-  bare = bare.replaceAll(/--[a-z-]+(?: (?:<[^>]*>|\S+))?/g, "");
+  bare = bare.replaceAll(/--[a-z-]+(?: (?:<[^>]*>|[^\s-]\S*))?/g, "");
   const tokens = bare.split(/\s+/).filter(Boolean);
   const isWord = (token: string) => /^[a-z]+$/.test(token);
   const end = tokens.findIndex((token) => !isWord(token));
@@ -93,4 +93,26 @@ test("cli.commands-table: los comandos del binario son los de TRD §10", () => {
   const sorted = (entries: Iterable<[string, Shape]>) =>
     Object.fromEntries([...entries].toSorted(([a], [b]) => (a < b ? -1 : 1)));
   expect(sorted(existing(program))).toEqual(sorted(table));
+});
+
+test("cli.commands-table: los ejemplos del README se pueden escribir tal cual", () => {
+  const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+  const section = /## CLI y MCP\n([\s\S]*?)\n## /.exec(readme)![1]!;
+  const examples = [...section.matchAll(/^foco (.+?)(?: {2,}#.*)?$/gm)].map(([, text]) => text!);
+  expect(examples.length).toBeGreaterThan(4);
+  const table = new Map(existing(createProgram({} as Io, "0.0.0").program));
+  for (const example of examples) {
+    const { words, shape } = shapeOf(example.replaceAll(/"[^"]*"/g, "X"));
+    // Un valor en minúsculas parece otra palabra del comando.
+    const known = words.map((_, i) => words.slice(0, words.length - i).join(" "));
+    const command = known.find((name) => table.has(name));
+    expect([example, command]).toEqual([example, expect.any(String)]);
+    const { args, options } = table.get(command!)!;
+    expect([example, shape.args + words.length - command!.split(" ").length]).toEqual([
+      example,
+      args,
+    ]);
+    const accepted = options.map((option) => option.replaceAll(/[[\]]/g, ""));
+    for (const option of shape.options) expect(accepted, example).toContain(option);
+  }
 });

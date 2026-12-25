@@ -102,16 +102,38 @@ Los hooks de git (lefthook) ejecutan `bun lint --staged` y `bun fmt --staged` an
 
 ## CLI y MCP
 
+![Un tablero en la terminal que cambia mientras otra terminal y Claude Code crean y mueven tareas](docs/demo.svg)
+
+_Grabado contra una instancia de prueba, con las esperas recortadas._
+
+**Instalar.** Un solo archivo, sin nada más. Cada [release](https://github.com/alinaresp/focus/releases) lleva el de Linux (`foco-linux-x64`), macOS con Apple Silicon (`foco-macos-arm64`) y Windows (`foco-windows-x64.exe`), sin firmar, así que el sistema puede pedir confirmación la primera vez. Mientras no haya ninguna release, el del sistema actual sale de `bun run cli:build`, en `dist/foco`.
+
 ```bash
-foco auth login                       # pega un token creado en Ajustes › Tokens
-foco workspace use FOC
-foco task list --mine --due today
-foco pomodoro start --task FOC-42 --wait
-foco board watch Desarrollo
-claude mcp add foco -- foco mcp       # Claude Code usa Foco con tu misma sesión
+# En Linux; en macOS, foco-macos-arm64. ~/.local/bin tiene que estar en el PATH.
+curl -fLo ~/.local/bin/foco https://github.com/alinaresp/focus/releases/latest/download/foco-linux-x64
+chmod +x ~/.local/bin/foco
 ```
 
-`foco mcp` es el servidor MCP: el asistente que lo arranca trabaja con tu cuenta y hasta donde llegue el scope de tu token: con uno de solo `read`, mira y no toca. No puede purgar, archivar, administrar ni crear tokens. Los binarios para Linux, macOS y Windows se adjuntan a cada release desde CI (un job por sistema operativo); mientras no haya ninguna, el del sistema actual sale de `bun run cli:build`. `board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Referencia completa de comandos y tools en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
+**Usar.** El token se crea en la web, en Ajustes › Tokens, con los scopes que haga falta: `read`, `write` y `pomodoro`.
+
+```bash
+foco auth login --url https://foco.ejemplo.com   # pide el token sin enseñarlo
+foco workspace use FOC
+foco task list --mine --due today
+foco task move FOC-42 --to Hecho
+foco pomodoro start --task FOC-42 --wait
+foco board watch Desarrollo
+```
+
+`board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Fuera de una terminal, la salida es JSON.
+
+**Conectar un asistente.** `foco mcp` es un servidor MCP por stdio que usa la sesión de `foco auth login`:
+
+```bash
+claude mcp add foco -- foco mcp       # Claude Code; en otro cliente, la orden `foco` con el argumento `mcp`
+```
+
+El asistente trabaja con tu cuenta y hasta donde llegue el scope del token: con uno de solo `read`, mira y no toca. No puede purgar, archivar, administrar ni crear tokens. Lo que escriben las personas le llega marcado como datos, pero revisa lo que hace como harías con quien usara tu cuenta. Comandos y tools, uno a uno, en el [TRD §10](docs/TRD.md#10-cli-y-mcp).
 
 ## Variables de entorno
 

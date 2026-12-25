@@ -344,9 +344,9 @@ prd: docs/PRD.md
 - **Commit:** `fix(web): 🐛 no pisar lo que eligió otra pestaña y abrir el proyecto creado`
 
 #### F2-T18 · Documentación del CLI y demo
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** README con instalación de binarios, `claude mcp add foco -- foco mcp` y la grabación de demostración, revisada con gitleaks. La grabación no muestra ningún token.
-- **Tests primero:** `repo.no-secrets-in-history` (grabación incluida).
+- **Tests primero:** `repo.no-secrets-in-history` (grabación incluida), `cli.commands-table` (ejemplos del README).
 - **Commit:** `docs(docs): 📝 instalación del CLI, conexión MCP y demo grabada`
 
 #### F2-T19 · Cierre de la fase 2
@@ -474,6 +474,10 @@ prd: docs/PRD.md
 | 108 | Revisión de F2-T17d (P2): si la petición vieja de cambio de workspace se rechazó, también cuenta como la que pisó a la nueva: si entonces otra pestaña elige ese mismo workspace, la repetición tardía se lo quita. | Repetir tarde solo sobre lo que de verdad se guardó. **Resuelto.** | F2-T17e |
 | 109 | Revisión de F2-T17d (P2): desde `/me` sin el workspace en la dirección, pulsar «Yo» cuenta como irse, y el proyecto recién creado no se abre. | Comparar con la página de Mis tareas de ese workspace. **Resuelto.** | F2-T17e |
 | 110 | Revisión de F2-T17e (P2): si la petición vieja de cambio de workspace se guardó pero su respuesta se perdió por la red, y la de la nueva llega tarde, ya no se repite: queda activo el viejo. | Distinguir un rechazo del servidor, que no guardó nada, de un fallo de red, del que no se sabe. | F2-T19 |
+| 111 | Revisión de F2-T18 (P2): la orden de instalar falla si `~/.local/bin` no existe. | Crearla antes de descargar. | F2-T19 |
+| 112 | Revisión de F2-T18 (P2): el README dice que fuera de una terminal la salida es JSON, y `board watch` ahí termina con un error. | Decirlo y remitir a `board show --json`. | F2-T19 |
+| 113 | Revisión de F2-T18 (P2): el test de los ejemplos no ve que falte una opción obligatoria. | Exigirlas. | F2-T19 |
+| 114 | Revisión de F2-T18 (P3): el test de los ejemplos no mira la orden con la que un asistente arranca `foco mcp`. | Mirarla también. | F2-T19 |
 
 ---
 
