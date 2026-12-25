@@ -85,6 +85,19 @@ describe("binarios por sistema operativo", () => {
     for (const step of job.steps) expect(step["continue-on-error"]).toBeUndefined();
   });
 
+  test("el runner de Windows no necesita nada que no traiga", () => {
+    // `unzip` no está en windows-2025; 7-Zip, sí.
+    expect(runs(binaries().job)).not.toMatch(/\bunzip\b/);
+    // Con los finales de línea de Windows, bash no entiende los scripts que este job ejecuta.
+    const scripts = ["scripts/check-secrets.sh", "docker/dev.Dockerfile", ".gitleaks.toml"];
+    const { stdout } = Bun.spawnSync(["git", "check-attr", "eol", "--", ...scripts], {
+      cwd: join(import.meta.dir, ".."),
+    });
+    expect(stdout.toString().trim().split("\n")).toEqual(
+      scripts.map((script) => `${script}: eol: lf`),
+    );
+  });
+
   test("todas las actions van fijadas por sha", () => {
     const used = Object.values(binaries().workflow.jobs).flatMap((job) =>
       job.steps.flatMap((step) => step.uses ?? []),

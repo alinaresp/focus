@@ -1,0 +1,2 @@
+# LF en todos los sistemas: Git en Windows pondría CRLF, y bash no entiende así los scripts.
+* text=auto eol=lf

@@ -191,6 +191,12 @@ prd: docs/PRD.md
 - **Tests primero:** `repo.task-gate` (`scripts/foco-hito.test.ts`), `scripts/ci.test.ts`, `infra.images-non-root` (`scripts/check-images.sh` en un clon limpio).
 - **Commit:** `ci(ci): 💚 arrancar en los runners y construir la imagen web`
 
+#### F2-T14s · El binario de Windows en su runner
+- [x] Hecha
+- **Hace:** lo que descubrió el primer PR en GitHub: el runner de Windows no trae `unzip`, así que gitleaks se extrae con 7-Zip, que sí trae; y un `.gitattributes` deja LF en todos los sistemas, porque Git en Windows pone CRLF y bash no entiende así `check-secrets.sh`. La hace la sesión principal.
+- **Tests primero:** `scripts/binaries-workflow.test.ts`.
+- **Commit:** `ci(ci): 💚 analizar el binario de Windows en su runner`
+
 **Listo cuando:** T10–T14 marcadas; los tests de las tareas del hito en verde, también contra los binarios compilados; la CI produce el binario de Linux, macOS y Windows.
 
 ---

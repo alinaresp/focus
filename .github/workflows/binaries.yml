@@ -69,7 +69,8 @@ jobs:
           curl -fsSLO "$base/$file"
           curl -fsSL "$base/gitleaks_${version}_checksums.txt" | grep " $file\$" > sum
           if command -v sha256sum > /dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi
-          if [ "$ext" = zip ]; then unzip -oq "$file"; else tar -xzf "$file" gitleaks; fi
+          if [ "$ext" = zip ]; then 7z x -y "$file" gitleaks.exe; else tar -xzf "$file" gitleaks; fi
+          ./gitleaks version
           if [ "$RUNNER_OS" = "Windows" ]; then tools="$(cygpath -w "$tools")"; fi
           echo "$tools" >> "$GITHUB_PATH"
       - name: Buscar secretos en el binario
