@@ -212,7 +212,54 @@ test("dos personas en un tablero: cambios en vivo, corte de red y pérdida de ac
     await mutate(page, "focus.stop", {});
     await expect(panel.getByText(/^Tiempo dedicado/)).toBeVisible();
     await expect(draft).toHaveValue("A medio escribir");
+
+    // Otra persona guarda la suya antes: se avisa, se enseña y solo se reemplaza a propósito.
+    await update("Tres", { descriptionMd: "La de la otra persona" });
+    await panel.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(panel.getByRole("alert")).toContainText("Alguien ha cambiado la descripción");
+    await expect(draft).toHaveValue("A medio escribir");
+    const saved = panel.getByRole("region", { name: "Descripción guardada ahora" });
+    await expect(saved).toContainText("La de la otra persona");
+    expect(await violations(other)).toEqual([]);
+    const replace = panel.getByRole("button", { name: "Reemplazar la guardada" });
+    // Si cambia otra vez mientras se mira, no se pisa: la nueva hay que verla y volver a decirlo.
+    await update("Tres", { descriptionMd: "La última de la otra persona", title: "Tres tris" });
+    await expect(panel.getByRole("heading", { name: "Tres tris" })).toBeVisible();
+    await replace.click();
+    await expect(saved).toContainText("La última de la otra persona");
+    await expect(panel.getByRole("alert")).toContainText("Alguien ha cambiado la descripción");
+    await expect(draft).toHaveValue("A medio escribir");
+    await replace.click();
+    await expect(draft).toHaveCount(0);
+    await expect(panel.getByText("A medio escribir")).toBeVisible();
+    await expect(panel.getByText("La última de la otra persona")).toHaveCount(0);
+    await update("Tres", { title: "Tres bis" });
+    await expect(panel.getByRole("heading", { name: "Tres bis" })).toBeVisible();
     expect(await isSame(other)).toBe(true);
+  });
+
+  await test.step("un tablero que no cabe entero dice en qué columna faltan tarjetas", async () => {
+    await open(url);
+    const column = other.getByRole("region", { name: "Columna Por hacer" });
+    const before = await titlesIn(other, "Por hacer").count();
+    await other.route(
+      /tasks\.list/,
+      async (route) => {
+        const response = await route.fetch();
+        const text = await response.text();
+        // Las tarjetas que faltan son de la primera columna: «Por hacer».
+        await route.fulfill({ response, body: text.replace('"hidden":0', '"hidden":1200') });
+      },
+      { times: 1 },
+    );
+    await update("Tres", { title: "Tres ter" });
+    await expect(column).toContainText(`Se muestran ${before} de ${before + 1200}.`);
+    await expect(column.getByRole("heading", { level: 2 })).toContainText(String(before + 1200));
+    await expect(other.getByRole("region", { name: "Columna Hecho" })).not.toContainText(
+      "Se muestran",
+    );
+    await update("Tres", { title: "Tres bis" });
+    await expect(column).not.toContainText("Se muestran");
   });
 
   await test.step("en la lista también", async () => {

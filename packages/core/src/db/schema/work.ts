@@ -44,7 +44,6 @@ export const projects = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
-    color: text("color"),
     archivedAt: timestamp("archived_at", { withTimezone: true, mode: "string" }),
     createdAt: createdAt(),
   },
@@ -114,7 +113,6 @@ export const columns = pgTable(
       .references(() => boards.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     category: text("category").notNull(),
-    color: text("color"),
     position: position(),
     createdAt: createdAt(),
   },
@@ -148,7 +146,6 @@ export const tasks = pgTable(
     estimateMinutes: integer("estimate_minutes"),
     position: position(),
     createdBy: uuid("created_by").references(() => user.id, { onDelete: "set null" }),
-    completedAt: timestamp("completed_at", { withTimezone: true, mode: "string" }),
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "string" }),
     createdAt: createdAt(),
   },
@@ -221,7 +218,6 @@ export const tags = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    color: text("color"),
     createdAt: createdAt(),
   },
   (table) => [

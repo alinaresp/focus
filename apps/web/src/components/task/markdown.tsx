@@ -3,9 +3,9 @@
 // `rehype-sanitize` deja solo etiquetas y atributos de su lista. Una imagen se muestra como enlace a
 // ella: cargarla sola avisaría a un tercero de quién lee la tarea. Sus títulos empiezan en el nivel del
 // apartado donde está: ni compiten con el de la tarea ni saltan un nivel.
-import type { ComponentPropsWithoutRef } from "react";
+import { type ComponentPropsWithoutRef, createContext, useContext, useId, useMemo } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
-import rehypeSanitize from "rehype-sanitize";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { isCostly, remarkLimits } from "./markdown-limits";
 import { useSectionLevel } from "./section-heading";
@@ -19,7 +19,9 @@ export interface MarkdownLabels {
   pending: string;
 }
 
-const ID_PREFIX = "user-content-";
+/** Lo que lleva delante cada `id` de un texto: ni pisa los de la página ni los de otro texto que se vea a
+ * la vez, como lo escrito y lo guardado al comparar una descripción. */
+const IdPrefix = createContext("user-content-");
 
 /** Una ruta de esta web (`/t/FOC-42`); `//otro.sitio` y `/\otro.sitio` llevan fuera. */
 function isLocal(href: string): boolean {
@@ -32,10 +34,11 @@ function Anchor({
   children,
   ...rest
 }: ComponentPropsWithoutRef<"a"> & ExtraProps) {
+  const prefix = useContext(IdPrefix);
   if (href === undefined || href === "") return <span>{children}</span>;
-  // `rehype-sanitize` antepone este prefijo a los `id` (para que no pisen los de la página) pero no a
+  // `rehype-sanitize` antepone el prefijo a los `id` pero no a
   // los enlaces que los citan: sin él, una nota al pie no lleva a ningún sitio.
-  const target = href.startsWith("#") ? `#${ID_PREFIX}${href.slice(1)}` : href;
+  const target = href.startsWith("#") ? `#${prefix}${href.slice(1)}` : href;
   return (
     <a
       {...rest}
@@ -49,6 +52,8 @@ function Anchor({
 
 export function Markdown({ source, labels }: { source: string; labels: MarkdownLabels }) {
   const top = useSectionLevel();
+  const prefix = `user-content-${useId()}-`;
+  const schema = useMemo(() => ({ ...defaultSchema, clobberPrefix: prefix }), [prefix]);
   const heading = (level: number) => `h${Math.min(top + level - 1, 6)}` as "h2" | "h6";
   const components: Components = {
     a: Anchor,
@@ -86,14 +91,16 @@ export function Markdown({ source, labels }: { source: string; labels: MarkdownL
   }
   return (
     <div className={`markdown markdown-h${top}`} dir="auto" data-user-content>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, [remarkLimits, { source }]]}
-        remarkRehypeOptions={{ footnoteLabel: labels.footnotes, footnoteBackLabel: labels.back }}
-        rehypePlugins={[rehypeSanitize]}
-        components={components}
-      >
-        {source}
-      </ReactMarkdown>
+      <IdPrefix value={prefix}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, [remarkLimits, { source }]]}
+          remarkRehypeOptions={{ footnoteLabel: labels.footnotes, footnoteBackLabel: labels.back }}
+          rehypePlugins={[[rehypeSanitize, schema]]}
+          components={components}
+        >
+          {source}
+        </ReactMarkdown>
+      </IdPrefix>
     </div>
   );
 }

@@ -143,9 +143,9 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         );
         const column = before.columns.find((c) => c.id === columnId);
         const siblings = tasks.filter((task) => task.columnId === columnId);
-        // Con el tablero recortado, la posición y el total no se conocen.
+        // Con tarjetas suyas sin mostrar, la posición no se conoce.
         announce(
-          before.truncated
+          (column?.hidden ?? 0) > 0
             ? t("movedShort", { key: card.key, column: column?.name ?? "" })
             : t("moved", {
                 key: card.key,
@@ -420,13 +420,12 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         (current) => {
           const own = current.tasks.filter((task) => task.columnId === choice.columnId);
           const index = own.findIndex((task) => task.id === taskId);
-          // Ya está ahí: arriba siendo la primera, o abajo siendo la última (si se sabe: con el
-          // tablero recortado puede haber más tarjetas debajo).
+          const hidden = current.columns.find((c) => c.id === choice.columnId)?.hidden ?? 0;
+          // Ya está ahí: arriba siendo la primera, o abajo siendo la última (si se sabe: puede haber
+          // más tarjetas debajo sin mostrar).
           if (
             index !== -1 &&
-            (choice.position === "top"
-              ? index === 0
-              : !current.truncated && index === own.length - 1)
+            (choice.position === "top" ? index === 0 : hidden === 0 && index === own.length - 1)
           ) {
             return null;
           }
@@ -770,6 +769,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         <Relocation container={scroller} version={board.tasks} own={ownMove}>
           {board.columns.map((column, index) => {
             const cards = byColumn.get(column.id) ?? [];
+            const total = cards.length + column.hidden;
             const menuOpen = manageColumns && menu === column.id;
             return (
               <ColumnTarget key={column.id} board={instance} columnId={column.id} enabled={write}>
@@ -794,17 +794,12 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                         <span className="truncate" dir="auto" data-user-content>
                           {column.name}
                         </span>
-                        {/* Con el tablero recortado, el número de una columna no se sabe. */}
-                        {board.truncated ? null : (
-                          <span className="text-muted-foreground text-sm font-normal">
-                            <span aria-hidden="true" data-user-content>
-                              {cards.length}
-                            </span>
-                            <span className="sr-only">
-                              {t("tasksInColumn", { count: cards.length })}
-                            </span>
+                        <span className="text-muted-foreground text-sm font-normal">
+                          <span aria-hidden="true" data-user-content>
+                            {total}
                           </span>
-                        )}
+                          <span className="sr-only">{t("tasksInColumn", { count: total })}</span>
+                        </span>
                       </h2>
                       {write ? (
                         <button
@@ -879,13 +874,13 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
                       </ul>
                     ) : null}
                     {editor(column.id)}
-                    {board.truncated ? (
-                      <p className="text-muted-foreground px-1 text-sm">{t("columnPartial")}</p>
+                    {column.hidden > 0 ? (
+                      <p className="text-muted-foreground px-1 text-sm">
+                        {t("columnPartial", { shown: cards.length, total })}
+                      </p>
                     ) : null}
-                    {cards.length === 0 ? (
-                      board.truncated ? null : (
-                        <p className="text-muted-foreground px-1 text-sm">{t("emptyColumn")}</p>
-                      )
+                    {total === 0 ? (
+                      <p className="text-muted-foreground px-1 text-sm">{t("emptyColumn")}</p>
                     ) : (
                       <ul className="flex flex-col gap-2">
                         {cards.map((card) => (

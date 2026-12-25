@@ -1,12 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { generateNKeysBetween } from "fractional-indexing";
 import { addChecklist } from "../../../test/checklists";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { session } from "../../../test/invitations";
 import { addBoard, addTask } from "../../../test/work";
-import { checklistItems, tags, taskAssignees, taskTags } from "../../db/schema/work";
+import { organization } from "../../db/schema/auth";
+import { checklistItems, tags, taskAssignees, tasks, taskTags } from "../../db/schema/work";
 import { Forbidden, Invalid, NotFound } from "../../errors";
-import type { TaskListQuery } from "../../schemas/task-list";
+import { LIST_LIMIT, type TaskListQuery } from "../../schemas/task-list";
 import { listTasks } from "./list";
 import { trashTask } from "./trash";
 
@@ -53,7 +56,6 @@ beforeAll(async () => {
     .insert(taskTags)
     .values({ taskId: ids["Charlie"]!, tagId: tag!.id, workspaceId: world.workspaces.foc });
   const { itemIds } = await addChecklist(db, ids["Charlie"]!, ["Uno", "Dos"]);
-  const { eq } = await import("drizzle-orm");
   await db.update(checklistItems).set({ done: true }).where(eq(checklistItems.id, itemIds[0]!));
 });
 afterAll(() => db.close());
@@ -189,5 +191,91 @@ describe("listar tareas de un tablero", () => {
     expect(member.people.map((p) => p.userId)).toEqual([world.people.member]);
     expect(Object.keys(member.people[0]!).sort()).toEqual(["handle", "image", "name", "userId"]);
     expect(JSON.stringify(member.people)).not.toContain("@foco.test");
+  });
+});
+
+describe("task.list-large-board", () => {
+  const SIZES = { not_started: 700, active: 2, done: 600, closed: 0 } as const;
+  let large: Awaited<ReturnType<typeof addBoard>>;
+  beforeAll(async () => {
+    const workspaceId = world.workspaces.foc;
+    large = await addBoard(db, { workspaceId, projectId: world.resources.project });
+    const [workspace] = await db
+      .select({ next: organization.nextTaskNumber })
+      .from(organization)
+      .where(eq(organization.id, workspaceId));
+    let number = workspace!.next;
+    const rows = Object.entries(SIZES).flatMap(([category, size]) => {
+      const positions = generateNKeysBetween(null, null, size);
+      return positions.map((position, i) => ({
+        workspaceId,
+        boardId: large.boardId,
+        columnId: large.columns[category as keyof typeof SIZES],
+        number: number++,
+        title: `${category} ${i}`,
+        position,
+      }));
+    });
+    for (let i = 0; i < rows.length; i += 500) {
+      await db.insert(tasks).values(rows.slice(i, i + 500));
+    }
+    await db
+      .update(organization)
+      .set({ nextTaskNumber: number })
+      .where(eq(organization.id, workspaceId));
+  });
+
+  const read = (query?: TaskListQuery) =>
+    listTasks(db, {
+      actor: session(world.people.member),
+      boardId: large.boardId,
+      now: NOW,
+      ...(query ? { query } : {}),
+    });
+  type Large = Awaited<ReturnType<typeof read>>;
+  /** Títulos de una columna, y cuántas suyas dice que faltan. */
+  const column = (result: Large, category: keyof typeof SIZES) => ({
+    titles: result.tasks
+      .filter((task) => task.columnId === large.columns[category])
+      .map((task) => task.title),
+    hidden: result.columns.find((c) => c.category === category)!.hidden,
+  });
+  const first = (category: string, n: number) =>
+    Array.from({ length: n }, (_, i) => `${category} ${i}`);
+
+  test("ninguna columna con tareas sale vacía: la corta entera y las largas se reparten el tope", async () => {
+    const result = await read();
+    expect(result.truncated).toBe(true);
+    expect(result.tasks).toHaveLength(LIST_LIMIT);
+    expect(column(result, "active")).toEqual({ titles: first("active", 2), hidden: 0 });
+    expect(column(result, "closed")).toEqual({ titles: [], hidden: 0 });
+    // Las primeras de cada una, en su orden.
+    for (const category of ["not_started", "done"] as const) {
+      const { titles: shown, hidden } = column(result, category);
+      expect(shown).toHaveLength(499);
+      expect(shown).toEqual(first(category, shown.length));
+      expect(hidden).toBe(SIZES[category] - shown.length);
+    }
+    // Y siguen llegando columna a columna, como en un tablero que cabe.
+    const order = [...new Set(result.tasks.map((task) => task.columnId))];
+    expect(order).toEqual([large.columns.not_started, large.columns.active, large.columns.done]);
+  });
+
+  test("de una sola columna se ven más, y lo que cabe no dice que falte nada", async () => {
+    const result = await read({ columnIds: [large.columns.not_started, large.columns.active] });
+    expect(result.truncated).toBe(false);
+    expect(result.tasks).toHaveLength(702);
+    expect(result.columns.map((c) => c.hidden)).toEqual([0, 0, 0, 0]);
+  });
+
+  test("con otro orden son las primeras de ese orden, y también dice de dónde faltan", async () => {
+    const result = await read({ sort: "created", direction: "asc" });
+    expect(result.truncated).toBe(true);
+    expect(result.tasks.map((task) => task.title)).toEqual([
+      ...first("not_started", 700),
+      ...first("active", 2),
+      ...first("done", 298),
+    ]);
+    expect(result.columns.map((c) => c.hidden)).toEqual([0, 0, 302, 0]);
   });
 });

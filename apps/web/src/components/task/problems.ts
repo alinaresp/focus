@@ -7,6 +7,7 @@ import { useCallback } from "react";
 
 const KNOWN = [
   "gone",
+  "description_changed",
   "project_archived",
   "task_trashed",
   "start_after_due",

@@ -65,7 +65,7 @@ Formato de cada entrada: **término** (identificador en código, si difiere), de
 ## Trabajo
 
 **Proyecto**
-: Agrupación de tableros dentro de un workspace, con nombre, slug y color. Se puede archivar.
+: Agrupación de tableros dentro de un workspace, con nombre y slug. Se puede archivar.
 : *Evitar*: space, área.
 
 **Carpeta** (`folder`)
@@ -77,7 +77,7 @@ Formato de cada entrada: **término** (identificador en código, si difiere), de
 : *Evitar*: lista, vista.
 
 **Columna** (`column`)
-: Paso del trabajo dentro de un tablero, con nombre, color y categoría. Una tarea está en exactamente una columna.
+: Paso del trabajo dentro de un tablero, con nombre y categoría. Una tarea está en exactamente una columna.
 : *Evitar*: estado, status, etapa.
 
 **Categoría de columna**

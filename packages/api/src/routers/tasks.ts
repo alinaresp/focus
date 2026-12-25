@@ -66,7 +66,13 @@ export const tasksRouter = router({
     ),
 
   update: writeProcedure
-    .input(task.extend({ changes: taskFieldsInput.extend({ title: lineInput.optional() }) }))
+    .input(
+      task.extend({
+        changes: taskFieldsInput.extend({ title: lineInput.optional() }),
+        /** La descripción que vio quien la reescribe. */
+        expected: taskFieldsInput.pick({ descriptionMd: true }).required().optional(),
+      }),
+    )
     .mutation(({ ctx, input }) =>
       updateTask(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),

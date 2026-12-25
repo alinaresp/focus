@@ -1,7 +1,7 @@
 // `foco project`, `foco folder` y `foco board`: dónde vive el trabajo. Los proyectos archivados no
 // salen en los listados (PRD §7.1).
 import type { Command } from "commander";
-import { boardContent, TRUNCATED } from "../board";
+import { boardContent, countOf, TRUNCATED } from "../board";
 import { watchBoard } from "../board-watch";
 import { CliError, EXIT } from "../errors";
 import { dueText } from "../fields";
@@ -122,14 +122,15 @@ export function structureCommands(program: Command, io: Io, asJson: () => boolea
       const value = await boardContent(session, found);
       const { columns } = value;
       print(value, () => {
-        const parts = columns.map(({ name, tasks }) => {
+        const parts = columns.map((column) => {
+          const { name, tasks } = column;
           const rows = tasks.map((task) => [
             ` ${task.key}`,
             task.title,
             task.assignees.map((handle) => `@${handle}`).join(" "),
             dueText(task),
           ]);
-          return `\n${plain(name)} (${tasks.length})\n${rows.length === 0 ? "" : table(null, rows)}`;
+          return `\n${plain(name)} (${countOf(column)})\n${rows.length === 0 ? "" : table(null, rows)}`;
         });
         return `${plain(found.project.name)} / ${plain(found.name)}\n${parts.join("")}`;
       });

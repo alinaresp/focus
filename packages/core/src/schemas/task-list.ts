@@ -12,7 +12,8 @@ export const GROUP_LIMIT = 200;
 /** Tareas por página de la vista de papelera. */
 export const TRASH_LIMIT = 50;
 
-/** Más que esto no se pinta de una vez: la respuesta lo dice con `truncated`. */
+/** Más que esto no se pinta de una vez: la respuesta lo dice con `truncated` y, en cada columna,
+ * cuántas faltan (`hidden`). */
 export const LIST_LIMIT = 1000;
 
 export const TASK_SORTS = ["position", "due", "priority", "created", "title"] as const;
