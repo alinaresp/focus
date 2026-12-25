@@ -2,7 +2,7 @@
 
 Gestor de proyectos y tareas con **Kanban en tiempo real**, **Pomodoro ligado a tareas** y un **CLI y servidor MCP** para operar el tablero desde la terminal o desde un asistente de IA, con claves de tarea dictables como `FOC-42`.
 
-> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)); y, de la fase 2, en curso, las sesiones de foco con estadísticas, los tokens personales, el CLI `foco` y su servidor MCP. Todavía no está el primer despliegue en producción, y no hay ninguna release con los binarios. El stack y sus decisiones, en el [TRD](docs/TRD.md).
+> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)); y las sesiones de foco con estadísticas, los tokens personales, el CLI `foco` y su servidor MCP (fase 2). Todavía no está el primer despliegue en producción, y no hay ninguna release con los binarios. El stack y sus decisiones, en el [TRD](docs/TRD.md).
 
 ## Documentos
 
@@ -110,6 +110,7 @@ _Grabado contra una instancia de prueba, con las esperas recortadas._
 
 ```bash
 # En Linux; en macOS, foco-macos-arm64. ~/.local/bin tiene que estar en el PATH.
+mkdir -p ~/.local/bin
 curl -fLo ~/.local/bin/foco https://github.com/alinaresp/focus/releases/latest/download/foco-linux-x64
 chmod +x ~/.local/bin/foco
 ```
@@ -125,7 +126,7 @@ foco pomodoro start --task FOC-42 --wait
 foco board watch Desarrollo
 ```
 
-`board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Fuera de una terminal, la salida es JSON.
+`board watch` necesita que la web y `/ws` estén en el mismo origen, como en producción; en desarrollo, con puertos distintos, no conecta. Los demás, fuera de una terminal, contestan en JSON; `board watch` solo dibuja en una: para leer un tablero desde un script está `foco board show Desarrollo --json`.
 
 **Conectar un asistente.** `foco mcp` es un servidor MCP por stdio que usa la sesión de `foco auth login`:
 

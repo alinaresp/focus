@@ -15,9 +15,11 @@ import { run } from "../src/run";
 import { fakeScreen } from "./screen";
 
 export const URL_FOCO = "https://foco.test";
+const UNLIMITED = { consume: async () => {}, ensureWithin: async () => {} };
 
-/** `db`: otra que no sea PGlite, para lo que necesita varias conexiones. */
-export async function setUp(options: { db?: TestDb } = {}) {
+/** `db`: otra que no sea PGlite, para lo que necesita varias conexiones. `unlimited`: sin límites de
+ * tasa, que taparían lo que contesta cada llamada. */
+export async function setUp(options: { db?: TestDb; unlimited?: boolean } = {}) {
   const db = options.db ?? (await createTestDb());
   const world = await createWorld(db);
   const handler = createApiHandler({
@@ -29,6 +31,7 @@ export async function setUp(options: { db?: TestDb } = {}) {
     },
     readSession: async () => null,
     log: createLogger({ service: "test", level: "silent" }),
+    ...(options.unlimited === true ? { limiter: UNLIMITED, invalidTokens: UNLIMITED } : {}),
   });
   const root = await mkdtemp(join(tmpdir(), "foco-cli-"));
 

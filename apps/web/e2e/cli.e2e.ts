@@ -39,8 +39,8 @@ async function installation() {
 
 /** Cuándo llega cada evento del tablero, en este mismo proceso y con su mismo reloj. */
 async function listen(token: string, channel: string) {
-  const arrivals: { type: string; at: number }[] = [];
-  const seen = new Set<string>();
+  /** Por tipo y tarea; la primera vez que llega cada uno. */
+  const arrivals = new Map<string, number>();
   const socket = new WebSocket(WORKER_WS_URL);
   await new Promise<void>((resolve, reject) => {
     socket.addEventListener("open", () => socket.send(JSON.stringify({ t: "auth", token })));
@@ -49,14 +49,13 @@ async function listen(token: string, channel: string) {
       const at = performance.now();
       const message = JSON.parse(String(data)) as {
         t: string;
-        event?: { id: string; type: string };
+        event?: { type: string; taskId: string | null };
       };
       if (message.t === "ready") socket.send(JSON.stringify({ t: "sub", channel }));
       if (message.t === "subscribed") resolve();
       const { event } = message;
-      if (event === undefined || seen.has(event.id)) return;
-      seen.add(event.id);
-      arrivals.push({ type: event.type, at });
+      const name = `${event?.type} ${event?.taskId}`;
+      if (event !== undefined && !arrivals.has(name)) arrivals.set(name, at);
     });
   });
   return { arrivals, close: () => socket.close() };
@@ -83,6 +82,9 @@ test("la terminal y un asistente trabajan a la vez que la web, y ningún log gua
     FOCO_TOKEN: token,
     FOCO_WORKSPACE: "SAL",
   };
+  // Si el token saliera en algo de esto, el informe de la CI no debe repetirlo.
+  const redacted = (text: string) => text.replaceAll(token, "[token]");
+  const leaks = (text: string) => text.includes(token);
   await page.goto(boardUrl);
   const card = (title: string, column: string) =>
     page
@@ -94,10 +96,13 @@ test("la terminal y un asistente trabajan a la vez que la web, y ningún log gua
       const { stdout } = await promisify(execFile)(
         join(root, "scripts/smoke-cli.sh"),
         [binary, "Obra"],
-        { env },
-      );
+        // Una dirección con su barra final también vale.
+        { env: { ...env, FOCO_URL: `${url}/` } },
+      ).catch((error: unknown) => {
+        throw new Error(redacted(String(error)));
+      });
+      expect(leaks(stdout)).toBe(false);
       expect(stdout).toContain("todo pasa: SAL-");
-      expect(stdout).not.toContain(token);
     });
 
     await test.step("mcp.real-client: lista, crea y mueve por clave, y la web lo refleja", async () => {
@@ -108,30 +113,32 @@ test("la terminal y un asistente trabajan a la vez que la web, y ningún log gua
       });
       expect(listed.tasks.map(({ key }) => key)).toContain("SAL-1");
 
-      const sent: { type: string; at: number }[] = [];
-      const timed = <T>(type: string, tool: string, args: Record<string, unknown>) => {
-        sent.push({ type, at: performance.now() });
-        return assistant.call<T>(tool, args);
+      const sent = new Map<string, number>();
+      const timed = async (type: string, tool: string, args: Record<string, unknown>) => {
+        const at = performance.now();
+        const made = await assistant.call<{ key: string; taskId?: string }>(tool, args);
+        return { ...made, sentAs: (taskId: string) => sent.set(`${type} ${taskId}`, at) };
       };
       for (let n = 1; n <= ROUNDS; n++) {
         const title = `Del asistente ${n}.`;
-        const { key } = await timed<{ key: string }>("task.created", "create_task", {
-          title,
-          board: "Obra",
-        });
+        const created = await timed("task.created", "create_task", { title, board: "Obra" });
+        const taskId = created.taskId!;
+        created.sentAs(taskId);
         if (n === 1) await expect(card(title, "Por hacer")).toBeVisible();
-        await timed("task.moved", "move_task", { task: key, column: "Hecho" });
+        const to = { task: created.key, column: "Hecho" };
+        (await timed("task.moved", "move_task", to)).sentAs(taskId);
         if (n === 1) await expect(card(title, "Hecho")).toBeVisible();
       }
-      await expect.poll(() => events.arrivals.length, { timeout: 15_000 }).toBe(sent.length);
-      expect(events.arrivals.map(({ type }) => type)).toEqual(sent.map(({ type }) => type));
-      const latency = events.arrivals.map(({ at }, n) => at - sent[n]!.at);
+      expect(sent.size).toBe(ROUNDS * 2);
+      const missing = () => [...sent.keys()].filter((name) => !events.arrivals.has(name));
+      await expect.poll(missing, { timeout: 15_000 }).toEqual([]);
+      const latency = [...sent].map(([name, at]) => events.arrivals.get(name)! - at);
       const p95 = percentile(latency, 95);
       console.log(`  C2, de la llamada al evento: p95 ${p95.toFixed(0)} ms`);
       expect(p95).toBeLessThan(500);
       events.close();
       await assistant.client.close();
-      expect(assistant.errors()).toBe("");
+      expect(redacted(assistant.errors())).toBe("");
     });
 
     await test.step("cli.smoke: board watch enseña un cambio de la web en menos de 1 s", async () => {
@@ -139,42 +146,56 @@ test("la terminal y un asistente trabajan a la vez que la web, y ningún log gua
       const command = `stty rows 60 cols 120; exec '${binary}' board watch Obra`;
       const watch = spawn("script", ["-qefc", command, "/dev/null"], { env });
       let screen = "";
-      watch.stdout.on("data", (chunk: Buffer) => (screen += chunk.toString()));
+      /** Hasta dónde llegaba la pantalla en cada momento. */
+      const drawn: { at: number; length: number }[] = [];
+      watch.stdout.on("data", (chunk: Buffer) => {
+        screen += chunk.toString();
+        drawn.push({ at: performance.now(), length: screen.length });
+      });
       const left = new Promise<number | null>((resolve) => watch.on("close", resolve));
       const shows = async (text: string, within: number) => {
         const start = performance.now();
-        while (!screen.includes(text)) {
-          if (performance.now() - start > within) throw new Error(`sin «${text}» en:\n${screen}`);
+        while (!screen.includes(text) && performance.now() - start <= within) {
           await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        // Vale cuándo salió, no cuándo se mira.
+        const end = screen.indexOf(text) + text.length;
+        const at = screen.includes(text) ? drawn.find(({ length }) => length >= end)!.at : Infinity;
+        if (at - start > within) {
+          throw new Error(`«${text}» tarda más de ${within} ms en:\n${redacted(screen)}`);
         }
       };
       await shows("Por hacer (", 10_000);
       // Dibuja en cuanto lee, y puede estar aún suscribiéndose: el primer cambio lo confirma.
       await mutate(page, "tasks.create", { boardId, title: "Desde la web, 1" });
       await shows("Desde la web, 1", 10_000);
-      await mutate(page, "tasks.create", { boardId, title: "Desde la web, 2" });
-      await shows("Desde la web, 2", 1_000);
+      // El segundo cuenta desde que se envía, no desde que la API ya ha contestado.
+      await Promise.all([
+        shows("Desde la web, 2", 1_000),
+        mutate(page, "tasks.create", { boardId, title: "Desde la web, 2" }),
+      ]);
       watch.stdin.write("q");
       expect(await left).toBe(0);
-      expect(screen).not.toContain(token);
+      expect(leaks(screen)).toBe(false);
     });
 
     await test.step("adv.cli.token-never-in-server-logs", async () => {
       // Errores a propósito, que es lo que se registra: también con el token donde no va.
-      const failing = async (argv: string[], extra: Record<string, string> = {}) => {
+      const failing = async (what: string, argv: string[], extra: Record<string, string> = {}) => {
         const options = { env: { ...env, ...extra } };
         const failed = await promisify(execFile)(binary, argv, options).then(
           () => null,
           (error: { stdout: string; stderr: string }) => error.stdout + error.stderr,
         );
-        expect(failed, argv.join(" ")).not.toBeNull();
-        expect(failed).not.toContain(token);
+        expect(failed === null, `${what}: debía fallar`).toBe(false);
+        expect(leaks(failed!), `${what}: enseña el token`).toBe(false);
       };
-      await failing(["task", "show", "SAL-9999"]);
-      await failing(["task", "show", token]);
-      await failing(["task", "create", "--title", token.repeat(20), "--board", "Obra"]);
+      await failing("una tarea que no existe", ["task", "show", "SAL-9999"]);
+      await failing("el token como tarea", ["task", "show", token]);
+      const titled = ["task", "create", "--title", token.repeat(20), "--board", "Obra"];
+      await failing("el token como título", titled);
       const wrong = `${token.slice(0, -4)}AAAA`;
-      await failing(["workspace", "list"], { FOCO_TOKEN: wrong });
+      await failing("un token que no vale", ["workspace", "list"], { FOCO_TOKEN: wrong });
 
       const secrets = [token, wrong].flatMap((value) => [
         value,
@@ -200,7 +221,7 @@ test("la terminal y un asistente trabajan a la vez que la web, y ningún log gua
       expect(logs.find(({ name }) => name === "worker.log")!.text).toContain("worker escuchando");
       for (const { name, text } of logs) {
         for (const secret of secrets) expect(text.includes(secret), name).toBe(false);
-        expect(text, name).not.toMatch(/authorization|bearer /i);
+        expect(/authorization|bearer /i.test(text), name).toBe(false);
       }
     });
   } finally {

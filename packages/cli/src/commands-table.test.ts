@@ -98,8 +98,12 @@ test("cli.commands-table: los comandos del binario son los de TRD §10", () => {
 test("cli.commands-table: los ejemplos del README se pueden escribir tal cual", () => {
   const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
   const section = /## CLI y MCP\n([\s\S]*?)\n## /.exec(readme)![1]!;
-  const examples = [...section.matchAll(/^foco (.+?)(?: {2,}#.*)?$/gm)].map(([, text]) => text!);
+  // También la orden con la que un asistente arranca el servidor: lo que va tras `--`.
+  const examples = [...section.matchAll(/^(?:claude .* -- )?foco (.+?)(?: {2,}#.*)?$/gm)].map(
+    ([, text]) => text!,
+  );
   expect(examples.length).toBeGreaterThan(4);
+  expect(section).toMatch(/^claude mcp add \S+ -- foco /m);
   const table = new Map(existing(createProgram({} as Io, "0.0.0").program));
   for (const example of examples) {
     const { words, shape } = shapeOf(example.replaceAll(/"[^"]*"/g, "X"));
@@ -114,5 +118,7 @@ test("cli.commands-table: los ejemplos del README se pueden escribir tal cual", 
     ]);
     const accepted = options.map((option) => option.replaceAll(/[[\]]/g, ""));
     for (const option of shape.options) expect(accepted, example).toContain(option);
+    const mandatory = options.filter((option) => !option.startsWith("["));
+    for (const option of mandatory) expect(shape.options, example).toContain(option);
   }
 });

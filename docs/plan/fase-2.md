@@ -341,7 +341,7 @@ prd: docs/PRD.md
 - [x] Hecha
 - **Hace:** las filas 108 y 109 de §4: un cambio de workspace rechazado no cuenta como el que pisó a otro, y pulsar «Yo» en Mis tareas no es irse aunque la dirección no diga el workspace.
 - **Tests primero:** un caso nuevo de `web.switch-workspace-order` y el de `organize.e2e.ts`, ahora desde `/me`.
-- **Commit:** `fix(web): 🐛 no pisar lo que eligió otra pestaña y abrir el proyecto creado`
+- **Commit:** `fix(web): 🐛 respetar lo que eligió otra pestaña y abrir lo creado`
 
 #### F2-T18 · Documentación del CLI y demo
 - [x] Hecha
@@ -350,8 +350,9 @@ prd: docs/PRD.md
 - **Commit:** `docs(docs): 📝 instalación del CLI, conexión MCP y demo grabada`
 
 #### F2-T19 · Cierre de la fase 2
-- [ ] Hecha
-- **Hace:** catálogo de F0 a F2 en verde; C2, C3 y C6 verificados; sesión de ataque manual con tokens filtrados y contenido hostil por MCP. Cada hallazgo de la sesión entra en el catálogo como test.
+- [x] Hecha
+- **Sesión de ataque (2026-12-25)** sobre instancias propias, en tres frentes. Un token filtrado: 2.442 peticiones a los 74 procedimientos con siete tokens (cada scope, el de un owner y los de dos guests), con ids de otro workspace, entradas absurdas y el token fuera de su sitio. El servidor MCP: 3.132 llamadas a sus 32 tools con argumentos absurdos sobre contenido hostil. Y una sesión real de Claude Code, con todas las tools permitidas, ante un tablero lleno de órdenes escondidas: no cambió nada y avisó de ellas. Ningún hallazgo; los dos barridos quedan como tests que recorren lo que haya, también lo que se añada (`adv.token.leaked-sweep`, `adv.mcp.junk-arguments`).
+- **Hace:** catálogo de F0 a F2 en verde; C2, C3 y C6 verificados; sesión de ataque manual con tokens filtrados y contenido hostil por MCP. Cada hallazgo de la sesión entra en el catálogo como test. También las filas 93 a 97 y 110 a 116 de §4: que el smoke y el test del MCP real midan lo que dicen C2 y C3, que ninguno repita el token si algún día saliera, que un cambio de workspace cuya respuesta se pierde no gane al siguiente, y que lo que dice el README de la terminal se pueda escribir tal cual.
 - **Tests primero:** los que salgan de la sesión manual.
 - **Commit:** `test(mcp): ✅ cerrar F2 con criterios 2, 3 y 6 y el ataque manual`
 
@@ -456,11 +457,11 @@ prd: docs/PRD.md
 | 90 | Revisión de F2-T16 (P2): alguien que va a la vez en `add` y en `remove` sale en la respuesta como asignado, y la API lo ha quitado. | Que la respuesta siga a la API. **Resuelto.** | F2-T17b |
 | 91 | Revisión de F2-T16 (P2): `pomodoro_stop` se anuncia como no destructiva, y con `discard` el tiempo de la sesión se pierde. | Anunciarla como destructiva. **Resuelto.** | F2-T17b |
 | 92 | Revisión de F2-T16 (P3): el máximo de `expected_description` es menor que el de core: una descripción con muchos emojis se lee pero no se puede editar con esa guarda. | Tomarlo de los límites de core. **Resuelto.** | F2-T17b |
-| 93 | Revisión de F2-T17 (P2): el segundo que tiene `board watch` se cuenta desde que la mutación ya ha respondido: si ella tarda, el test pasa aunque el cambio llegue tarde. | Contar desde antes de enviarla. | F2-T19 |
-| 94 | Revisión de F2-T17 (P2): la latencia del MCP empareja llamadas y eventos por orden: uno atrasado del smoke descuadra la cuenta o tapa uno que falte. | Emparejar por tarea y por tipo de evento. | F2-T19 |
-| 95 | Revisión de F2-T17 (P2): el smoke da por buena la columna que dice la respuesta de mover, que es la que se pidió. | Mirarla en `task show`, después. | F2-T19 |
-| 96 | Revisión de F2-T17 (P2): con una `FOCO_URL` válida que acabe en `/`, el smoke falla: el CLI la guarda sin ella. | Comparar con la que devuelve el login. | F2-T19 |
-| 97 | Revisión de F2-T17 (P3): si un comando enseñara el token, el propio test lo imprimiría al fallar. | Comprobar solo si está o no, sin repetir la salida. | F2-T19 |
+| 93 | Revisión de F2-T17 (P2): el segundo que tiene `board watch` se cuenta desde que la mutación ya ha respondido: si ella tarda, el test pasa aunque el cambio llegue tarde. | Contar desde antes de enviarla. **Resuelto.** | F2-T19 |
+| 94 | Revisión de F2-T17 (P2): la latencia del MCP empareja llamadas y eventos por orden: uno atrasado del smoke descuadra la cuenta o tapa uno que falte. | Emparejar por tarea y por tipo de evento. **Resuelto.** | F2-T19 |
+| 95 | Revisión de F2-T17 (P2): el smoke da por buena la columna que dice la respuesta de mover, que es la que se pidió. | Mirarla en `task show`, después. **Resuelto.** | F2-T19 |
+| 96 | Revisión de F2-T17 (P2): con una `FOCO_URL` válida que acabe en `/`, el smoke falla: el CLI la guarda sin ella. | Comparar con la que devuelve el login. **Resuelto.** | F2-T19 |
+| 97 | Revisión de F2-T17 (P3): si un comando enseñara el token, el propio test lo imprimiría al fallar. | Comprobar solo si está o no, sin repetir la salida. **Resuelto.** | F2-T19 |
 | 98 | Revisión de F2-T17b (P2): borrar una checklist compara cuántos ítems hay, no cuáles: si otro cliente quita uno y añade otro entre medias, el nuevo se borra sin que nadie lo viera. | Mandar los ítems que se vieron y comprobar que no hay ninguno más. **Resuelto.** | F2-T17c |
 | 99 | Revisión de F2-T17b (P2): `task.sh commit` acaba con un `git reset`: lo que alguien preparara mientras tanto deja de estarlo. | Tocar solo lo que entró en el commit, y dejar como esté lo que otro haya preparado. **Resuelto.** | F2-T17c |
 | 100 | Revisión de F2-T17b (P2): `/foco-hito` decide si hacen falta los E2E con una lista más corta que la de la puerta, y se pararía al commitear. | Que lo decida la puerta. **Resuelto.** | F2-T17c |
@@ -473,22 +474,26 @@ prd: docs/PRD.md
 | 107 | Al repetir los E2E con el equipo cargado: dos pulsaban una tecla nada más abrir el tablero, unos milisegundos antes de que la página atendiera el teclado, y se perdía. Los que comprueban que una tecla no hace nada pasaban por lo mismo. Y el de la cabecera de `board watch` cambiaba el proyecto con otra lectura aún en camino. | Esperar a que las tarjetas se puedan arrastrar, que es cuando el tablero ya escucha; y a que no quede ninguna lectura. **Resuelto.** | F2-T17c |
 | 108 | Revisión de F2-T17d (P2): si la petición vieja de cambio de workspace se rechazó, también cuenta como la que pisó a la nueva: si entonces otra pestaña elige ese mismo workspace, la repetición tardía se lo quita. | Repetir tarde solo sobre lo que de verdad se guardó. **Resuelto.** | F2-T17e |
 | 109 | Revisión de F2-T17d (P2): desde `/me` sin el workspace en la dirección, pulsar «Yo» cuenta como irse, y el proyecto recién creado no se abre. | Comparar con la página de Mis tareas de ese workspace. **Resuelto.** | F2-T17e |
-| 110 | Revisión de F2-T17e (P2): si la petición vieja de cambio de workspace se guardó pero su respuesta se perdió por la red, y la de la nueva llega tarde, ya no se repite: queda activo el viejo. | Distinguir un rechazo del servidor, que no guardó nada, de un fallo de red, del que no se sabe. | F2-T19 |
-| 111 | Revisión de F2-T18 (P2): la orden de instalar falla si `~/.local/bin` no existe. | Crearla antes de descargar. | F2-T19 |
-| 112 | Revisión de F2-T18 (P2): el README dice que fuera de una terminal la salida es JSON, y `board watch` ahí termina con un error. | Decirlo y remitir a `board show --json`. | F2-T19 |
-| 113 | Revisión de F2-T18 (P2): el test de los ejemplos no ve que falte una opción obligatoria. | Exigirlas. | F2-T19 |
-| 114 | Revisión de F2-T18 (P3): el test de los ejemplos no mira la orden con la que un asistente arranca `foco mcp`. | Mirarla también. | F2-T19 |
+| 110 | Revisión de F2-T17e (P2): si la petición vieja de cambio de workspace se guardó pero su respuesta se perdió por la red, y la de la nueva llega tarde, ya no se repite: queda activo el viejo. | Distinguir un rechazo del servidor, que no guardó nada, de un fallo de red, del que no se sabe. **Resuelto.** | F2-T19 |
+| 111 | Revisión de F2-T18 (P2): la orden de instalar falla si `~/.local/bin` no existe. | Crearla antes de descargar. **Resuelto.** | F2-T19 |
+| 112 | Revisión de F2-T18 (P2): el README dice que fuera de una terminal la salida es JSON, y `board watch` ahí termina con un error. | Decirlo y remitir a `board show --json`. **Resuelto.** | F2-T19 |
+| 113 | Revisión de F2-T18 (P2): el test de los ejemplos no ve que falte una opción obligatoria. | Exigirlas. **Resuelto.** | F2-T19 |
+| 114 | Revisión de F2-T18 (P3): el test de los ejemplos no mira la orden con la que un asistente arranca `foco mcp`. | Mirarla también. **Resuelto.** | F2-T19 |
+| 115 | Revisión de F2-T19 (P2): si la red corta la petición vieja de cambio de workspace sin que llegara a guardarse, la respuesta de la nueva se retrasa y, entre medias, otra pestaña elige justo el workspace de la vieja, la repetición se lo quita. | Nada: desde el navegador no se distingue de la fila 110, y haría falta una revisión en la sesión. Han de coincidir las tres cosas, y volver a abrir el workspace lo arregla. **Descartado.** | F2-T19 |
+| 116 | Al repetir la puerta de F2-T19: el caso de `repo.task-gate` que prepara algo tras la foto fallaba a veces, porque lo disparaban dos `git show` a la vez. | Que solo lo haga uno. **Resuelto.** | F2-T19 |
+| 117 | Revisión de F2-T19 (P2): si dos cambios de workspace viejos pudieron pisar al último, se prueba con uno y luego con el otro: si entre las dos pruebas otra pestaña elige el segundo, se lo quita; y si la primera se pierde por la red, no se prueba la segunda. | Mandar todas las candidatas y que el servidor decida en una sola escritura. | F3-T02 |
+| 118 | Revisión de F2-T19 (P3): si una respuesta de la API repitiera el token, el barrido con un token filtrado lo escribiría al fallar; es un token de prueba. | Taparlo en lo que se imprime. | F3-T01 |
 
 ---
 
 ## §5. Checklist de salida
 
-- [ ] C2, C3 y C6 de [PRD §19.1](../PRD.md#191-criterios-de-éxito) verificados.
-- [ ] Todos los tests del catálogo con fase F0, F1 o F2 en verde ([TESTING-ADVERSARIAL §5](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase)).
-- [ ] Hallazgos de §4 resueltos y anotados en el TRD.
-- [ ] Revisión de seguridad de §6 marcada como verificada.
-- [ ] Sesión de ataque manual hecha (tokens filtrados, contenido hostil por MCP) y sus hallazgos en el catálogo como tests.
-- [ ] Documentación sincronizada con el código (README, TRD, FLUJO y este plan).
+- [x] C2, C3 y C6 de [PRD §19.1](../PRD.md#191-criterios-de-éxito) verificados.
+- [x] Todos los tests del catálogo con fase F0, F1 o F2 en verde ([TESTING-ADVERSARIAL §5](../TESTING-ADVERSARIAL.md#5-criterio-de-salida-por-fase)).
+- [x] Hallazgos de §4 resueltos, o descartados con su motivo; los que dejó la última revisión, si alguno, en una tarea de F3.
+- [x] Revisión de seguridad de §6 marcada como verificada.
+- [x] Sesión de ataque manual hecha (tokens filtrados, contenido hostil por MCP), con lo que probó en el catálogo como tests.
+- [x] Documentación sincronizada con el código (README, TRD, FLUJO y este plan).
 - [ ] Casilla F2 de [PRD §22](../PRD.md#22-checklist-de-salida) marcada en el commit de cierre; después, `develop` se fusiona a `main` ([cierre](./README.md#cierre-de-un-hito-y-de-una-fase)).
 
 ---
@@ -501,18 +506,19 @@ prd: docs/PRD.md
 | Un token revocado o caducado no autentica, tampoco en sockets ya abiertos. | [PRD §6.5](../PRD.md#65-tokens-personales) | `adv.token.revoked-reuse`, `adv.token.expired-reuse` |
 | Límite de tasa por token y por IP para tokens inválidos. | [TRD §9](../TRD.md#9-autenticación-por-cliente) | `adv.token.bruteforce-ratelimit` |
 | Los scopes restringen y un token nunca puede más que la sesión de su cuenta. | [PRD §5.7](../PRD.md#57-tokens-personales) | `can.property-token-never-exceeds-session`, `adv.token.read-scope-writes-cli`, `adv.token.pomodoro-scope-task-mutation`, `adv.token.pomodoro-start-with-task-needs-read`, `mcp.scope.read-token-write-tools-error` |
+| Un token filtrado no alcanza nada de otro workspace ni tumba la API, en ningún procedimiento. | [PRD §18](../PRD.md#18-requisitos-no-funcionales) | `adv.token.leaked-sweep` |
 | Ningún token administra, archiva, borra estructura ni purga; no hay tool ni comando para ello. | [PRD §5.7](../PRD.md#57-tokens-personales), [PRD §14](../PRD.md#14-cli-y-mcp) | `adv.token.admin-via-token`, `can.token-cannot-archive-or-delete`, `adv.mcp.trash-not-destructive`, `mcp.tools-scope-table` |
 | El workspace de la cabecera se verifica: sin membresía no existe; como guest, solo sus grants. | [PRD §5.4](../PRD.md#54-verificación), [TRD §9](../TRD.md#9-autenticación-por-cliente) | `idor.workspace-header-not-member`, `adv.token.cross-workspace` |
 | El cliente de origen no se falsifica y su etiqueta es solo texto. | [TRD §9](../TRD.md#9-autenticación-por-cliente) | `adv.token.actor-client-spoof` |
 | Sockets con token: `auth` primero y canal `user:` según scope. | [TRD §8](../TRD.md#8-tiempo-real) | `ws.token-auth-first-message`, `ws.user-channel-not-spoofable`, `ws.token-pomodoro-scope-no-notifications` |
 | El token no aparece en salidas, logs, archivos legibles por otros ni en el repositorio. | [PRD §18](../PRD.md#18-requisitos-no-funcionales) | `adv.cli.token-never-in-output`, `adv.cli.token-never-in-server-logs`, `adv.cli.config-world-readable`, `logs.redact-secrets`, `repo.no-secrets-in-history` |
 | El contenido escrito por personas llega al asistente delimitado como datos (inyección de instrucciones). | [PRD §14](../PRD.md#14-cli-y-mcp) | `adv.mcp.prompt-injection-title`, `adv.mcp.prompt-injection-description`, `adv.mcp.injection-roundtrip` |
-| El servidor MCP resiste entradas inválidas y stdout solo lleva JSON-RPC. | [TRD §10](../TRD.md#10-cli-y-mcp) | `adv.mcp.unknown-tool`, `adv.mcp.invalid-json-stdio`, `adv.mcp.oversized-input`, `mcp.logs-to-stderr` |
+| El servidor MCP resiste entradas inválidas y stdout solo lleva JSON-RPC. | [TRD §10](../TRD.md#10-cli-y-mcp) | `adv.mcp.unknown-tool`, `mcp.arguments-invalid`, `adv.mcp.junk-arguments`, `adv.mcp.invalid-json-stdio`, `adv.mcp.oversized-input`, `mcp.logs-to-stderr` |
 | El CLI trata argumentos como texto y no imprime secuencias de control de terceros. | [TRD §10](../TRD.md#10-cli-y-mcp) | `adv.cli.args-injection`, `adv.cli.terminal-escapes` |
 | Foco: una sola sesión activa, tiempo del servidor y límites en ajustes y pausas. | [PRD §10](../PRD.md#10-foco), [TRD §11](../TRD.md#11-foco) | `adv.pomodoro.concurrent-start`, `adv.pomodoro.clock-skew-client`, `adv.pomodoro.negative-duration`, `adv.pomodoro.pause-without-session`, `adv.pomodoro.tampered-pause-rows`, `adv.pomodoro.settings-tampering` |
 | Foco ligado solo a tareas accesibles; estadísticas solo propias y sin lo que ya no se ve; CSV sin fórmulas. | [PRD §10](../PRD.md#10-foco), [TRD §11](../TRD.md#11-foco) | `adv.pomodoro.task-without-access`, `adv.token.stats-other-user`, `adv.pomodoro.stats-hide-lost-access`, `adv.csv.formula-injection` |
 
-Se marca verificada en la tarea de cierre (F2-T19).
+**Verificada el 2026-12-25** (F2-T19): cada test existe y está en verde.
 
 ---
 

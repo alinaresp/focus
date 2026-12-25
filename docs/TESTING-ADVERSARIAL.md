@@ -177,6 +177,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `adv.token.admin-via-token` | Token con todos los scopes invita, gestiona grants, crea tokens o purga | Denegado siempre | F2 |
 | `adv.token.cross-workspace` | Cambiar `X-Foco-Workspace` a uno donde la cuenta es guest | Solo lo de sus grants | F2 |
 | `adv.token.structure-other-workspace` | Token que declara un workspace crea un tablero o una carpeta en un proyecto de otro donde su cuenta es miembro | 404; nada creado | F2 |
+| `adv.token.leaked-sweep` | Un token filtrado contra cada procedimiento del router, con ids reales de otro workspace, con otros que no existen y con entradas absurdas | Lo ajeno se contesta igual que lo que no existe; ningún 5xx, nada ajeno en las respuestas, nada cambia | F2 |
 | `adv.token.stats-other-user` | `pomodoro_stats` con un `userId` ajeno en la entrada | El campo no existe en el esquema; solo datos propios | F2 |
 | `adv.token.pomodoro-start-with-task-needs-read` | Token solo `pomodoro` inicia foco con `--task` | Salida 4; sin sesión | F2 |
 | `adv.token.actor-client-spoof` | `X-Foco-Client: system`, `automation` o valores inventados; etiqueta con 10 KB o secuencias de control | 400; la etiqueta se recorta y se muestra como texto | F2 |
@@ -193,6 +194,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `adv.mcp.injection-roundtrip` | Contenido malicioso escrito por una tool y leído por otra | Sigue delimitado | F2 |
 | `mcp.real-client` | El cliente del SDK de MCP arranca el binario `foco mcp`, lista, crea y mueve por clave, y la web lo refleja | Criterio 2 del PRD | F2 |
 | `adv.mcp.trash-not-destructive` | Enviar a la papelera por MCP | Se puede restaurar; no hay tool de purga | F2 |
+| `adv.mcp.junk-arguments` | Cada parámetro de cada tool con texto, tipos y tamaños absurdos, y contenido hostil ya guardado | Lo que la tool no acepta se rechaza; todo sale entre marcas, sin fallos internos ni nada ajeno o invisible | F2 |
 | `adv.mcp.unknown-tool` | Llamar a una tool que no existe, también con marcas falsas en el nombre | Error entre marcas que no repite el nombre, sin caída | F2 |
 | `mcp.arguments-invalid` | Argumentos que faltan, que no valen o que la tool no tiene | Error entre marcas y en español que nombra el parámetro, sin repetir su valor | F2 |
 | `adv.mcp.invalid-json-stdio` | Basura por stdin | Error de protocolo, el proceso sigue | F2 |

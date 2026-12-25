@@ -199,15 +199,15 @@ rm "$repo/bin/git"
 [ -z "$(git -C "$repo" status --porcelain -uno)" ] && [ ! -e "$repo/.git/index.lock" ] \
   || { echo "FALLO: el índice no queda en el commit" >&2; git -C "$repo" status --short >&2; fails=1; }
 
-# O justo después de la foto que pasa la puerta: tampoco se da por visto.
+# O justo después de la foto que pasa la puerta: tampoco se da por visto. Hay dos `git show` a la vez, y
+# solo uno lo prepara.
 new_repo
 mark
 expect "comprobaciones" 0 "comprobaciones en verde" check F2-T13
 expect "revisión" 0 "0 bloqueantes" review F2-T13
 cat > "$repo/bin/git" <<SH
 #!/usr/bin/env bash
-if [ "\$1" = show ] && [ ! -e .git/hecho ]; then
-  touch .git/hecho
+if [ "\$1" = show ] && mkdir .git/hecho 2> /dev/null; then
   (unset GIT_INDEX_FILE; cp nuevo.ts .git/sigue; echo suyo >> nuevo.ts; "$(command -v git)" add nuevo.ts; mv .git/sigue nuevo.ts)
 fi
 exec "$(command -v git)" "\$@"
