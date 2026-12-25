@@ -14,7 +14,11 @@ export type PgDb = Awaited<ReturnType<typeof createPgTestDb>>;
 
 const rows = <T>(result: unknown) => (result as { rows: T[] }).rows;
 
-export async function setUp(options: { listen: boolean; authTimeoutMs?: number }) {
+export async function setUp(options: {
+  listen: boolean;
+  authTimeoutMs?: number;
+  purgeMs?: number;
+}) {
   // Holgura para tests que retienen conexiones (un candado abierto, una pasada esperando).
   const db = await createPgTestDb({ max: 10 });
   const t = createTestAuth(db);
@@ -34,6 +38,7 @@ export async function setUp(options: { listen: boolean; authTimeoutMs?: number }
     // El barrido periódico no interviene: los tests lo llaman (reloj simulado) o prueban el aviso.
     sweepMs: 3_600_000,
     ...(options.authTimeoutMs === undefined ? {} : { authTimeoutMs: options.authTimeoutMs }),
+    ...(options.purgeMs === undefined ? {} : { purgeMs: options.purgeMs }),
     enqueue: jobs.enqueueEvent,
   });
   const url = `ws://127.0.0.1:${worker.port}/ws`;

@@ -14,7 +14,16 @@ import { writeUseCase } from "../define";
 
 export const resendInvitation = writeUseCase(
   "invitations.resend",
-  async ({ tx, emit }, input: { actor: Actor; workspaceId: string; invitationId: string }) => {
+  async (
+    { tx, emit },
+    input: {
+      actor: Actor;
+      workspaceId: string;
+      invitationId: string;
+      /** Antes de renovarla: si lanza, sigue como estaba y no se manda nada. */
+      reserveEmail?: () => Promise<void>;
+    },
+  ) => {
     const workspace = await lockWorkspaceForWrite(tx, input.workspaceId, "manage");
     await authorize(tx, input.actor, "members.manage", workspace);
     if (input.actor.via !== "session") throw new Forbidden("workspace", "members.manage");
@@ -44,6 +53,7 @@ export const resendInvitation = writeUseCase(
         throw new NotFound("invitation");
       }
     }
+    await input.reserveEmail?.();
     // Pendiente, aunque haya caducado: reenviarla la renueva.
     const renewed = await tx
       .update(invitation)

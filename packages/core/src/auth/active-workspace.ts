@@ -1,6 +1,7 @@
 // Workspace activo de una sesión (TRD §9, D38). No es un caso de uso de dominio: solo cambia la
 // sesión y no emite eventos. El cambio es una sola sentencia condicionada a la membresía (que se
-// bloquea con FOR SHARE, así que quitarla espera o gana antes) y, si se pide, al activo que se
+// bloquea con FOR SHARE, así que quitarla espera o gana antes; y antes que ella el workspace, en el
+// orden de quien lo borra, para no esperarse en círculo) y, si se pide, al activo que se
 // vio: nunca deja la sesión sin activo por un fallo ni pisa el cambio de otra pestaña. La API lee
 // siempre el activo de aquí, no de la cookie cacheada.
 import { sql } from "drizzle-orm";
@@ -55,10 +56,12 @@ export async function setActiveWorkspace(
   }
   const updated = rowsOf<{ active: string | null }>(
     await db.execute(sql`
-      WITH membership AS (
-        SELECT 1 FROM member
-        WHERE organization_id = ${workspaceId}::uuid AND user_id = ${userId}::uuid
-        FOR SHARE
+      WITH workspace AS (
+        SELECT id FROM organization WHERE id = ${workspaceId}::uuid FOR KEY SHARE
+      ), membership AS (
+        SELECT 1 FROM workspace JOIN member ON member.organization_id = workspace.id
+        WHERE member.user_id = ${userId}::uuid
+        FOR SHARE OF member
       )
       UPDATE session SET active_organization_id = ${workspaceId}::uuid
       WHERE id = ${sessionId}::uuid AND user_id = ${userId}::uuid

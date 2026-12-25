@@ -130,6 +130,19 @@ describe("adv.invite.email-flood", () => {
         { workspaceId: world.workspaces.foc, invitationId: first.data!.invitationId },
         as(world.people.owner),
       );
+    // Lo que no manda nada no gasta: ni una que no existe ni una cancelada.
+    const workspaceId = world.workspaces.foc;
+    const gone = await invite("fuera@foco.test", world.people.admin);
+    const canceled = { workspaceId, invitationId: gone.data!.invitationId };
+    await call(handler, "invitations.cancel", canceled, as(world.people.admin));
+    for (const input of [canceled, { workspaceId, invitationId: crypto.randomUUID() }]) {
+      for (let i = 0; i < 3; i += 1) {
+        const refused = await call(handler, "invitations.resend", input, as(world.people.owner));
+        expect(refused.status).toBe(404);
+      }
+    }
+    // Solo cuenta lo de la cuenta del owner.
+    sent = 1;
     for (let i = 0; i < 3; i += 1) expect((await resend()).status).toBe(200);
     expect(sent).toBe(4);
     const before = await eventState(db);
