@@ -2,9 +2,12 @@ import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { ThemeProvider } from "next-themes";
+import { headers } from "next/headers";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { ApiProvider } from "../components/api/api-provider";
+import { NavigationNotice } from "../components/shell/navigation-notice";
+import { NONCE_HEADER } from "../server/security-headers";
 import "../i18n/types";
 import "./globals.css";
 
@@ -33,7 +36,10 @@ export async function generateMetadata(): Promise<Metadata> {
 // abajo, y lo fijo o modal (que no hereda ese margen), suma el suyo.
 export const viewport: Viewport = { viewportFit: "cover" };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Leerlo hace dinámicas todas las páginas: una hecha al compilar no llevaría el nonce de la petición
+  // y el navegador no ejecutaría sus scripts.
+  const nonce = (await headers()).get(NONCE_HEADER);
   return (
     // next-themes pone la clase del tema en <html> antes de hidratar.
     <html lang="es" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
@@ -43,8 +49,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           defaultTheme="system"
           enableSystem
           disableTransitionOnChange
+          {...(nonce === null ? {} : { nonce })}
         >
           <NextIntlClientProvider>
+            <NavigationNotice />
             <ApiProvider>{children}</ApiProvider>
           </NextIntlClientProvider>
         </ThemeProvider>

@@ -82,6 +82,50 @@ describe("auth.protected-route-redirects", () => {
     expect(proxy(request("/me", "better-auth.session_data=xyz; tema=oscuro")).status).toBe(307);
   });
 
+  test("web.security-headers: la página recibe un nonce propio, y el del cliente no cuenta", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 2; i++) {
+      const response = proxy(
+        new NextRequest(`${ORIGIN}/entrar`, {
+          headers: { "x-nonce": "mio", "content-security-policy": "script-src 'nonce-mio'" },
+        }),
+      );
+      const policy = response.headers.get("content-security-policy")!;
+      const nonce = response.headers.get("x-middleware-request-x-nonce")!;
+      expect(nonce).not.toBe("mio");
+      expect(policy).toContain(`'nonce-${nonce}'`);
+      // Next lee el nonce de la política que llega con la petición: es la misma.
+      expect(response.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+      seen.add(nonce);
+    }
+    expect(seen.size).toBe(2);
+  });
+
+  test("web.security-headers: solo en producción pide HTTPS para siempre", () => {
+    const before = process.env["FOCO_ENV"];
+    try {
+      for (const [env, value] of [
+        ["production", "max-age=31536000"],
+        ["test", null],
+      ] as const) {
+        process.env["FOCO_ENV"] = env;
+        // También en la redirección a entrar, que es lo primero que ve quien no tiene sesión.
+        for (const path of ["/entrar", "/me"]) {
+          expect(proxy(request(path)).headers.get("strict-transport-security")).toBe(value);
+        }
+      }
+    } finally {
+      if (before === undefined) delete process.env["FOCO_ENV"];
+      else process.env["FOCO_ENV"] = before;
+    }
+  });
+
+  test("una dirección mal codificada sale por la 404, también con su política", () => {
+    const response = proxy(request("/t/%E0%A4%A", "better-auth.session_token=x.y"));
+    expect(response.headers.get("x-middleware-rewrite")).toBe(`${ORIGIN}/404`);
+    expect(response.headers.get("content-security-policy")).toContain("'nonce-");
+  });
+
   test("el matcher deja fuera la API, los recursos de Next y el buzón, y cubre las páginas", () => {
     const pages = ["/", "/me", "/w/estudio/ajustes/general", "/t/FOC-42", "/entrar"];
     const outside = [

@@ -1,7 +1,8 @@
 // Tiempo real desde un navegador de verdad (TRD §8): la página abre el socket del worker con su
 // cookie de sesión y su Origin, se suscribe al canal de su workspace y recibe el renombrado hecho
-// desde otra pestaña. Desde otro origen (el servidor de producción de los E2E), el worker no acepta
-// el socket aunque el navegador mande la misma cookie (ws.cross-origin-upgrade-rejected).
+// desde otra pestaña. Desde otro origen (la dirección del servidor de producción de los E2E), el
+// worker no acepta el socket aunque el navegador mande la misma cookie
+// (ws.cross-origin-upgrade-rejected).
 import type { Page } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
 import { PRODUCTION_URL, WORKER_WS_URL } from "./support/env";
@@ -83,9 +84,14 @@ test("el canal del workspace entrega el renombrado; desde otro origen no hay soc
       event: { type: "workspace.renamed", payload: { name: "Casa de Marta" } },
     });
 
-  // Misma cookie (localhost), otro Origin: el worker rechaza el handshake.
+  // Misma cookie (localhost), otro Origin: el worker rechaza el handshake. La página no es de Foco: su
+  // política de contenido frenaría el socket antes de que saliera.
   const foreign = await context.newPage();
-  await foreign.goto(`${PRODUCTION_URL}/entrar`);
+  const elsewhere = `${PRODUCTION_URL}/otro-sitio`;
+  await foreign.route(elsewhere, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>Otro sitio</title>" }),
+  );
+  await foreign.goto(elsewhere);
   await openSocket(foreign);
   await expect.poll(async () => (await probe(foreign)).closed).not.toBeNull();
   expect((await probe(foreign)).messages).toEqual([]);

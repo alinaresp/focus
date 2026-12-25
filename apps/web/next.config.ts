@@ -6,6 +6,7 @@ import createNextIntlPlugin from "next-intl/plugin";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
+import { API_POLICY, STATIC_HEADERS } from "./src/server/security-headers";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -31,6 +32,13 @@ const config: NextConfig = {
   // Se cargan desde node_modules en el servidor, sin empaquetar (pino usa workers; pg, módulos de Node).
   serverExternalPackages: ["pg", "pino"],
   poweredByHeader: false,
+  headers: () => [
+    { source: "/:path*", headers: [...STATIC_HEADERS] },
+    {
+      source: "/api/:path*",
+      headers: [{ key: "Content-Security-Policy", value: API_POLICY }],
+    },
+  ],
   // El título llega con la página, para cualquier navegador: si va aparte, cada navegación o relectura
   // en vivo deja la página sin título (WCAG 2.4.2) hasta unos 300 ms.
   htmlLimitedBots: /.*/,

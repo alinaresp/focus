@@ -614,9 +614,10 @@ flowchart LR
 
 | Estado | Qué se ve |
 |---|---|
-| Cargando | Esqueletos con la forma final (sin saltos al llegar los datos). |
+| Cargando | Cada página llega ya con sus datos. Al ir a otra, la actual sigue a la vista y, si la siguiente tarda más de 300 ms, sale «Cargando…» arriba; lo que se pide aparte dentro de una página lo dice en su sitio. |
 | Vacío | Una frase que explica y una acción principal ("Crea la primera tarea"). |
 | Sin acceso o inexistente | 404 "No encontramos esto" con "Ir a Mis tareas". |
-| Error del servidor | Toast con el motivo y "Reintentar"; el cambio optimista se revierte. |
+| Error del servidor | Al guardar un cambio: toast con el motivo y "Reintentar"; el cambio optimista se revierte. Al abrir una página: «Algo ha fallado», con "Reintentar", "Ir a Mis tareas" y el código que también está en el log; dentro de un workspace, la barra lateral sigue. |
+| Límite agotado | Al abrir una página con demasiadas peticiones seguidas: se pide esperar un minuto, con "Reintentar". |
 | Sin conexión | Chip "Reconectando…"; al volver, puesta al día sin toast. |
 | Sesión caducada | Chip "Tu sesión se ha cerrado" con "Volver a entrar", que abre la hoja "Vuelve a entrar"; también se abre sola si un cambio no se guarda por eso. Se entra sin salir de la página y el borrador abierto sigue donde estaba; con otra cuenta, la página se recarga. En los ajustes del workspace, que no llevan el marco de la app, se entra al recargar. |
