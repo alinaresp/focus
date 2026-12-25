@@ -12,7 +12,7 @@ interface Activation {
 let newest: Activation | null = null;
 /** Las que se han guardado: su condición, si la traían, ya se cumplió. */
 const saved = new WeakSet<Activation>();
-/** De las que se repitieron, cuál pudo pisarlas. */
+/** De las que se repitieron, cuál se guardó y pudo pisarlas. */
 const overwriters = new WeakMap<Activation, string>();
 let sent = 0;
 
@@ -52,7 +52,7 @@ function run(activation: Activation, patience: number, over?: string): Promise<v
         // Tardó tanto que otra salió sin esperarla y pudo guardarse antes: se repite la última, pero solo
         // sobre lo que esta dejó, porque el activo pudo elegirlo después otra pestaña.
         if (turn !== sent && newest !== null && newest !== activation) {
-          overwriters.set(newest, activation.workspaceId);
+          if (saved.has(activation)) overwriters.set(newest, activation.workspaceId);
           void run(newest, patience, activation.workspaceId);
         }
       };
