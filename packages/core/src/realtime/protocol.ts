@@ -6,6 +6,8 @@ import { z } from "zod";
 export const MAX_CLIENT_MESSAGE_BYTES = 64 * 1024;
 /** Canales abiertos a la vez por socket. */
 export const MAX_CHANNELS = 50;
+/** Sockets abiertos a la vez por cuenta: uno por pestaña y uno por `board watch`. */
+export const MAX_SOCKETS_PER_ACCOUNT = 50;
 /** Mensajes por segundo y socket; admite esa misma cantidad de golpe. */
 export const MAX_MESSAGES_PER_SECOND = 20;
 /** Eventos que se reenvían como mucho al reconectar; con más, el cliente recarga el canal. */

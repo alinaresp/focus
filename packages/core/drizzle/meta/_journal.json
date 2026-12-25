@@ -120,6 +120,13 @@
       "when": 1798169599941,
       "tag": "0016_password_reset_revokes_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798172111558,
+      "tag": "0017_outbox_retries",
+      "breakpoints": true
     }
   ]
 }

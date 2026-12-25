@@ -4,6 +4,7 @@
 // proceso sigue. Contra el Postgres real del contenedor (solo SELECT).
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
+import { freezingProxy } from "../../test/freezing-proxy";
 import { connectDb } from "./connect";
 
 const url = process.env["DATABASE_URL"];
@@ -75,5 +76,73 @@ test("una transacción no dura más de 30 s (transaction_timeout, TRD §7)", asy
     expect((after as unknown as { rows: unknown[] }).rows).toEqual([{ ok: 1 }]);
   } finally {
     await service.close();
+  }
+});
+
+test("db.silent-connection-cut: una red que corta sin avisar no deja colgado a quien consulta", async () => {
+  if (url === undefined || url === "")
+    throw new Error("hace falta DATABASE_URL (contenedor dev o CI)");
+  const proxy = freezingProxy(new URL(url));
+  const through = new URL(url);
+  through.hostname = "127.0.0.1";
+  through.port = String(proxy.port);
+  const service = connectDb(through.toString(), {
+    max: 1,
+    queryTimeoutMs: 300,
+    onIdleError: () => {},
+  });
+  try {
+    const started = performance.now();
+    const cut = service.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT 1`);
+      proxy.freezeOpen();
+      await tx.execute(sql`SELECT 2`);
+    });
+    await expect(cut).rejects.toThrow();
+    // La conexión cortada no vuelve al pool: la siguiente consulta estrena otra.
+    const { rows } = (await service.db.execute(sql`SELECT 3 AS n`)) as unknown as {
+      rows: { n: number }[];
+    };
+    expect(rows).toEqual([{ n: 3 }]);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  } finally {
+    proxy.stop();
+    await service.close().catch(() => undefined);
+  }
+});
+
+test("db.silent-connection-cut: cortada antes de empezar la transacción, tampoco ocupa sitio en el pool", async () => {
+  if (url === undefined || url === "")
+    throw new Error("hace falta DATABASE_URL (contenedor dev o CI)");
+  const proxy = freezingProxy(new URL(url));
+  const through = new URL(url);
+  through.hostname = "127.0.0.1";
+  through.port = String(proxy.port);
+  const service = connectDb(through.toString(), {
+    max: 1,
+    queryTimeoutMs: 300,
+    onIdleError: () => {},
+  });
+  try {
+    await service.db.execute(sql`SELECT 1`);
+    proxy.freezeOpen();
+    let ran = false;
+    const cut = service.db.transaction(async () => {
+      ran = true;
+    });
+    await expect(cut).rejects.toThrow();
+    expect(ran).toBe(false);
+    // Con un solo sitio, la siguiente transacción solo entra si aquella lo dejó libre.
+    const next = await Promise.race([
+      service.db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT 2`);
+        return "hecha";
+      }),
+      Bun.sleep(5_000).then(() => "esperando sitio"),
+    ]);
+    expect(next).toBe("hecha");
+  } finally {
+    proxy.stop();
+    await Promise.race([service.close().catch(() => undefined), Bun.sleep(1_000)]);
   }
 });

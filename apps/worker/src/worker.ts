@@ -10,6 +10,7 @@ import {
   completeFocus,
   type createLogger,
   type Db,
+  DeliveryStopped,
   drainOutbox,
   errorDiagnostics,
   forwardedIp,
@@ -21,6 +22,7 @@ import {
   overdueFocus,
   pingDb,
   purgeExpiredCredentials,
+  releaseQuarantined,
   socketSession,
   verifyToken,
 } from "@foco/core";
@@ -28,6 +30,7 @@ import {
   AUTH_TIMEOUT_MS,
   CLOSE_CODES,
   MAX_CLIENT_MESSAGE_BYTES,
+  MAX_SOCKETS_PER_ACCOUNT,
 } from "@foco/core/realtime-protocol";
 import { deliver, recheck } from "./delivery";
 import { CLOSE_TRY_AGAIN, createHub, type Socket, type SocketData } from "./hub";
@@ -50,6 +53,10 @@ export interface WorkerOptions {
   sweepMs?: number;
   /** Cada cuánto borra las sesiones y verificaciones caducadas; 1 h (TRD §9). */
   purgeMs?: number;
+  /** Sin terminar una pasada del outbox durante más de esto, `/health` da 503; 2 min (TRD §13). */
+  stallMs?: number;
+  /** Sockets abiertos a la vez por una cuenta; `MAX_SOCKETS_PER_ACCOUNT`. */
+  maxSocketsPerAccount?: number;
   /** Plazo de un socket sin cookie para mandar `auth`; 5 s (TRD §8). */
   authTimeoutMs?: number;
   /** Encola los jobs del evento en la transacción del outbox (`Jobs.enqueueEvent`). La cola la
@@ -75,6 +82,13 @@ export interface Worker {
 
 /** setTimeout no admite más de 2^31−1 ms; una espera más larga se reprograma al cumplirse. */
 const MAX_TIMER_MS = 2_147_483_647;
+
+/** Lo que se guarda para un socket que no lee; pasado, se corta y al volver recarga (TRD §8). */
+export const MAX_BUFFERED_BYTES = 1024 * 1024;
+export const SOCKET_LIMITS = {
+  maxPayloadLength: MAX_CLIENT_MESSAGE_BYTES,
+  backpressureLimit: MAX_BUFFERED_BYTES,
+} as const;
 
 /** El consumidor del outbox retiene una conexión mientras `core` decide los destinatarios con otra:
  * con una sola, la entrega se atasca (fila 82 del plan de F0). */
@@ -182,13 +196,25 @@ export function startWorker(options: WorkerOptions): Worker {
   const gateOpen = async () => {
     while (gate !== null) await gate.opened;
     // Al parar, la pasada en curso se deshace: sus eventos se entregan al volver a arrancar.
-    if (stopped) throw new Error("worker parado");
+    if (stopped) throw new DeliveryStopped("worker parado");
     return generation;
   };
   closeGate();
 
   let running: Promise<void> | null = null;
   let again = false;
+  // Cuándo se confirmó el último lote. El barrido hace una pasada cada 30 s, con un lote al menos
+  // aunque no haya nada: si pasa mucho sin ninguno, la entrega está parada, sea por un error o por una
+  // espera sin fin.
+  const stallMs = options.stallMs ?? 120_000;
+  let advancedAt = performance.now();
+  let stalled = false;
+  const deliveryStalled = () => {
+    const now = performance.now() - advancedAt > stallMs;
+    if (now && !stalled) log.error({ stallMs }, "la entrega está parada");
+    stalled = now;
+    return now;
+  };
   const drain = (): Promise<void> => {
     if (running !== null) {
       again = true;
@@ -200,7 +226,13 @@ export function startWorker(options: WorkerOptions): Worker {
         await drainOutbox(db, (event) => deliver(ctx, event), {
           onInvalid: (eventId, problem) =>
             log.error({ eventId, problem }, "evento del outbox que no valida"),
+          onFailed: ({ id, type }, error, state) =>
+            log.error(
+              { eventId: id, type, ...state, error: diagnose(error) },
+              state.quarantined ? "evento apartado del outbox" : "evento que no se pudo entregar",
+            ),
           enqueue: options.enqueue,
+          onBatch: () => void (advancedAt = performance.now()),
         });
       } while (again);
     })().finally(() => {
@@ -282,6 +314,15 @@ export function startWorker(options: WorkerOptions): Worker {
     }
   };
 
+  /** Cierra el socket recién abierto si su cuenta ya tenía el máximo: los que había no se tocan. */
+  const maxSockets = options.maxSocketsPerAccount ?? MAX_SOCKETS_PER_ACCOUNT;
+  const tooMany = (ws: Socket) => {
+    if (hub.countOf(ws.data.userId) <= maxSockets) return false;
+    hub.remove(ws);
+    ws.close(CLOSE_TRY_AGAIN, "sockets");
+    return true;
+  };
+
   const invalidTokens = createAttemptLimiter(INVALID_TOKEN_RATE_LIMIT);
 
   /** El mensaje `auth` de un socket sin cookie. Un token que no vale se cierra como uno revocado, sin
@@ -314,6 +355,7 @@ export function startWorker(options: WorkerOptions): Worker {
     ws.data.scopes = token.scopes;
     ws.data.expiresAtMs = token.remainingMs === null ? Infinity : asked + token.remainingMs;
     hub.identify(ws);
+    if (tooMany(ws)) return;
     await admit(ws, token.tokenId);
   };
 
@@ -323,11 +365,17 @@ export function startWorker(options: WorkerOptions): Worker {
     async fetch(request, srv) {
       const url = new URL(request.url);
       const upgrade = request.headers.get("upgrade")?.toLowerCase();
-      // Solo la base: la conexión LISTEN se recupera sola y su caída no debe reiniciar el proceso.
+      // La base y que la entrega avance. La conexión LISTEN no cuenta: se recupera sola y, mientras,
+      // entrega el barrido.
       if (url.pathname === "/health" && upgrade !== "websocket") {
         if (request.method !== "GET") return new Response(null, { status: 405 });
-        const ok = await pingDb(db);
-        return Response.json({ status: ok ? "ok" : "error" }, { status: ok ? 200 : 503 });
+        const up = await pingDb(db);
+        const parked = deliveryStalled();
+        const ok = up && !parked;
+        return Response.json(
+          { status: ok ? "ok" : "error", ...(parked ? { delivery: "stalled" } : {}) },
+          { status: ok ? 200 : 503 },
+        );
       }
       if (url.pathname !== options.wsPath) return new Response(null, { status: 404 });
       if (upgrade !== "websocket") {
@@ -361,7 +409,7 @@ export function startWorker(options: WorkerOptions): Worker {
     },
     websocket: {
       data: {} as SocketData,
-      maxPayloadLength: MAX_CLIENT_MESSAGE_BYTES,
+      ...SOCKET_LIMITS,
       open(ws) {
         hub.add(ws);
         if (ws.data.credentialId === null) {
@@ -373,6 +421,7 @@ export function startWorker(options: WorkerOptions): Worker {
           ws.data.awaitingAuth = { timer, untilMs: Date.now() + wait };
           return;
         }
+        if (tooMany(ws)) return;
         // Los mensajes del cliente esperan a que termine: van en la misma cola.
         ws.data.queue = admit(ws, ws.data.credentialId);
       },
@@ -415,11 +464,26 @@ export function startWorker(options: WorkerOptions): Worker {
             log.warn({ error: diagnose(error) }, "conexión LISTEN perdida; reintentando");
           },
         });
+  // Lo apartado se vuelve a probar una vez por arranque: una versión nueva quizá ya sabe entregarlo.
+  // Si la base no contesta entonces, en el siguiente barrido.
+  let released = false;
+  const retryQuarantined = async () => {
+    if (released) return;
+    try {
+      const count = await releaseQuarantined(db);
+      released = true;
+      if (count > 0) log.warn({ count }, "eventos apartados que se vuelven a probar");
+    } catch (error) {
+      report("recuperar los eventos apartados")(error);
+    }
+  };
+  void retryQuarantined();
   if (listener === null) void catchUp().catch(report("puesta al día al arrancar"));
 
   // El barrido es una puesta al día completa: primero suscripciones y credenciales, después el
   // outbox. Así también entrega (y reabre la compuerta) aunque LISTEN siga caído.
   const sweep = setInterval(() => {
+    void retryQuarantined();
     void catchUp().catch(report("barrido periódico"));
   }, options.sweepMs ?? 30_000);
   let purging: Promise<unknown> | null = null;

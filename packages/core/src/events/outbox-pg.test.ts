@@ -17,7 +17,14 @@ import { eventOutbox } from "../db/schema/events";
 import { apiTokens } from "../db/schema/tokens";
 import { emit } from "./emit";
 import { listen, type ListenChannel } from "./listen";
-import { drainOutbox, type StoredEvent } from "./outbox";
+import {
+  DeliveryStopped,
+  type DrainOptions,
+  drainOutbox,
+  OUTBOX_MAX_ATTEMPTS,
+  releaseQuarantined,
+  type StoredEvent,
+} from "./outbox";
 
 let db: Awaited<ReturnType<typeof createPgTestDb>>;
 let jobs: Jobs;
@@ -54,6 +61,9 @@ async function emitDeleted(count: number): Promise<string[]> {
 const noInvalid = () => {
   throw new Error("ningún evento debería ser inválido");
 };
+const noFailed: DrainOptions["onFailed"] = (_event, error) => {
+  throw error;
+};
 const enqueue: Jobs["enqueueEvent"] = (tx, event) => jobs.enqueueEvent(tx, event);
 /** Jobs `event.process` de cada evento, en cualquier estado. */
 async function enqueued(ids: readonly string[]): Promise<number[]> {
@@ -77,6 +87,7 @@ describe("drainOutbox", () => {
     const taken = await drainOutbox(db, async (event) => void seen.push(event), {
       batch: 2,
       onInvalid: noInvalid,
+      onFailed: noFailed,
       enqueue,
     });
     expect(taken).toBe(3);
@@ -96,14 +107,15 @@ describe("drainOutbox", () => {
         db,
         async (event) => {
           sent.push(event.id);
-          throw new Error("el worker se reinicia antes del commit");
+          throw new DeliveryStopped("el worker se reinicia antes del commit");
         },
-        { onInvalid: noInvalid, enqueue },
+        { onInvalid: noInvalid, onFailed: noFailed, enqueue },
       ),
     ).rejects.toThrow("se reinicia");
     expect(await pending()).toEqual([id!]);
     await drainOutbox(db, async (event) => void sent.push(event.id), {
       onInvalid: noInvalid,
+      onFailed: noFailed,
       enqueue,
     });
     // Por el socket llega dos veces con el mismo id: el cliente descarta la repetición (D23).
@@ -127,7 +139,7 @@ describe("drainOutbox", () => {
           await Bun.sleep(500);
           seen.push(event.id);
         },
-        { onInvalid: noInvalid, enqueue },
+        { onInvalid: noInvalid, onFailed: noFailed, enqueue },
       );
     } finally {
       await pool.end();
@@ -150,12 +162,13 @@ describe("drainOutbox", () => {
         await held;
         delivered.push(event.id);
       },
-      { onInvalid: noInvalid, enqueue },
+      { onInvalid: noInvalid, onFailed: noFailed, enqueue },
     );
     await firstStarted;
     // La primera pasada tiene bloqueadas sus filas: la segunda las salta.
     const second = await drainOutbox(db, async (event) => void delivered.push(event.id), {
       onInvalid: noInvalid,
+      onFailed: noFailed,
       enqueue,
     });
     expect(second).toBe(0);
@@ -173,6 +186,7 @@ describe("drainOutbox", () => {
     const seen: string[] = [];
     await drainOutbox(db, async (event) => void seen.push(event.id), {
       onInvalid: (id) => invalid.push(id),
+      onFailed: noFailed,
       enqueue,
     });
     expect(invalid).toHaveLength(1);
@@ -203,18 +217,24 @@ describe("events.missed-notify-recovered: un job event.process por evento", () =
     const seen: string[] = [];
     await drainOutbox(db, async (event) => void seen.push(event.id), {
       onInvalid: noInvalid,
+      onFailed: noFailed,
       enqueue,
     });
     commit();
     await late;
     await drainOutbox(db, async (event) => void seen.push(event.id), {
       onInvalid: noInvalid,
+      onFailed: noFailed,
       enqueue,
     });
     expect(seen).toEqual([...early, late_]);
     expect(await enqueued([...early, late_])).toEqual([1, 1, 1, 1]);
     // Otra pasada (barrido de 30 s) no encola nada más.
-    await drainOutbox(db, async () => undefined, { onInvalid: noInvalid, enqueue });
+    await drainOutbox(db, async () => undefined, {
+      onInvalid: noInvalid,
+      onFailed: noFailed,
+      enqueue,
+    });
     expect(await enqueued([...early, late_])).toEqual([1, 1, 1, 1]);
   });
 
@@ -224,13 +244,17 @@ describe("events.missed-notify-recovered: un job event.process por evento", () =
       drainOutbox(
         db,
         async () => {
-          throw new Error("el worker se reinicia antes del commit");
+          throw new DeliveryStopped("el worker se reinicia antes del commit");
         },
-        { onInvalid: noInvalid, enqueue },
+        { onInvalid: noInvalid, onFailed: noFailed, enqueue },
       ),
     ).rejects.toThrow("se reinicia");
     expect(await enqueued([id!])).toEqual([0]);
-    await drainOutbox(db, async () => undefined, { onInvalid: noInvalid, enqueue });
+    await drainOutbox(db, async () => undefined, {
+      onInvalid: noInvalid,
+      onFailed: noFailed,
+      enqueue,
+    });
     expect(await enqueued([id!])).toEqual([1]);
   });
 
@@ -240,16 +264,21 @@ describe("events.missed-notify-recovered: un job event.process por evento", () =
     await expect(
       drainOutbox(db, async () => undefined, {
         onInvalid: noInvalid,
+        onFailed: noFailed,
         enqueue: async (tx, event) => {
           await enqueue(tx, event);
           // El primero ya está encolado en esta transacción; el segundo falla antes del borrado.
-          if (++calls === 2) throw new Error("se cae la conexión");
+          if (++calls === 2) throw new DeliveryStopped("se cae la conexión");
         },
       }),
     ).rejects.toThrow("se cae");
     expect(await enqueued(ids)).toEqual([0, 0]);
     expect((await pending()).sort()).toEqual([...ids].sort());
-    await drainOutbox(db, async () => undefined, { onInvalid: noInvalid, enqueue });
+    await drainOutbox(db, async () => undefined, {
+      onInvalid: noInvalid,
+      onFailed: noFailed,
+      enqueue,
+    });
     expect(await enqueued(ids)).toEqual([1, 1]);
   });
 
@@ -257,7 +286,12 @@ describe("events.missed-notify-recovered: un job event.process por evento", () =
     const ids = await emitDeleted(20);
     await Promise.all(
       [1, 2, 3].map(() =>
-        drainOutbox(db, async () => Bun.sleep(1), { batch: 3, onInvalid: noInvalid, enqueue }),
+        drainOutbox(db, async () => Bun.sleep(1), {
+          batch: 3,
+          onInvalid: noInvalid,
+          onFailed: noFailed,
+          enqueue,
+        }),
       ),
     );
     expect(await enqueued(ids)).toEqual(ids.map(() => 1));
@@ -270,13 +304,130 @@ describe("events.missed-notify-recovered: un job event.process por evento", () =
           RETURNING id`,
     )) as unknown as { rows: { id: string }[] };
     const bad = result.rows[0]!.id;
-    await drainOutbox(db, async () => undefined, { onInvalid: () => undefined, enqueue });
+    await drainOutbox(db, async () => undefined, {
+      onInvalid: () => undefined,
+      onFailed: noFailed,
+      enqueue,
+    });
     expect(await enqueued([bad])).toEqual([0]);
   });
 });
 
+test("ops.delivery-stall-detected: una pasada larga dice que avanza con cada lote confirmado", async () => {
+  await emitDeleted(3);
+  const left: number[] = [];
+  const reads: Promise<unknown>[] = [];
+  await drainOutbox(db, async () => undefined, {
+    batch: 1,
+    onInvalid: noInvalid,
+    onFailed: () => undefined,
+    enqueue,
+    onBatch: () => void reads.push(pending().then((ids) => left.push(ids.length))),
+  });
+  await Promise.all(reads);
+  // Un aviso por lote (el último, vacío), cuando lo suyo ya está confirmado.
+  expect(left).toHaveLength(4);
+  expect(Math.max(...left)).toBeLessThan(3);
+});
+
+describe("outbox.poison-event-quarantined", () => {
+  const failures: { id: string; attempts: number; quarantined: boolean }[] = [];
+  const options: DrainOptions = {
+    onInvalid: noInvalid,
+    onFailed: (event, _error, { attempts, quarantined }) =>
+      void failures.push({ id: event.id, attempts, quarantined }),
+    enqueue,
+  };
+  beforeEach(() => void failures.splice(0));
+  /** Como si ya hubiera pasado la espera hasta el siguiente intento. */
+  const waitOver = () =>
+    db.execute(sql`UPDATE event_outbox SET retry_at = now() WHERE retry_at <> 'infinity'`);
+
+  test("uno que falla no retiene a los demás, ni los entrega o encola dos veces", async () => {
+    const [before, bad, after] = (await emitDeleted(3)) as [string, string, string];
+    const seen: string[] = [];
+    const deliver = async (event: StoredEvent) => {
+      if (event.id === bad) throw new Error("no se puede entregar");
+      seen.push(event.id);
+    };
+    await drainOutbox(db, deliver, options);
+    expect(seen).toEqual([before, after]);
+    expect(await enqueued([before, bad, after])).toEqual([1, 0, 1]);
+    expect(await pending()).toEqual([bad]);
+    // Hasta que pase su espera, otra pasada ni lo intenta.
+    await drainOutbox(db, deliver, options);
+    expect(failures).toEqual([{ id: bad, attempts: 1, quarantined: false }]);
+    // Si era pasajero, el siguiente intento lo entrega y lo encola.
+    await waitOver();
+    await drainOutbox(db, async (event) => void seen.push(event.id), options);
+    expect(seen).toEqual([before, after, bad]);
+    expect(await enqueued([bad])).toEqual([1]);
+    expect(await pending()).toEqual([]);
+  });
+
+  test("un fallo de la base al encolar uno no deshace los demás", async () => {
+    const ids = await emitDeleted(3);
+    await drainOutbox(db, async () => undefined, {
+      ...options,
+      enqueue: async (tx, event) => {
+        await enqueue(tx, event);
+        if (event.id === ids[1]) await tx.execute(sql`SELECT 1 / 0`);
+      },
+    });
+    expect(await enqueued(ids)).toEqual([1, 0, 1]);
+    expect(await pending()).toEqual([ids[1]!]);
+  });
+
+  test("tras varios intentos, cada vez más separados, se aparta; al arrancar se vuelve a probar", async () => {
+    const [bad] = (await emitDeleted(1)) as [string];
+    let calls = 0;
+    const deliver = async () => {
+      calls += 1;
+      throw new Error("no se puede entregar");
+    };
+    const waits: number[] = [];
+    for (let i = 0; i < OUTBOX_MAX_ATTEMPTS + 3; i += 1) {
+      await drainOutbox(db, deliver, options);
+      const { rows } = await db.execute<{ wait: number | null }>(
+        sql`SELECT CASE WHEN retry_at < 'infinity' THEN extract(epoch FROM retry_at - now())::float8 END AS wait
+            FROM event_outbox WHERE event_id = ${bad}`,
+      );
+      if (rows[0]!.wait !== null) waits.push(rows[0]!.wait);
+      await waitOver();
+    }
+    expect(calls).toBe(OUTBOX_MAX_ATTEMPTS);
+    expect(failures.filter((f) => f.quarantined)).toEqual([
+      { id: bad, attempts: OUTBOX_MAX_ATTEMPTS, quarantined: true },
+    ]);
+    expect(waits).toHaveLength(OUTBOX_MAX_ATTEMPTS - 1);
+    expect(waits.every((wait, i) => i === 0 || wait >= waits[i - 1]!)).toBe(true);
+    // Un corte pasajero de unos minutos no aparta nada.
+    expect(waits.reduce((sum, wait) => sum + wait, 0)).toBeGreaterThan(5 * 60);
+    expect(await pending()).toEqual([bad]);
+
+    expect(await releaseQuarantined(db)).toBe(1);
+    const seen: string[] = [];
+    await drainOutbox(db, async (event) => void seen.push(event.id), options);
+    expect(seen).toEqual([bad]);
+    expect(await enqueued([bad])).toEqual([1]);
+    expect(await pending()).toEqual([]);
+  });
+
+  test("parar el worker no cuenta como un fallo del evento", async () => {
+    const [id] = (await emitDeleted(1)) as [string];
+    const stopping = async () => {
+      throw new DeliveryStopped("worker parado");
+    };
+    await expect(drainOutbox(db, stopping, options)).rejects.toThrow("worker parado");
+    expect(failures).toEqual([]);
+    expect(await db.select().from(eventOutbox)).toMatchObject([
+      { eventId: id, attempts: 0, retryAt: null },
+    ]);
+  });
+});
+
 describe("si pg-boss no crea el job", () => {
-  test("la pasada falla y la fila sigue en el outbox", async () => {
+  test("la fila del evento sin job sigue en el outbox", async () => {
     // Otra base: una cola `event.process` ya creada con política `short` (un solo job pendiente),
     // que `createQueue` respeta; el segundo `send` devuelve null.
     const other = await createPgTestDb();
@@ -299,13 +450,14 @@ describe("si pg-boss no crea el job", () => {
           }),
         );
       }
-      await expect(
-        drainOutbox(other, async () => undefined, {
-          onInvalid: noInvalid,
-          enqueue: (tx, event) => shortJobs.enqueueEvent(tx, event),
-        }),
-      ).rejects.toThrow("no se encoló");
-      expect(await other.select().from(eventOutbox)).toHaveLength(2);
+      const problems: string[] = [];
+      await drainOutbox(other, async () => undefined, {
+        onInvalid: noInvalid,
+        onFailed: (_event, error) => void problems.push(String(error)),
+        enqueue: (tx, event) => shortJobs.enqueueEvent(tx, event),
+      });
+      expect(problems).toEqual([expect.stringContaining("no se encoló")]);
+      expect(await other.select().from(eventOutbox)).toMatchObject([{ attempts: 1 }]);
     } finally {
       await shortJobs.stop();
       await other.close();

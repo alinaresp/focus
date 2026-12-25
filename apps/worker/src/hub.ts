@@ -33,8 +33,8 @@ export interface SocketData {
 
 export type Socket = ServerWebSocket<SocketData>;
 
-/** Que vuelva a conectar más tarde: un envío descartado (cliente demasiado lento) o demasiados tokens
- * que no valen desde su IP. */
+/** Que vuelva a conectar más tarde: demasiados sockets de su cuenta o demasiados tokens que no valen
+ * desde su IP. */
 export const CLOSE_TRY_AGAIN = 1013;
 
 export interface Hub {
@@ -50,11 +50,13 @@ export interface Hub {
   unsubscribe(ws: Socket, channel: string, reason: "requested" | "lost" | "silent"): void;
   subscribers(channel: string): Socket[];
   socketsOf(userIds: readonly string[]): Socket[];
+  /** Cuántos sockets tiene abiertos la cuenta, con cualquier credencial. */
+  countOf(userId: string): number;
   all(): Socket[];
   credentialIds(): string[];
   socketsOfCredential(credentialId: string): Socket[];
   /** Envía si el socket sigue abierto y su credencial no ha caducado. Un cliente tan lento que Bun
-   * descarta el mensaje se cierra: reconectará y recargará, en vez de quedarse sin él. */
+   * descarta el mensaje se corta: reconectará y recargará, en vez de quedarse sin él. */
   send(ws: Socket, message: ServerMessage): boolean;
   /** Cierra con 4001 todos los sockets de una credencial revocada o caducada. */
   closeCredential(credentialId: string): void;
@@ -68,6 +70,7 @@ export function createHub(
   const sockets = new Set<Socket>();
   const byChannel = new Map<string, Set<Socket>>();
   const byCredential = new Map<string, Set<Socket>>();
+  const byAccount = new Map<string, Set<Socket>>();
 
   const addTo = (map: Map<string, Set<Socket>>, key: string, ws: Socket) => {
     const set = map.get(key) ?? new Set<Socket>();
@@ -86,12 +89,17 @@ export function createHub(
       hub.identify(ws);
     },
     identify(ws) {
-      if (ws.data.credentialId !== null) addTo(byCredential, ws.data.credentialId, ws);
+      if (ws.data.credentialId === null) return;
+      addTo(byCredential, ws.data.credentialId, ws);
+      addTo(byAccount, ws.data.userId, ws);
     },
     has: (ws) => sockets.has(ws),
     remove(ws) {
       sockets.delete(ws);
-      if (ws.data.credentialId !== null) removeFrom(byCredential, ws.data.credentialId, ws);
+      if (ws.data.credentialId !== null) {
+        removeFrom(byCredential, ws.data.credentialId, ws);
+        removeFrom(byAccount, ws.data.userId, ws);
+      }
       for (const channel of ws.data.channels) removeFrom(byChannel, channel, ws);
       ws.data.channels.clear();
       const viewed = [...ws.data.viewing];
@@ -124,10 +132,9 @@ export function createHub(
       }
     },
     subscribers: (channel) => [...(byChannel.get(channel) ?? [])],
-    socketsOf(userIds) {
-      const wanted = new Set(userIds);
-      return [...sockets].filter((ws) => wanted.has(ws.data.userId));
-    },
+    socketsOf: (userIds) =>
+      [...new Set(userIds)].flatMap((userId) => [...(byAccount.get(userId) ?? [])]),
+    countOf: (userId) => byAccount.get(userId)?.size ?? 0,
     all: () => [...sockets],
     credentialIds: () => [...byCredential.keys()],
     socketsOfCredential: (credentialId) => [...(byCredential.get(credentialId) ?? [])],
@@ -143,7 +150,8 @@ export function createHub(
       }
       if (ws.send(JSON.stringify(message)) === 0) {
         hub.remove(ws);
-        ws.close(CLOSE_TRY_AGAIN, "backpressure");
+        // Sin mensaje de cierre: iría detrás de todo lo que no lee, y lo guardado seguiría ocupando.
+        ws.terminate();
         return false;
       }
       return true;
