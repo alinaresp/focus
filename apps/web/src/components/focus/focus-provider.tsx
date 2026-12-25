@@ -34,7 +34,8 @@ const ZERO_POLL_MS = 2_000;
 /** Más tarde que esto (el equipo estuvo suspendido) ya no se avisa. */
 const LATE_MS = 60_000;
 
-export type FocusProblem = "taken" | "gone" | "changed" | "task" | "trashed" | "minutes" | "failed";
+export type FocusProblem =
+  "taken" | "gone" | "changed" | "task" | "trashed" | "archived" | "minutes" | "failed";
 
 export interface StartInput {
   kind: "focus" | "break";
@@ -68,6 +69,7 @@ function problemOf(error: unknown): FocusProblem {
   if (reason === "no_focus_session" || reason === "focus_finished") return "gone";
   if (reason === "focus_changed") return "changed";
   if (reason === "task_trashed") return "trashed";
+  if (reason === "project_archived") return "archived";
   if (code === "NOT_FOUND") return "task";
   if (reason === "minutes_invalid") return "minutes";
   return "failed";

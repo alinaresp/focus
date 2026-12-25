@@ -203,6 +203,15 @@ test("dos personas en un tablero: cambios en vivo, corte de red y pérdida de ac
     await update("Tres", { title: "Tres bis", priority: "urgent" });
     await expect(panel.getByText("Tres bis")).toBeVisible();
     await expect(draft).toHaveValue("A medio escribir");
+
+    // El foco de otra persona cambia el tiempo dedicado, sin decir de quién es (PRD DP-20).
+    await expect(panel.getByText(/^Tiempo dedicado/)).toHaveCount(0);
+    await mutate(page, "focus.start", { kind: "focus", taskId: tasks.Tres!.taskId });
+    await page.waitForTimeout(1_000);
+    await expect(panel.getByText(/^Tiempo dedicado/)).toHaveCount(0);
+    await mutate(page, "focus.stop", {});
+    await expect(panel.getByText(/^Tiempo dedicado/)).toBeVisible();
+    await expect(draft).toHaveValue("A medio escribir");
     expect(await isSame(other)).toBe(true);
   });
 

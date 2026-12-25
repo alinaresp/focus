@@ -224,7 +224,7 @@ prd: docs/PRD.md
 - **Commit:** `fix(core): 🔒️ revocar los tokens al restablecer la contraseña`
 
 #### F2-T14f · Foco privado
-- [ ] Hecha
+- [x] Hecha
 - **Hace:** los eventos `pomodoro.*` salen solo por `user:` de su dueño (DP-20); quien mira la tarea se entera de que cambió su tiempo dedicado sin saber de quién; no se inicia foco en una tarea de un proyecto archivado. TRD §7, §8 y §11 dicen lo mismo.
 - **Tests primero:** `ws.focus-private-to-owner`, `adv.pomodoro.archived-project`.
 - **Commit:** `fix(core): 🔒️ no revelar quién está en foco en una tarea`
@@ -348,6 +348,8 @@ prd: docs/PRD.md
 | 30 | Revisión de F2-T14d (P2): reenviar una invitación cancelada o inexistente gasta el cupo de emails sin mandar ninguno. | Reservar el cupo dentro de `resendInvitation`, tras comprobarla, como al crear. | F2-T14e (resuelto) |
 | 31 | Revisión de F2-T14e (P2): `createToken` compara la caducidad de la sesión con `now()`, la hora en que empezó la transacción; si espera el bloqueo de la sesión hasta que caduca, el token nace igual. | Comparar con `clock_timestamp()` tras tomar el bloqueo, y test. | F2-T14j |
 | 32 | Revisión de F2-T14e (P2 y P3): las dos carreras de `credentials-race-pg.test.ts` dependen de una pausa fija; en un equipo lento pueden pasar sin que las dos operaciones se crucen. | Retener la primera hasta ver a la otra esperando el bloqueo. | F2-T14j |
+| 33 | Revisión de F2-T14f (P2): si la tarea se transfiere mientras empieza el foco, el proyecto de destino se mira sin bloquear, y un archivado en curso puede confirmarse antes: queda un foco ligado a una tarea de un proyecto archivado. | Volver a empezar con el proyecto de destino bloqueado (workspace → proyecto → tarea), y test. | F2-T14n |
+| 34 | Revisión de F2-T14f (P3): quien solo tiene un grant de tarea no recibe que su proyecto se archiva o se desarchiva, así que «Iniciar foco» sigue como estaba hasta volver a leer la tarea. | Avisar a la tarea (`task:`) sin nombrar el proyecto, como con el tiempo dedicado. | F2-T14n |
 
 ---
 

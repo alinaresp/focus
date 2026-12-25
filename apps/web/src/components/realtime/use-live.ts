@@ -41,10 +41,7 @@ export function useLiveTasks(channels: readonly ChannelName[]): void {
   const refresh = useRefreshTasks();
   const refreshPage = useRefreshPage();
   useChannels(channels, {
-    // De los de foco, solo el que cambia el tiempo dedicado: pausar no toca ninguna tarea.
-    event: ({ type }) => {
-      if (!type.startsWith("pomodoro.") || type === "pomodoro.completed") refresh();
-    },
+    event: refresh,
     resync: refresh,
     // Lo que se veía ya no existe para quien mira: la página y la tarea abierta lo dirán.
     lost: () => {

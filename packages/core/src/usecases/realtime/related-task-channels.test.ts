@@ -51,6 +51,19 @@ test("al enviar, restaurar o transferir una tarea, los canales de sus subtareas"
   }
 });
 
+test("ws.focus-private-to-owner: un foco terminado avisa a su tarea, y ningún otro ni a su padre", async () => {
+  const { portada, boceto } = world.work.tasks;
+  for (const { id } of [portada, boceto]) {
+    expect(await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", id) })).toEqual([
+      `task:${id}`,
+    ]);
+    for (const type of ["pomodoro.started", "pomodoro.paused", "pomodoro.abandoned"]) {
+      expect(await relatedTaskChannels(db, { event: eventOf(type, id) })).toEqual([]);
+    }
+  }
+  expect(await relatedTaskChannels(db, { event: eventOf("pomodoro.completed", null) })).toEqual([]);
+});
+
 test("quien lee la subtarea recibe el aviso sin nada del padre; quien no, pierde el canal", async () => {
   const { portada, boceto } = world.work.tasks;
   const at = (event: StoredEvent, channel: string) =>

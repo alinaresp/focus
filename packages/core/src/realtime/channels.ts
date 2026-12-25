@@ -14,11 +14,17 @@ import {
 export const isFocusEvent = (event: Pick<StoredEvent, "type">): boolean =>
   event.type.startsWith("pomodoro.");
 
+/** Un foco terminado cambia el tiempo dedicado de su tarea, y es lo único de él que ven los demás. */
+export const changesTaskTime = (event: Pick<StoredEvent, "type" | "taskId">): boolean =>
+  event.type === "pomodoro.completed" && event.taskId !== null;
+
 /** Canales que contienen el evento: los de su workspace, proyecto, tablero y tarea; en una
  * transferencia, también los de origen; para `workspace.deleted`, el `user:` de cada cuenta que era
- * miembro (el evento ya no tiene workspace); y, para los de foco, además el `user:` de su cuenta. */
+ * miembro (el evento ya no tiene workspace); y, para los de foco, solo el `user:` de su cuenta: nadie
+ * más ve quién está en foco ni en qué (PRD DP-20). */
 export function eventChannels(event: StoredEvent): ChannelName[] {
   if (event.type === "workspace.deleted") return event.payload.memberIds.map(userChannel);
+  if (isFocusEvent(event)) return event.actorId === null ? [] : [userChannel(event.actorId)];
   const channels: ChannelName[] = [];
   if (event.workspaceId !== null) channels.push(wsChannel(event.workspaceId));
   if (event.projectId !== null) channels.push(projectChannel(event.projectId));
@@ -28,7 +34,6 @@ export function eventChannels(event: StoredEvent): ChannelName[] {
     channels.push(projectChannel(event.payload.fromProjectId));
     channels.push(boardChannel(event.payload.fromBoardId));
   }
-  if (isFocusEvent(event) && event.actorId !== null) channels.push(userChannel(event.actorId));
   return [...new Set(channels)];
 }
 

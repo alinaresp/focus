@@ -2,7 +2,15 @@
 // perder el acceso con el socket abierto, las transferencias y los límites por socket.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
-import { removeMember, transferTask, updateTask } from "@foco/core";
+import {
+  pauseFocus,
+  removeMember,
+  resumeFocus,
+  startFocus,
+  stopFocus,
+  transferTask,
+  updateTask,
+} from "@foco/core";
 import { MAX_CHANNELS, type ServerMessage } from "@foco/core/realtime-protocol";
 import { emit } from "../../../packages/core/src/events/emit";
 import { addBoard, addProject, addTask } from "../../../packages/core/test/work";
@@ -280,6 +288,46 @@ test("quien solo sigue una subtarea se entera de lo que cambia con su padre", as
   // Su grant es de la subtarea: la conserva.
   expect(lostChannels(g)).toEqual([]);
   g.close();
+});
+
+test("ws.focus-private-to-owner: nadie más ve quién está en foco; los suyos, en todos sus equipos", async () => {
+  const w = await shared("PRV", ["sara", "teo"]);
+  await w.grant("task", w.task.id);
+  const channels = [
+    `ws:${w.ws}`,
+    `project:${w.project}`,
+    `board:${w.board.boardId}`,
+    `task:${w.task.id}`,
+  ];
+  const watcher = await connect(s.url, w.owner.cookies);
+  await subscribe(watcher, channels);
+  const mine = await connect(s.url, w.guest.cookies);
+  await subscribe(mine, [`user:${w.guest.id}`]);
+
+  const { actor } = w.guest;
+  await startFocus(s.db, { actor, kind: "focus", taskId: w.task.id });
+  await pauseFocus(s.db, { actor });
+  await resumeFocus(s.db, { actor });
+  await stopFocus(s.db, { actor });
+  await mine.waitFor((m) => m.t === "event" && m.event.type === "pomodoro.completed");
+  expect(eventsOf(mine).map((m) => m.event.type)).toEqual([
+    "pomodoro.started",
+    "pomodoro.paused",
+    "pomodoro.resumed",
+    "pomodoro.completed",
+  ]);
+  const notice = await watcher.waitFor((m) => m.t === "event");
+  expect(notice).toMatchObject({
+    channel: `task:${w.task.id}`,
+    event: { type: "task.time_changed", taskId: w.task.id },
+  });
+  // Uno posterior: ya salió todo lo anterior.
+  await w.rename("Después");
+  await watcher.waitFor(isEvent("task.updated"));
+  expect(eventsOf(watcher).filter((m) => m.event.type.startsWith("pomodoro."))).toEqual([]);
+  expect(eventsOf(watcher).filter((m) => m.event.type === "task.time_changed")).toHaveLength(1);
+  expect(JSON.stringify(watcher.messages)).not.toContain(w.guest.id);
+  for (const client of [watcher, mine]) client.close();
 });
 
 describe("límites", () => {

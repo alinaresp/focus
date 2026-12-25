@@ -10,6 +10,8 @@ import { events } from "../../db/schema/events";
 import { pomodoroSessions, pomodoroSettings } from "../../db/schema/focus";
 import { tasks } from "../../db/schema/work";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
+import { archiveProject } from "../projects/archive";
+import { unarchiveProject } from "../projects/unarchive";
 import { trashTask } from "../tasks/trash";
 import { startFocus } from "./start";
 import { stopFocus } from "./stop";
@@ -136,6 +138,31 @@ describe("iniciar una sesión", () => {
     const [first, second] = await sessionsOf(db, me);
     expect(first).toMatchObject({ status: "completed", minutes: 25 });
     expect(second).toMatchObject({ status: "running", kind: "break" });
+  });
+
+  test("adv.pomodoro.archived-project: una tarea de un proyecto archivado se rechaza", async () => {
+    const owner = session(world.people.owner);
+    const { portada } = world.work.tasks;
+    await archiveProject(db, { actor: owner, projectId: world.resources.project });
+    try {
+      const error = await leavesNothing(me, () =>
+        startFocus(db, { actor: token(me), kind: "focus", taskId: portada.id }),
+      );
+      expect(error).toBeInstanceOf(Conflict);
+      expect((error as Conflict).reason).toBe("project_archived");
+      // Sin acceso a la tarea no se dice que esté archivada.
+      await expect(
+        startFocus(db, {
+          actor: session(world.people.outsider),
+          kind: "focus",
+          taskId: portada.id,
+        }),
+      ).rejects.toBeInstanceOf(NotFound);
+    } finally {
+      await unarchiveProject(db, { actor: owner, projectId: world.resources.project });
+    }
+    const state = await startFocus(db, { actor: token(me), kind: "focus", taskId: portada.id });
+    expect(state.session?.task).toMatchObject({ taskId: portada.id });
   });
 
   test("una tarea en la papelera se rechaza", async () => {

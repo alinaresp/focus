@@ -8,6 +8,7 @@ import { session } from "../../../test/invitations";
 import { member } from "../../db/schema/auth";
 import { events } from "../../db/schema/events";
 import { pomodoroSettings } from "../../db/schema/focus";
+import { archiveProject } from "../projects/archive";
 import { trashTask } from "../tasks/trash";
 import { completeFocus } from "./complete";
 import { discardFocus } from "./discard";
@@ -181,7 +182,7 @@ describe("inicio automático", () => {
     expect(await sessionsOf(db, me)).toHaveLength(1);
   });
 
-  test("sin acceso ya a la tarea, o en la papelera, el siguiente foco va sin ella", async () => {
+  test("sin acceso ya a la tarea, o en la papelera o archivada, el siguiente foco va sin ella", async () => {
     const cases: [string, string, () => Promise<unknown>][] = [
       [
         world.people.guestView,
@@ -203,6 +204,15 @@ describe("inicio automático", () => {
           trashTask(db, {
             actor: session(world.people.owner),
             taskId: world.work.tasks.anuncio.id,
+          }),
+      ],
+      [
+        world.people.admin,
+        world.work.tasks.portada.id,
+        () =>
+          archiveProject(db, {
+            actor: session(world.people.owner),
+            projectId: world.resources.project,
           }),
       ],
     ];

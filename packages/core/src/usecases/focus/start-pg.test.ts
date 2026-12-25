@@ -193,6 +193,28 @@ test("si la tarea se va a la papelera mientras empieza, no se liga a ella", asyn
   expect(await sessionsOf(db, me)).toEqual([]);
 });
 
+test("adv.pomodoro.archived-project: si se archiva el proyecto mientras empieza, no se liga", async () => {
+  const project = await addProject(db, { workspaceId });
+  const board = await addBoard(db, { workspaceId, projectId: project });
+  const task = await addTask(db, {
+    workspaceId,
+    boardId: board.boardId,
+    columnId: board.columns.active,
+  });
+  let starting: Promise<unknown> = Promise.resolve();
+  await db.transaction(async (tx) => {
+    // El mismo bloqueo que toma `projects.archive`.
+    await tx.execute(sql`SELECT 1 FROM projects WHERE id = ${project} FOR NO KEY UPDATE`);
+    starting = startFocus(db, { actor: session(me), kind: "focus", taskId: task.id });
+    starting.catch(() => undefined);
+    await waitForBackend(db, "transactionid");
+    await tx.execute(sql`UPDATE projects SET archived_at = now() WHERE id = ${project}`);
+  });
+  const failure = await starting.catch((error: unknown) => error);
+  expect(failure).toMatchObject({ name: "Conflict", reason: "project_archived" });
+  expect(await sessionsOf(db, me)).toEqual([]);
+});
+
 test("pausar mientras se borra el workspace de la tarea no se bloquea: la sesión sigue sin ella", async () => {
   const board = await addBoard(db, { workspaceId, projectId });
   const task = await addTask(db, {

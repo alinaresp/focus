@@ -5,6 +5,8 @@
 //   recibe nada; si es la transferencia que la sacó de su tablero o proyecto, `task.left`.
 // - Por el canal de una subtarea, lo que cambió con su padre va como `task.parent_changed`; por el de
 //   la tarea padre, lo que cambia en una subtarea, como `task.subtask_changed`.
+// - De los de foco, por el canal de su tarea solo sale que cambió su tiempo dedicado
+//   (`task.time_changed`), sin de quién es la sesión (PRD DP-20).
 // - Los eventos que llevan invitaciones, grants o roles de otros solo llegan a quien gestiona personas
 //   (DP-06), y a la cuenta cuyo rol cambió, `member.own_role_changed`; las altas y bajas llegan a todos, pero sin el rol a quien no gestiona personas (PRD
 //   §6.3.4).
@@ -15,7 +17,7 @@ import { roleAllows } from "../auth/can";
 import { loadReadAccess } from "../auth/read-access";
 import type { Tx } from "../db/client";
 import type { StoredEvent } from "../events/outbox";
-import { changesSubtasks, eventChannels, isFocusEvent } from "./channels";
+import { changesSubtasks, changesTaskTime, eventChannels, isFocusEvent } from "./channels";
 import {
   boardChannel,
   parseChannel,
@@ -132,9 +134,12 @@ export async function decideOutcomes(
     return resource !== undefined && access.reads(userId, resource);
   };
   const own = resources.get(input.channel);
-  /** Qué le pasa a la tarea del canal con un evento de otra. */
+  /** Qué le pasa a la tarea del canal con un evento que no pasa por él: de otra, o de foco. */
   const relation = (task: { taskId: string; parentTaskId: string | null }, event: StoredEvent) => {
     if (event.taskId === null) return null;
+    if (isFocusEvent(event)) {
+      return changesTaskTime(event) && event.taskId === task.taskId ? "task.time_changed" : null;
+    }
     if (changesSubtasks(event) && task.parentTaskId === event.taskId) return "task.parent_changed";
     const other = resources.get(taskChannel(event.taskId));
     return other?.kind === "task" && other.parentTaskId === task.taskId
@@ -146,11 +151,11 @@ export async function decideOutcomes(
     const outcomes = new Map<string, Outcome>();
     const { id, seq, createdAt } = event;
     // Un evento solo pasa por los canales que lo contienen; además, avisa a la tarea padre y, si
-    // cambia una tarea con sus subtareas, a ellas.
+    // cambia una tarea con sus subtareas, a ellas; y uno de foco, a la suya.
     if (!eventChannels(event).some((name) => name === input.channel)) {
       const related = own?.kind === "task" ? relation(own, event) : null;
       if (own?.kind === "task" && related !== null) {
-        // Sin nada de la otra tarea: quien lee la subtarea puede no poder leer el padre.
+        // Sin nada de la otra tarea (quien lee la subtarea puede no poder leer el padre) ni de quién.
         const notice = { id, seq, createdAt, type: related, taskId: own.taskId };
         for (const userId of input.userIds) {
           outcomes.set(
