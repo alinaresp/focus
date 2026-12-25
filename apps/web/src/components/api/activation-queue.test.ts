@@ -1,6 +1,12 @@
 // web.switch-workspace-order (filas 78 y 80): abrir B y enseguida C acaba siempre en C.
+import { TRPCClientError } from "@trpc/client";
 import { expect, test } from "bun:test";
 import { enqueueActivation, needsActivation, waitForActivation } from "./activation-queue";
+
+/** Lo que contesta la API cuando el activo ya no es el que se dijo. */
+const refusal = TRPCClientError.from({
+  error: { code: -32009, message: "", data: { code: "CONFLICT", reason: "active_changed" } },
+});
 
 /** Un servidor que guarda y contesta cuando se le dice; con `commit`, guarda antes de contestar. */
 function server() {
@@ -31,7 +37,7 @@ function server() {
         commits.set(workspaceId, commit);
         return answer.promise.then(() => {
           commit();
-          if (result === "refused") throw new Error("active_changed");
+          if (result === "refused") throw refusal;
         });
       },
     }),
@@ -196,7 +202,111 @@ test("web.switch-workspace-order: la que se rechazó no pisó a nadie: no se rep
   api.choose("B");
   late();
   await settle();
-  if (api.sent.length > 3) api.answer("C");
+  api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("B");
+  expect(api.sent).toEqual(["B", "C"]);
+});
+
+test("web.switch-workspace-order: si se perdió la respuesta de la que pudo pisarla, se repite sobre ella", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("B"), patience);
+  void enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 3);
+  // Las dos se guardan, B la última; la respuesta de B se pierde por el camino y la de C se retrasa.
+  api.commit("C");
+  const late = api.answerOf("C");
+  api.commit("B");
+  api.fail("B");
+  await Bun.sleep(patience * 3);
+  api.answer("C");
+  await settle();
+  expect(api.active()).toBe("B");
+  late();
+  await settle();
+  api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("C");
+});
+
+test("web.switch-workspace-order: una que falla después no tapa a la que sí la pisó", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("D"), patience);
+  void enqueueActivation(api.activate("B"), patience);
+  void enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 5);
+  // C se guarda y su respuesta se retrasa; B se guarda encima, y D falla sin guardar nada.
+  api.commit("C");
+  const late = api.answerOf("C");
+  api.answer("B");
+  await Bun.sleep(patience * 3);
+  api.fail("D");
+  await Bun.sleep(patience * 3);
+  api.answer("C");
+  await settle();
+  expect(api.active()).toBe("B");
+  late();
+  await settle();
+  api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("C");
+});
+
+test("web.switch-workspace-order: con dos dudosas, se repite sobre la que sí la pisó", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("D"), patience);
+  void enqueueActivation(api.activate("B"), patience);
+  void enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 5);
+  // C se guarda y su respuesta se retrasa; D falla sin guardar nada, y la respuesta de B se pierde.
+  api.commit("C");
+  const late = api.answerOf("C");
+  api.fail("D");
+  await Bun.sleep(patience * 3);
+  api.answer("C");
+  await settle();
+  api.commit("B");
+  api.fail("B");
+  await Bun.sleep(patience * 3);
+  api.answer("C");
+  await settle();
+  expect(api.active()).toBe("B");
+  late();
+  for (let n = 0; n < 2; n++) {
+    await settle();
+    api.answer("C");
+  }
+  await waitForActivation();
+  expect(api.active()).toBe("C");
+});
+
+test("web.switch-workspace-order: arreglado sobre una, no se repite sobre la otra", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("D"), patience);
+  void enqueueActivation(api.activate("B"), patience);
+  void enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 5);
+  // Se guardan las tres, D la última; la respuesta de C se retrasa.
+  for (const saved of ["C", "B", "D"]) api.commit(saved);
+  const late = api.answerOf("C");
+  for (const older of ["D", "B"]) {
+    api.answer(older);
+    await Bun.sleep(patience * 3);
+    api.answer("C");
+    await settle();
+  }
+  late();
+  await settle();
+  api.answer("C");
+  await settle();
+  expect(api.active()).toBe("C");
+  // Otra pestaña elige B: ya no queda nada que arreglar aquí.
+  api.choose("B");
+  api.answer("C");
   await waitForActivation();
   expect(api.active()).toBe("B");
 });

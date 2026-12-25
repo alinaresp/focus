@@ -455,7 +455,7 @@ Una fase está cerrada cuando su tarea de cierre lo está ([plan](./plan/README.
 
 - [ ] **F0.** Registro, invitación y despliegue funcionando; todos los tests F0 en verde; hipótesis H1–H7 y H10 resueltas en el TRD. _Falta el despliegue en Coolify (F0-T22), con H10._
 - [ ] **F1.** C1, C4 y C5 verificados; papelera mínima (DP-18); prueba en un teléfono real. _Faltan las dos pruebas del autor: el teléfono real y la persona externa de C5._
-- [ ] **F2.** C2, C3 y C6 verificados; los tres diferenciadores completos. _Falta el cierre ([plan](./plan/fase-2.md))._
+- [ ] **F2.** C2, C3 y C6 verificados; los tres diferenciadores completos. _Cerrada en el [plan](./plan/fase-2.md); falta ver la CI en verde en GitHub al subir la rama._
 - [ ] **F3.** Historia H4 de punta a punta.
 - [ ] **F4.** Alcance completo; F5 decidida.
 

@@ -34,17 +34,22 @@ field() { sed -n "s/^ *\"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" <<<"$out" | head -n 1;
 says() { grep -qF -- "$1" <<<"$out" || die "se esperaba «$1» en: $out"; }
 
 foco auth login --url "$url" <<<"$token"
+# El CLI guarda la dirección sin lo que le sobra, como una barra al final.
+saved="$(field url)"
+[ -n "$saved" ] || die "entrar no dice en qué dirección: $out"
 foco auth whoami
-says "\"url\": \"$url\""
+says "\"url\": \"$saved\""
 
 title="Prueba de la terminal $$"
 foco task create --title "$title" --board "$board"
 key="$(field key)"
 [ -n "$key" ] || die "crear una tarea no da su clave: $out"
 foco task move "$key" --to "$column"
-says "\"column\": \"$column\""
+# Dónde ha quedado lo dice la tarea, leída otra vez.
 foco task show "$key"
 says "$title"
+out="$(sed -n '/^ *"column": {/,/}/p' <<<"$out")"
+says "\"name\": \"$column\""
 
 foco pomodoro start --task "$key"
 foco pomodoro status
