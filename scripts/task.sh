@@ -267,18 +267,40 @@ do_pr() {
   echo "PR abierto con $commits commits"
 }
 
+# El estado de la CI de un commit, preguntando por él: `gh pr checks` no dice de cuál son los que da.
+ci_state() {
+  # shellcheck disable=SC2016
+  gh api graphql -F owner='{owner}' -F name='{repo}' -f sha="$1" -f query='
+    query($owner: String!, $name: String!, $sha: GitObjectID!) {
+      repository(owner: $owner, name: $name) {
+        object(oid: $sha) { ... on Commit { statusCheckRollup { state } } }
+      }
+    }' --jq '.data.repository.object.statusCheckRollup.state // "NONE"'
+}
+
 do_ci() {
-  local url
+  local url sha state tries=0
   url="$(open_pr)"
   [ -n "$url" ] || die "no hay un PR abierto de $branch a develop"
-  # GitHub tarda un poco en registrar los checks de un PR recién abierto.
-  local try
-  for try in 1 2 3 4 5 6 7 8; do
-    if ! gh pr checks "$url" 2>&1 | grep "no checks reported" > /dev/null; then break; fi
-    [ "$try" -lt 8 ] || die "GitHub no ha registrado ningún check en $url"
+  sha="$(git rev-parse HEAD)"
+  [ "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$sha" ] \
+    || die "hay commits sin subir: la CI no los ha visto"
+  while :; do
+    state="$(ci_state "$sha")" || die "GitHub no responde: repite la CI"
+    case "$state" in
+      # Tarda un poco en registrar los checks de un PR recién abierto o actualizado.
+      NONE) tries=$((tries + 1)); [ "$tries" -lt 8 ] || die "GitHub no ha registrado ningún check de ${sha:0:7} en $url" ;;
+      # Solo espera: puede estar mirando aún los del commit anterior, y entonces se vuelve a preguntar.
+      PENDING | EXPECTED) gh pr checks "$url" --watch --interval 30 > /dev/null 2>&1 || true ;;
+      *) break ;;
+    esac
     sleep "${CI_PAUSE:-15}"
   done
-  gh pr checks "$url" --watch --interval 30
+  gh pr checks "$url" || true
+  [ "$state" = SUCCESS ] || die "la CI de ${sha:0:7} no está en verde: $state"
+  [ "$(gh pr view "$url" --json headRefOid --jq .headRefOid)" = "$sha" ] \
+    || die "el PR cambió durante la espera: repite la CI"
+  echo "CI en verde: ${sha:0:7}"
 }
 
 action="${1:-}"
