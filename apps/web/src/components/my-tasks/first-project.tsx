@@ -11,6 +11,7 @@ import { FormMessage } from "../account/account-shell";
 import { useHydrated } from "../account/use-hydrated";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
+import { onNavigation } from "../shell/navigation";
 import { projectPath } from "../shell/paths";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/text-field";
@@ -30,16 +31,23 @@ export function FirstProject({ workspaceId, slug }: { workspaceId: string; slug:
     // Creado, se está yendo a su página: otra pulsación crearía el segundo.
     if (create.isPending || create.isSuccess) return;
     setProblem(null);
+    // Si entretanto pide otra página, va a esa, aunque aún no haya llegado.
+    let elsewhere = false;
+    const stopListening = onNavigation(() => {
+      elsewhere = true;
+    });
     try {
       // Esperado aquí y no con `onSuccess`: si el aviso en tiempo real llega antes que la respuesta, la
       // página ya no enseña este formulario y nadie iría al proyecto.
       const made = await create.mutateAsync({ workspaceId, name });
-      router.push(projectPath(slug, made.slug));
+      if (!elsewhere) router.push(projectPath(slug, made.slug));
       // La barra lateral lo enseña.
       router.refresh();
     } catch (error) {
       setProblem(apiError(error).reason === "name_invalid" ? "nameInvalid" : "createFailed");
       document.getElementById(id)?.focus();
+    } finally {
+      stopListening();
     }
   }
 

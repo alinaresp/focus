@@ -73,7 +73,7 @@ export function AppShell({
       return null;
     });
   }, []);
-  useEscape(panel !== null, closePanel);
+  useEscape(panel, closePanel);
 
   const current: WorkspaceOption = {
     workspaceId: structure.workspaceId,

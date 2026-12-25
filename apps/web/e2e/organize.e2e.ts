@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
 import { violations } from "./support/axe";
-import { setUpBoard } from "./support/board";
+import { openBoard, setUpBoard } from "./support/board";
 import { expect, test } from "./support/test";
 import { textOutsideCatalog } from "./support/visible-text";
 
@@ -46,6 +46,41 @@ test("sin proyectos, Mis tareas ofrece crear el primero", async ({ page }) => {
   await page.goto("/me");
   await expect(page.getByText("No tienes tareas asignadas.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Crea tu primer proyecto" })).toHaveCount(0);
+
+  // En otro workspace, pide ir a Foco antes de que llegue la respuesta: acaba allí, aunque Foco tarde.
+  await mutate(page, "workspaces.create", { name: "Taller Garbi", key: "GAT" });
+  await page.goto("/me?w=taller-garbi");
+  const late = Promise.withResolvers<void>();
+  await page.route("**/api/trpc/projects.create**", async (route) => {
+    const response = await route.fetch();
+    await late.promise;
+    await route.fulfill({ response });
+  });
+  await name.fill("Banco");
+  await name.press("Enter");
+  const opening = Promise.withResolvers<void>();
+  const asked = Promise.withResolvers<void>();
+  await page.route(
+    ({ pathname }) => pathname === "/foco",
+    async (route) => {
+      // Las precargas de los enlaces que se ven también la piden.
+      if (!Object.keys(route.request().headers()).some((name) => /prefetch/.test(name))) {
+        asked.resolve();
+        await opening.promise;
+      }
+      await route.continue();
+    },
+  );
+  await page.getByRole("link", { name: "Foco", exact: true }).click();
+  await asked.promise;
+  const taken = page.waitForURL("**/p/banco", { timeout: 3_000 }).then(
+    () => true,
+    () => false,
+  );
+  late.resolve();
+  expect(await taken).toBe(false);
+  opening.resolve();
+  await page.waitForURL("**/foco");
 });
 
 test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni borrar", async ({
@@ -134,6 +169,8 @@ test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni 
   const answered = page.waitForResponse("**/api/trpc/boards.move**");
   release.resolve();
   await answered;
+  // La web ya la trató: el botón de cualquier formulario espera a que termine lo que está en marcha.
+  await expect(nav.getByRole("button", { name: "Crear", exact: true })).toBeEnabled();
   await expect(inside.getByRole("link", { name: "Obra" })).toBeVisible();
   await expect(nav.getByLabel("Nombre del proyecto")).toHaveValue("A medias");
   await page.keyboard.press("Escape");
@@ -156,6 +193,25 @@ test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni 
   await expect(actions("Obra")).toBeHidden();
   await expect(panel).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 800 });
+
+  // En el tablero, el menú de una columna sustituye al de otra: es el último que se abrió, aunque entre
+  // medias se abriera el de una tarjeta.
+  await openBoard(page, url);
+  const menus = ["la columna Por hacer", task.key, "la columna Hecho"].map((of) =>
+    page.getByRole("main").getByRole("button", { name: `Acciones de ${of}`, exact: true }),
+  );
+  for (const menu of menus) await menu.press("Enter");
+  const open = async () =>
+    Promise.all(
+      menus.map((menu) => menu.getAttribute("aria-expanded").then((at) => at === "true")),
+    );
+  expect(await open()).toEqual([false, true, true]);
+  await page.keyboard.press("Escape");
+  expect(await open()).toEqual([false, true, false]);
+  await expect(menus[2]!).toBeFocused();
+  await page.keyboard.press("Escape");
+  expect(await open()).toEqual([false, false, false]);
+  await expect(menus[1]!).toBeFocused();
 
   // Personas: cancelar una invitación quita su fila.
   await mutate(page, "invitations.create", {
@@ -198,8 +254,24 @@ test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni 
   await name.press("Enter");
   await expect(page.getByRole("button", { name: /^Renombrar el tag/ })).toHaveCount(0);
   await expect(filter).toBeFocused();
+  // Lo mismo si la primera relectura falla: la fila sigue ahí con su nombre viejo, y se va más tarde.
+  await filter.fill("hoy");
+  const row = page.getByRole("button", { name: "Renombrar el tag hoy" });
+  const reads = (url: URL) => /\/api\/trpc\/.*tasks\.(get|options)/.test(url.pathname);
+  await page.route(reads, (route) => route.abort());
+  await row.press("Enter");
+  await name.fill("mañana");
+  const failed = page.waitForEvent("requestfailed", (request) => reads(new URL(request.url())));
+  await name.press("Enter");
+  await failed;
+  await expect(row).toBeFocused();
+  await page.unroute(reads);
+  await mutate(page, "tasks.update", { taskId: task.taskId, changes: { priority: "low" } });
+  // Tras un fallo, la siguiente lectura espera unos segundos.
+  await expect(row).toHaveCount(0, { timeout: 20_000 });
+  await expect(filter).toBeFocused();
   await expect(
-    page.getByRole("region", { name: "Tags" }).getByRole("listitem").filter({ hasText: "hoy" }),
+    page.getByRole("region", { name: "Tags" }).getByRole("listitem").filter({ hasText: "mañana" }),
   ).toBeVisible();
   expect(await violations(page)).toEqual([]);
   expect(await textOutsideCatalog(page)).toEqual([]);

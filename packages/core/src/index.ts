@@ -172,6 +172,7 @@ export {
   sessionMinutes,
 } from "./focus/values";
 export type { FocusSettingsChange, SessionKind } from "./focus/values";
+export { MAX_ITEMS_PER_CHECKLIST } from "./work/task-limits";
 export { COLUMN_CATEGORIES, columnCategory, TASK_PRIORITIES, taskPriority } from "./work/values";
 export type { ColumnCategory, TaskPriority } from "./work/values";
 export { DUE_GROUPS, taskListQuery, TASK_SORTS } from "./schemas/task-list";

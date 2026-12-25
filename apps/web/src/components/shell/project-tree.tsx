@@ -114,7 +114,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
   }, [mode]);
   // Escape cierra el desplegable de acciones y devuelve el foco a su botón.
   useEscape(
-    menu !== null,
+    menu,
     useCallback(() => {
       if (menu !== null) document.getElementById(`${prefix}-acciones-${menu}`)?.focus();
       setMenu(null);

@@ -10,6 +10,8 @@ interface Activation {
 }
 /** El último que se pidió desde esta pestaña, haya salido ya o no. */
 let newest: Activation | null = null;
+/** Las que se han guardado: su condición, si la traían, ya se cumplió. */
+const saved = new WeakSet<Activation>();
 let sent = 0;
 
 /** Una petición colgada no detiene a la siguiente para siempre. */
@@ -52,10 +54,16 @@ function run(activation: Activation, patience: number, over?: string): Promise<v
         }
       };
       const { workspaceId } = activation;
-      const expected = over ?? activation.expected;
+      // La que traía una condición y aún no se ha guardado la conserva: solo valía si nadie había
+      // elegido otro.
+      const free = activation.expected === undefined || saved.has(activation);
+      const expected = over !== undefined && free ? over : activation.expected;
       return activation
         .send({ workspaceId, ...(expected === undefined ? {} : { expected }) })
-        .then(settled, settled);
+        .then(() => {
+          saved.add(activation);
+          settled();
+        }, settled);
     })
     .finally(() => {
       if (last === mine) last = null;

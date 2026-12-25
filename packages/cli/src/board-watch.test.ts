@@ -413,7 +413,8 @@ describe("foco board watch al día", () => {
         2_000,
       );
       // El cambio de nombre del proyecto no llega al canal del tablero: se ve en la lectura de cada
-      // minuto, sin que cambie nada más.
+      // minuto, sin que cambie nada más. Antes, que no quede ninguna otra lectura en camino.
+      await until(() => w.me.quiet(300), "el final de las lecturas del cambio anterior");
       await renameProject(s.db, { actor, projectId: project, name: "Otro proyecto" });
       await Bun.sleep(300);
       expect(headed(`${name} / Rebautizado`)).toBe(true);

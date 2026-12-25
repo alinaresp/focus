@@ -4,9 +4,8 @@
 // cuando son muchas. Cada casilla se guarda al marcarla.
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useId, useReducer, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { TextField } from "../ui/text-field";
-import { useFocusReturn } from "../ui/use-focus-return";
 import { EditableLine } from "./line-form";
 
 const FILTER_FROM = 8;
@@ -64,17 +63,20 @@ export function CheckPicker({
     plain(option.name).includes(wanted) ||
     plain(option.hint ?? "").includes(wanted);
   const shown = options.filter(fits);
-  const focus = useFocusReturn(options);
-  const [, repaint] = useReducer((n: number) => n + 1, 0);
   const filterId = `${id}-filtro`;
+  /** La que se renombró a algo que no encaja en el filtro: su fila se irá al releer, que puede tardar o
+   * fallar la primera vez. */
+  const leaving = useRef<string | null>(null);
+  useEffect(() => {
+    if (leaving.current === null || shown.some((option) => option.id === leaving.current)) return;
+    leaving.current = null;
+    if (document.activeElement === document.body) document.getElementById(filterId)?.focus();
+  });
 
   async function save(option: PickOption, name: string): Promise<string | null> {
+    leaving.current = fits({ ...option, name }) ? null : option.id;
     const problem = (await rename?.onSave(option.id, name)) ?? null;
-    // Con su nombre nuevo ya no encaja en el filtro: su fila se va, y el foco pasa a él.
-    if (problem === null && !fits({ ...option, name })) {
-      focus.done(filterId);
-      repaint();
-    }
+    if (problem !== null) leaving.current = null;
     return problem;
   }
   return (
@@ -103,7 +105,10 @@ export function CheckPicker({
               label={t("filter")}
               autoComplete="off"
               value={filter}
-              onChange={(event) => setFilter(event.target.value)}
+              onChange={(event) => {
+                leaving.current = null;
+                setFilter(event.target.value);
+              }}
             />
           ) : null}
           {full ? <p className="text-sm">{t("pickLimit", { max })}</p> : null}

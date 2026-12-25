@@ -62,8 +62,13 @@ function Checklist({
         ...current,
         checklists: current.checklists.filter((other) => other.checklistId !== checklistId),
       }),
-      // Con los ítems que se ven: si han llegado más, no se borra.
-      () => remove.mutateAsync({ taskId, checklistId, maxItems: list.items.length }),
+      // Con los ítems que se ven: si ha llegado otro, no se borra.
+      () =>
+        remove.mutateAsync({
+          taskId,
+          checklistId,
+          seenItems: list.items.map(({ itemId }) => itemId),
+        }),
     );
   }
 

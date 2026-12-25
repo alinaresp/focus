@@ -316,24 +316,27 @@ export async function renameChecklist(opened: Session, ref: string, typed: strin
   return { key: found.key, checklistId, name };
 }
 
-/** `confirm` decide si se borra una con ítems, que no se puede deshacer: `all`, con los que tenga al
- * borrarla; `true`, solo si no han llegado más. */
+/** Borrar una con ítems no se puede deshacer. Con `all` ya se ha dicho que se borre con los que tenga;
+ * si no, decide `confirm`, y solo se borra si no ha llegado ninguno que no viera. */
 export async function deleteChecklist(
   opened: Session,
   ref: string,
   typed: string,
-  confirm: (list: { name: string; items: number }) => Promise<boolean | "all">,
+  {
+    all,
+    confirm,
+  }: { all: boolean; confirm: (list: { name: string; items: number }) => Promise<boolean> },
 ) {
   const { session, found } = await editable(opened, ref);
   const { checklistId, name, items } = listBy(found, typed);
-  const answer = items.length === 0 || (await confirm({ name, items: items.length }));
-  if (answer !== false) {
-    const limit = answer === "all" ? {} : { maxItems: items.length };
+  const deleted = all || items.length === 0 || (await confirm({ name, items: items.length }));
+  if (deleted) {
+    const seen = all ? {} : { seenItems: items.map(({ itemId }) => itemId) };
     await session.write((api) =>
-      api.checklists.delete.mutate({ taskId: found.taskId, checklistId, ...limit }),
+      api.checklists.delete.mutate({ taskId: found.taskId, checklistId, ...seen }),
     );
   }
-  return { key: found.key, checklistId, name, deleted: answer !== false };
+  return { key: found.key, checklistId, name, deleted };
 }
 
 export async function addChecklistItem(opened: Session, ref: string, typed: string, text: string) {

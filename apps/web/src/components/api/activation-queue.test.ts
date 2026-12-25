@@ -14,8 +14,9 @@ function server() {
     choose: (workspaceId: string) => {
       active = workspaceId;
     },
-    activate: (workspaceId: string) => ({
+    activate: (workspaceId: string, expected?: string) => ({
       workspaceId,
+      expected,
       send: ({ expected }: { expected?: string | null }) => {
         sent.push(workspaceId);
         const answer = Promise.withResolvers<void>();
@@ -105,6 +106,42 @@ test("web.switch-workspace-order: repetir la última no pisa lo elegido después
   api.answer("C");
   await waitForActivation();
   expect(api.active()).toBe("D");
+});
+
+test("web.switch-workspace-order: al repetirla, la que solo valía sobre otro activo lo sigue pidiendo", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("B"), patience);
+  // El inicio tras entrar propone C si nadie ha elegido otro: la página vio A.
+  const second = enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 3);
+  // Otra pestaña elige B; la petición colgada de esta falla sin guardar nada.
+  api.choose("B");
+  api.answer("C");
+  await second;
+  api.fail("B");
+  await settle();
+  api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("B");
+});
+
+test("web.switch-workspace-order: la que ya cumplió su condición se repite sobre lo que la pisó", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("B"), patience);
+  const second = enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 3);
+  api.answer("C");
+  await second;
+  expect(api.active()).toBe("C");
+  // La colgada se guarda ahora, sin que nadie más haya elegido nada.
+  api.answer("B");
+  await settle();
+  expect(api.active()).toBe("B");
+  api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("C");
 });
 
 test("web.switch-workspace-order: volver a uno que ya era el activo cuenta si se pidió otro después", async () => {

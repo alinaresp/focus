@@ -5,6 +5,7 @@
 import type { Page } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
+import { openBoard } from "./support/board";
 import { expect, test } from "./support/test";
 
 async function setUp(page: Page) {
@@ -112,7 +113,7 @@ test("el tablero se opera con teclado: atajos, «Mover a» y ajustes", async ({ 
   await page.getByLabel("Activar los atajos de una sola tecla").uncheck();
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Atajos guardados en este dispositivo.")).toBeVisible();
-  await page.goto(url);
+  await openBoard(page, url);
   await button("Tres").focus();
   await page.keyboard.press("m");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -129,7 +130,7 @@ test("el tablero se opera con teclado: atajos, «Mover a» y ajustes", async ({ 
   await expect(page.getByText("Escribe una letra sin acento o un número.")).toBeVisible();
   await page.getByLabel("Tecla para «Mover a»").fill("x");
   await page.getByRole("button", { name: "Guardar" }).click();
-  await page.goto(url);
+  await openBoard(page, url);
   await button("Tres").focus();
   await page.keyboard.press("m");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -145,7 +146,7 @@ test("el tablero se opera con teclado: atajos, «Mover a» y ajustes", async ({ 
   await page.getByLabel("Tecla para enviar a la papelera").fill("q");
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Atajos guardados en este dispositivo.")).toBeVisible();
-  await page.goto(url);
+  await openBoard(page, url);
   await button("Tres").focus();
   // Supr ya no actúa: abrir «Mover a» después prueba que su turno pasó sin enviar nada.
   await page.keyboard.press("Delete");

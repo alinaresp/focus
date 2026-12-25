@@ -8,13 +8,14 @@ function listener(event: KeyboardEvent): void {
   if (event.key === "Escape" && !event.defaultPrevented) open.at(-1)?.();
 }
 
-export function useEscape(active: boolean, onEscape: () => void): void {
+/** `what`: lo que está abierto, o `null`. Si pasa a ser otro, cuenta como recién abierto. */
+export function useEscape(what: string | null, onEscape: () => void): void {
   const latest = useRef(onEscape);
   useEffect(() => {
     latest.current = onEscape;
   });
   useEffect(() => {
-    if (!active) return;
+    if (what === null) return;
     const close = () => latest.current();
     if (open.length === 0) document.addEventListener("keydown", listener);
     open.push(close);
@@ -22,5 +23,5 @@ export function useEscape(active: boolean, onEscape: () => void): void {
       open.splice(open.indexOf(close), 1);
       if (open.length === 0) document.removeEventListener("keydown", listener);
     };
-  }, [active]);
+  }, [what]);
 }
