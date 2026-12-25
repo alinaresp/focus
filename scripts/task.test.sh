@@ -164,16 +164,40 @@ sed -i 's/env) exec/env) case "$*" in *" add "*) echo tarde >> nuevo.ts ;; esac;
 expect "lo que se cuela al preparar el commit lo para" 1 "cambió al preparar" commit F2-T13
 [ "$(git -C "$repo" rev-list --count HEAD)" = 1 ] || { echo "FALLO: ha commiteado" >&2; fails=1; }
 
-# Algo prepara otro archivo justo cuando se commitea: no entra, y se queda donde estaba.
+# Alguien prepara otro archivo, y una versión propia de uno del commit, justo cuando se commitea: no
+# entran, y se quedan preparados como los dejó.
 new_repo
 mark
 expect "comprobaciones" 0 "comprobaciones en verde" check F2-T13
 expect "revisión" 0 "0 bloqueantes" review F2-T13
-sed -i 's/env) exec/env) case "$*" in *" commit "*) echo x > tarde.ts; env -u GIT_INDEX_FILE git add tarde.ts ;; esac; exec/' "$repo/bin/docker"
+sed -i 's/env) exec/env) case "$*" in *" commit "*) (unset GIT_INDEX_FILE; cp nuevo.ts sigue; echo suyo >> nuevo.ts; echo x > "tarde ñ.ts"; git add nuevo.ts tarde*; mv sigue nuevo.ts) ;; esac; exec/' "$repo/bin/docker"
 expect "lo que otro prepara mientras tanto no entra" 0 "commit de F2-T13" commit F2-T13
 [ "$(git -C "$repo" show --format= --name-only HEAD | paste -sd' ' -)" = "docs/plan/fase-2.md nuevo.ts" ] \
   || { echo "FALLO: el commit lleva otra cosa" >&2; git -C "$repo" show --stat HEAD >&2; fails=1; }
-[ "$(git -C "$repo" status --porcelain)" = "?? tarde.ts" ] || { echo "FALLO: el índice no queda en el commit" >&2; fails=1; }
+[ "$(git -C "$repo" -c core.quotePath=false diff --cached --name-status | paste -sd' ' - | tr '\t' ' ')" = "M nuevo.ts A tarde ñ.ts" ] \
+  && [ "$(git -C "$repo" show :nuevo.ts | tail -n 1)" = suyo ] && ! grep -q suyo "$repo/nuevo.ts" \
+  || { echo "FALLO: se ha perdido lo preparado" >&2; git -C "$repo" status --short >&2; fails=1; }
+
+# Y si lo prepara mientras el índice pasa al commit, git no le deja: tendrá que repetirlo, sin perder nada.
+new_repo
+mark
+expect "comprobaciones" 0 "comprobaciones en verde" check F2-T13
+expect "revisión" 0 "0 bloqueantes" review F2-T13
+cat > "$repo/bin/git" <<SH
+#!/usr/bin/env bash
+if [ "\$1" = diff-tree ]; then
+  echo x > tarde.ts
+  env -u GIT_INDEX_FILE "$(command -v git)" add tarde.ts 2>/dev/null || touch negado
+fi
+exec "$(command -v git)" "\$@"
+SH
+chmod +x "$repo/bin/git"
+expect "se commitea igual" 0 "commit de F2-T13" commit F2-T13
+rm "$repo/bin/git"
+[ -e "$repo/negado" ] || git -C "$repo" ls-files --error-unmatch tarde.ts > /dev/null 2>&1 \
+  || { echo "FALLO: se ha perdido lo preparado al final" >&2; fails=1; }
+[ -z "$(git -C "$repo" status --porcelain -uno)" ] && [ ! -e "$repo/.git/index.lock" ] \
+  || { echo "FALLO: el índice no queda en el commit" >&2; git -C "$repo" status --short >&2; fails=1; }
 
 # Un hook que cambia lo revisado: el commit no se queda.
 new_repo
@@ -190,7 +214,8 @@ mark
 echo 'test("otro", () => {});' > "$repo/packages/core/b.test.ts"
 expect "comprobaciones" 0 "comprobaciones en verde" check F2-T13
 expect "revisión" 0 "0 bloqueantes" review F2-T13
-expect "un test de un paquete no pide los E2E" 0 "commit de F2-T13" commit F2-T13
+expect "un test de un paquete no pide los E2E" 0 "no hacen falta" e2e F2-T13
+expect "ni para commitear" 0 "commit de F2-T13" commit F2-T13
 for file in packages/core/x.ts apps/worker/x.ts apps/web/e2e/x.e2e.ts packages/cli/test/x.ts bun.lock scripts/e2e.ts scripts/e2e-run.ts; do
   new_repo
   mark; mkdir -p "$(dirname "$repo/$file")"; echo x > "$repo/$file"

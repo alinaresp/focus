@@ -337,7 +337,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
     }
   }, [editing, returnTo]);
   useEscape(
-    menu !== null,
+    menu,
     useCallback(() => {
       if (menu !== null) document.getElementById(`${prefix}-menu-${menu}`)?.focus();
       setMenu(null);
@@ -351,7 +351,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
   const [moveFor, setMoveFor] = useState<string | null>(null);
   const [transferFor, setTransferFor] = useState<string | null>(null);
   useEscape(
-    cardMenu !== null,
+    cardMenu,
     useCallback(() => {
       if (cardMenu !== null) document.getElementById(cardButton(cardMenu))?.focus();
       setCardMenu(null);

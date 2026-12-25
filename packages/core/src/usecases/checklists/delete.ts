@@ -1,5 +1,5 @@
 // Borrar una checklist de la tarea indicada, con sus ítems: quien tiene `task.write`.
-import { count, eq } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { checklistItems, checklists } from "../../db/schema/work";
 import { Conflict } from "../../errors";
@@ -16,18 +16,24 @@ export const deleteChecklist = writeUseCase(
       actor: Actor;
       taskId: string;
       checklistId: string;
-      /** Los ítems que se dan por borrados: si ya tiene más, no se borra ninguno. */
-      maxItems?: number;
+      /** Los ítems que se dan por borrados: si ya tiene otro, no se borra ninguno. */
+      seenItems?: readonly string[];
     },
   ) => {
     const task = await writableTask(tx, input.actor, input.taskId);
     const checklist = await checklistOf(tx, task.taskId, input.checklistId);
-    if (input.maxItems !== undefined) {
-      const [{ n } = { n: 0 }] = await tx
-        .select({ n: count() })
+    if (input.seenItems !== undefined) {
+      const [unseen] = await tx
+        .select({ id: checklistItems.id })
         .from(checklistItems)
-        .where(eq(checklistItems.checklistId, checklist.id));
-      if (n > input.maxItems) throw new Conflict("checklist_grew");
+        .where(
+          and(
+            eq(checklistItems.checklistId, checklist.id),
+            notInArray(checklistItems.id, [...input.seenItems]),
+          ),
+        )
+        .limit(1);
+      if (unseen !== undefined) throw new Conflict("checklist_grew");
     }
     await tx.delete(checklists).where(eq(checklists.id, checklist.id));
     await emit({

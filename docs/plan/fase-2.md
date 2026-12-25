@@ -325,11 +325,11 @@ prd: docs/PRD.md
 - **Tests primero:** `repo.task-gate`, `repo.agent-guard`, `scripts/check-secrets.test.sh`, `board-watch.test.ts`, `cli.commands-table`, `mcp.arguments-invalid`, `mcp.tools-scope-table`, `checklists/delete.test.ts`, `e2e.passes`, `repo.commit-msg-rejects-invalid`.
 - **Commit:** `fix(repo): 🐛 cerrar los hallazgos de la puerta, la terminal y el MCP`
 
-#### F2-T17c · Flecos de la web
-- [ ] Hecha
-- **Hace:** las filas 77 a 82 de §4: repetir un cambio de workspace respeta la condición que llevaba; crear el primer proyecto no se lleva a quien ya se fue; el foco va al filtro aunque falle una relectura; Escape cierra el último menú abierto aunque sustituya a otro; y los tests de textos y de respuestas tardías miran lo que dicen.
-- **Tests primero:** casos nuevos de `a11y.focus-returns`, `web.switch-workspace-order` y `web.messages-used`.
-- **Commit:** `fix(web): 🐛 cerrar los flecos del foco y del workspace activo`
+#### F2-T17c · Flecos de la web, las checklists y la puerta
+- [x] Hecha
+- **Hace:** las filas 77 a 82 y 98 a 103 de §4: repetir un cambio de workspace respeta la condición que llevaba; crear el primer proyecto no se lleva a quien ya se fue; el foco va al filtro aunque falle una relectura; Escape cierra el último menú abierto aunque sustituya a otro; y los tests de textos y de respuestas tardías miran lo que dicen. Borrar una checklist compara qué ítems se vieron, no cuántos; y la puerta decide sola si hacen falta los E2E y conserva lo que otro prepare mientras commitea, con el cerrojo de git cogido al reponer el índice. La hace la sesión principal.
+- **Tests primero:** casos nuevos de `a11y.focus-returns`, `web.switch-workspace-order`, `web.messages-used`, `checklists/delete.test.ts` y `repo.task-gate`.
+- **Commit:** `fix(repo): 🐛 cerrar los flecos de la web, las checklists y la puerta`
 
 #### F2-T18 · Documentación del CLI y demo
 - [ ] Hecha
@@ -428,12 +428,12 @@ prd: docs/PRD.md
 | 74 | Revisión de F2-T14p (P2): si mover sale bien y la relectura falla, el tablero da por buena la tarjeta que pintó él y olvida adónde llevar el foco: al volver la red, la tarjeta se va de lo visible y el foco se pierde. | Olvidarlo solo tras releer bien; caso con una lectura que falla. **Resuelto.** | F2-T14r |
 | 75 | Revisión de F2-T14q (P2): si un cambio de workspace colgado contesta tarde, la pestaña repite el último que pidió sin mirar cuál está activo: puede pisar el que se eligió después en otra pestaña. | Repetirlo solo si el activo es el que dejó el colgado (`expected`); caso con otra pestaña. **Resuelto.** | F2-T14r |
 | 76 | Revisión de F2-T14q (P3): el E2E de cabeceras da por 404 `/missing.html`, que sin sesión lleva a entrar: la 404 de una ruta con extensión no se mira. | Una ruta pública con extensión que no exista, y su estado. **Resuelto.** | F2-T14r |
-| 77 | Revisión de F2-T14r (P2): al repetir un cambio de workspace, la condición nueva sustituye a la que traía: una entrada automática que esperaba otro activo puede pisar el que eligió otra pestaña. | Si la activación ya llevaba su condición, repetirla con esa; caso con las dos. | F2-T17c |
-| 78 | Revisión de F2-T14r (P2): si se tarda en crear el primer proyecto y la persona se va a otra página, al llegar la respuesta se la lleva al proyecto. | Ir solo si sigue en Mis tareas; caso con la respuesta retenida. | F2-T17c |
-| 79 | Revisión de F2-T14r (P2): si al renombrar un tag falla la relectura, el selector olvida que la fila se va a ir: cuando se vaya, el foco se pierde. | Olvidarlo cuando la fila ya no esté, no cuando se vuelva a pintar la lista. | F2-T17c |
-| 80 | Revisión de F2-T14r (P3): al pasar del menú de una columna al de otra con el de una tarjeta abierto, Esc cierra el de la tarjeta y no el último. | Que cuente qué menú está abierto, no solo si hay uno. | F2-T17c |
-| 81 | Revisión de F2-T14r (P3): si dos funciones de un archivo llaman igual a traductores distintos, `web.messages-used` da por usada una clave de cualquiera de los dos. | Mirar cada llamada con el traductor de su función. | F2-T17c |
-| 82 | Revisión de F2-T14r (P3): el E2E que cancela con la respuesta en camino mira el formulario antes de que la web la trate: pasaría aunque lo cerrara. | Esperar a que el botón vuelva a estar activo. | F2-T17c |
+| 77 | Revisión de F2-T14r (P2): al repetir un cambio de workspace, la condición nueva sustituye a la que traía: una entrada automática que esperaba otro activo puede pisar el que eligió otra pestaña. | Si la activación ya llevaba su condición, repetirla con esa; caso con las dos. **Resuelto.** | F2-T17c |
+| 78 | Revisión de F2-T14r (P2): si se tarda en crear el primer proyecto y la persona se va a otra página, al llegar la respuesta se la lleva al proyecto. | Ir solo si sigue en Mis tareas; caso con la respuesta retenida. **Resuelto.** | F2-T17c |
+| 79 | Revisión de F2-T14r (P2): si al renombrar un tag falla la relectura, el selector olvida que la fila se va a ir: cuando se vaya, el foco se pierde. | Olvidarlo cuando la fila ya no esté, no cuando se vuelva a pintar la lista. **Resuelto.** | F2-T17c |
+| 80 | Revisión de F2-T14r (P3): al pasar del menú de una columna al de otra con el de una tarjeta abierto, Esc cierra el de la tarjeta y no el último. | Que cuente qué menú está abierto, no solo si hay uno. **Resuelto.** | F2-T17c |
+| 81 | Revisión de F2-T14r (P3): si dos funciones de un archivo llaman igual a traductores distintos, `web.messages-used` da por usada una clave de cualquiera de los dos. | Mirar cada llamada con el traductor de su función. **Resuelto.** | F2-T17c |
+| 82 | Revisión de F2-T14r (P3): el E2E que cancela con la respuesta en camino mira el formulario antes de que la web la trate: pasaría aunque lo cerrara. | Esperar a que el botón vuelva a estar activo. **Resuelto.** | F2-T17c |
 | 83 | Revisión de F2-T15 (P2): una tool que no existe o unos argumentos que no valen los contesta el SDK: en inglés, sin las marcas y repitiendo el nombre que le dieron. | Comprobarlos aquí y contestar como los demás errores; caso con un nombre con marcas falsas. **Resuelto.** | F2-T16 |
 | 84 | Revisión de F2-T15 (P2): `limit` recorta al final: pedir una tarea lee antes todos los tableros, o todas las páginas de las asignadas. | Dejar de leer al llegar, con `total` en null si no se sabe. **Resuelto.** | F2-T16 |
 | 85 | Revisión de F2-T15 (P3): el `id` de una petición con un carácter invisible vuelve sin él, y el asistente no reconoce la respuesta. | Escaparlo al escribir el mensaje, sin quitarlo. **Resuelto.** | F2-T16 |
@@ -449,10 +449,16 @@ prd: docs/PRD.md
 | 95 | Revisión de F2-T17 (P2): el smoke da por buena la columna que dice la respuesta de mover, que es la que se pidió. | Mirarla en `task show`, después. | F2-T19 |
 | 96 | Revisión de F2-T17 (P2): con una `FOCO_URL` válida que acabe en `/`, el smoke falla: el CLI la guarda sin ella. | Comparar con la que devuelve el login. | F2-T19 |
 | 97 | Revisión de F2-T17 (P3): si un comando enseñara el token, el propio test lo imprimiría al fallar. | Comprobar solo si está o no, sin repetir la salida. | F2-T19 |
-| 98 | Revisión de F2-T17b (P2): borrar una checklist compara cuántos ítems hay, no cuáles: si otro cliente quita uno y añade otro entre medias, el nuevo se borra sin que nadie lo viera. | Mandar los ítems que se vieron y comprobar que no hay ninguno más. | F2-T17c |
-| 99 | Revisión de F2-T17b (P2): `task.sh commit` acaba con un `git reset`: lo que alguien preparara mientras tanto deja de estarlo. | Tocar solo lo que entró en el commit, y dejar como esté lo que otro haya preparado. | F2-T17c |
-| 100 | Revisión de F2-T17b (P2): `/foco-hito` decide si hacen falta los E2E con una lista más corta que la de la puerta, y se pararía al commitear. | Que lo decida la puerta. | F2-T17c |
-| 101 | Revisión de F2-T17b (P3): con `--yes` o `with_items`, una checklist vacía al leerla se niega a borrarse si justo entonces le llega un ítem. | Que quien ya lo ha confirmado todo no dependa de lo que se leyó. | F2-T17c |
+| 98 | Revisión de F2-T17b (P2): borrar una checklist compara cuántos ítems hay, no cuáles: si otro cliente quita uno y añade otro entre medias, el nuevo se borra sin que nadie lo viera. | Mandar los ítems que se vieron y comprobar que no hay ninguno más. **Resuelto.** | F2-T17c |
+| 99 | Revisión de F2-T17b (P2): `task.sh commit` acaba con un `git reset`: lo que alguien preparara mientras tanto deja de estarlo. | Tocar solo lo que entró en el commit, y dejar como esté lo que otro haya preparado. **Resuelto.** | F2-T17c |
+| 100 | Revisión de F2-T17b (P2): `/foco-hito` decide si hacen falta los E2E con una lista más corta que la de la puerta, y se pararía al commitear. | Que lo decida la puerta. **Resuelto.** | F2-T17c |
+| 101 | Revisión de F2-T17b (P3): con `--yes` o `with_items`, una checklist vacía al leerla se niega a borrarse si justo entonces le llega un ítem. | Que quien ya lo ha confirmado todo no dependa de lo que se leyó. **Resuelto.** | F2-T17c |
+| 102 | Revisión de F2-T17c (P2): una pestaña o un CLI de antes mandan `maxItems` al borrar una checklist, y la API ya no lo admite. | Nada: `maxItems` solo ha existido entre dos commits de este hito, y no hay ninguna release ni despliegue con él. **Resuelto.** | F2-T17c |
+| 103 | Revisión de F2-T17c (P2): si la petición más nueva de cambio de workspace se guarda pero su respuesta tarda, la vieja la pisa y la repetición aún la cree sin guardar: queda activo el viejo. | Al llegar tarde esa respuesta, repetirla sobre lo que la pisó. | F2-T19 |
+| 104 | Revisión de F2-T17c (P2): lo que alguien prepare entre la foto de la puerta y la copia del índice se toma por anterior, y se pierde. | Comparar con el índice que había al hacer la foto. | F2-T19 |
+| 105 | Revisión de F2-T17c (P2): un id mal formado en `seenItems` llega a Postgres y da un error interno. | Comprobarlos como los demás ids. | F2-T19 |
+| 106 | Revisión de F2-T17c (P3): pulsar el enlace de la página en la que ya se está cuenta como irse: el proyecto se crea y no se abre. | Mirar si la dirección es otra. | F2-T19 |
+| 103 | Al repetir los E2E con el equipo cargado: dos pulsaban una tecla nada más abrir el tablero, unos milisegundos antes de que la página atendiera el teclado, y se perdía. Los que comprueban que una tecla no hace nada pasaban por lo mismo. Y el de la cabecera de `board watch` cambiaba el proyecto con otra lectura aún en camino. | Esperar a que las tarjetas se puedan arrastrar, que es cuando el tablero ya escucha; y a que no quede ninguna lectura. **Resuelto.** | F2-T17c |
 
 ---
 

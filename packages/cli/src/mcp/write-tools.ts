@@ -204,13 +204,15 @@ export function writeTools(add: AddTool): void {
       with_items: z.boolean().optional().describe("Confirma que se borra aunque tenga ítems."),
     },
     run: (session, args) =>
-      deleteChecklist(session, args.task, args.checklist, async ({ name, items }) => {
-        if (args.with_items === true) return "all";
-        throw new CliError(
-          EXIT.usage,
-          `${quoted(name)} tiene ${items === 1 ? "un ítem, que se borraría" : `${items} ítems, que se borrarían`} con ella. Si es lo que se ha pedido, repite con \`with_items\`.`,
-          "confirmation_required",
-        );
+      deleteChecklist(session, args.task, args.checklist, {
+        all: args.with_items === true,
+        confirm: async ({ name, items }) => {
+          throw new CliError(
+            EXIT.usage,
+            `${quoted(name)} tiene ${items === 1 ? "un ítem, que se borraría" : `${items} ítems, que se borrarían`} con ella. Si es lo que se ha pedido, repite con \`with_items\`.`,
+            "confirmation_required",
+          );
+        },
       }),
   });
   add({

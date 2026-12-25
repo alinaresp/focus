@@ -50,8 +50,7 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
     .argument("<checklist>", LIST)
     .option("--yes", "sin preguntar, aunque tenga ítems")
     .action(async (ref: string, typed: string, options: { yes?: boolean }) => {
-      const gone = await deleteChecklist(await openSession(io), ref, typed, async (list) => {
-        if (options.yes === true) return "all";
+      const confirm = async (list: { name: string; items: number }) => {
         const what = `${quoted(list.name)}, con ${list.items === 1 ? "su ítem" : `sus ${list.items} ítems`}`;
         if (io.interactive) return io.confirm(`¿Borrar ${what}?`);
         throw new CliError(
@@ -59,7 +58,9 @@ export function checklistCommands(program: Command, io: Io, asJson: () => boolea
           `Se borraría ${what}. Repite con --yes si es lo que quieres.`,
           "confirmation_required",
         );
-      });
+      };
+      const how = { all: options.yes === true, confirm };
+      const gone = await deleteChecklist(await openSession(io), ref, typed, how);
       print(gone, () =>
         gone.deleted
           ? `✔ ${gone.key}: checklist ${quoted(gone.name)} borrada\n`

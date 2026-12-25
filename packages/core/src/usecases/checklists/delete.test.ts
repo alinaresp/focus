@@ -34,16 +34,20 @@ describe("borrar checklist", () => {
     ).toEqual([]);
   });
 
-  test("con más ítems de los que se dieron por borrados, no se borra", async () => {
+  test("con un ítem que no se dio por borrado, no se borra; aunque haya los mismos", async () => {
     const { portada } = world.work.tasks;
-    const { checklistId } = await addChecklist(db, portada.id, ["Uno", "Dos"]);
+    const { checklistId, itemIds } = await addChecklist(db, portada.id, ["Uno", "Dos"]);
+    const [one, two] = itemIds as [string, string];
+    // Tres se vieron; uno se quitó después, y otro ha ocupado su sitio.
+    const gone = crypto.randomUUID();
     const input = { actor: session(world.people.member), taskId: portada.id, checklistId };
     const before = await eventState(db);
-    for (const maxItems of [0, 1]) {
-      const refused = deleteChecklist(db, { ...input, maxItems });
+    for (const seenItems of [[], [one], [one, gone]]) {
+      const refused = deleteChecklist(db, { ...input, seenItems });
       await expect(refused).rejects.toBeInstanceOf(Conflict);
     }
     expect(await eventState(db)).toEqual(before);
-    await expectEmits(db, deleteChecklist, { ...input, maxItems: 2 }, ["checklist.deleted"]);
+    const seenItems = [one, two, gone];
+    await expectEmits(db, deleteChecklist, { ...input, seenItems }, ["checklist.deleted"]);
   });
 });

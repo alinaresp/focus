@@ -43,28 +43,29 @@ function written(code: string): Matcher {
   return (key) => literals.has(key) || templates.some((template) => template.test(key));
 }
 
+/** El código sin lo que se pide a los traductores de otro espacio. Dos funciones pueden llamar igual a
+ * los suyos: cada llamada es del último que se declaró antes con ese nombre. */
+function without(code: string, space: string): string {
+  const translators = [
+    ...code.matchAll(/const (\w+) = (?:await )?(?:use|get)Translations\(\s*"([^"]+)"/g),
+  ].map((match) => ({ at: match.index, variable: match[1], space: match[2] }));
+  return code.replaceAll(
+    /\b(\w+)(?:\.rich)?\(\s*(?:"[^"]*"|`[^`]*`)/g,
+    (call, variable: string, at: number) => {
+      const own = translators.findLast((one) => one.variable === variable && one.at < at);
+      return own === undefined || own.space === space ? call : "";
+    },
+  );
+}
+
 /** Por espacio de nombres, lo que se le puede estar pidiendo en cada archivo que lo usa. */
 const asked = new Map<string, Matcher[]>();
 for (const [name, code] of sources) {
-  const translators = new Map<string, Set<string>>();
-  for (const [, variable, space] of code.matchAll(
-    /const (\w+) = (?:await )?(?:use|get)Translations\(\s*"([^"]+)"/g,
-  )) {
-    translators.set(variable!, (translators.get(variable!) ?? new Set()).add(space!));
-  }
   const spaces = [...code.matchAll(/(?:use|get)Translations\(\s*"([^"]+)"/g)].map((one) => one[1]!);
   const helpers = importsOf(name).map((file) => written(sources.get(file)!));
   for (const space of new Set(spaces)) {
-    const others = [...translators].filter(([, own]) => !own.has(space)).map(([one]) => one);
-    // Sin lo que se pide a los demás traductores del mismo archivo.
-    const own =
-      others.length === 0
-        ? code
-        : code.replace(
-            new RegExp(`\\b(?:${others.join("|")})(?:\\.rich)?\\(\\s*(?:"[^"]*"|\`[^\`]*\`)`, "g"),
-            "",
-          );
-    asked.set(space, [...(asked.get(space) ?? []), written(own), ...helpers]);
+    const own = written(without(code, space));
+    asked.set(space, [...(asked.get(space) ?? []), own, ...helpers]);
   }
 }
 

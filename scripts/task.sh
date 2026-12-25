@@ -177,8 +177,10 @@ do_check() {
   echo "comprobaciones en verde"
 }
 
+runs_in_e2e() { [ -n "$(git status --porcelain -uall -- "${in_e2e[@]}")" ]; }
 do_e2e() {
   local before
+  runs_in_e2e || { echo "la tarea no cambia nada que corra en los E2E: no hacen falta"; return; }
   begin e2e "$1"
   # CI=true, como en scripts/ci.sh: Playwright rechaza un test.only olvidado.
   docker compose -f compose.dev.yml --profile e2e run --build --rm --name "$e2e_name" -e CI=true e2e 2>&1 | tail -n 120
@@ -344,7 +346,7 @@ case "$action" in
     gate() {
       passed check "$task" "$1" || die "faltan las comprobaciones sobre este código: scripts/task.sh check $task"
       passed review "$task" "$1" || die "falta la revisión de Codex sobre este código: scripts/task.sh review $task"
-      [ -z "$(git status --porcelain -uall -- "${in_e2e[@]}")" ] || passed e2e "$task" "$1" \
+      ! runs_in_e2e || passed e2e "$task" "$1" \
         || die "la tarea cambia lo que corre en los E2E, y faltan los E2E: scripts/task.sh e2e $task"
     }
     # Una sola lectura de la carpeta: lo que pasa la puerta es lo que se compara al preparar y al commitear.
@@ -378,9 +380,9 @@ case "$action" in
     [ -s ".git/$task.msg" ] || die "falta el mensaje en .git/$task.msg"
     # Con un índice propio, que nadie más prepara. Lo preparado es lo que se commitea: tiene que ser lo
     # mismo que pasó la puerta.
-    index=".git/index.$task"; parent="$(git rev-parse HEAD)"
-    trap 'rm -f "$index" "$index.lock"' EXIT
-    cp .git/index "$index"
+    index=".git/index.$task"; parent="$(git rev-parse HEAD)"; locked=
+    trap 'rm -f "$index" "$index.lock" "$index.theirs"; [ -z "$locked" ] || rm -f .git/index.lock' EXIT
+    cp .git/index "$index"; prepared="$(GIT_INDEX_FILE="$index" git write-tree)"
     dc env "GIT_INDEX_FILE=$index" git add -A
     [ "$(GIT_INDEX_FILE="$index" git write-tree)" = "$whole" ] || die "el código cambió al preparar el commit: repite las comprobaciones"
     dc env "GIT_INDEX_FILE=$index" git commit -q -F ".git/$task.msg"
@@ -389,9 +391,21 @@ case "$action" in
       git update-ref "refs/heads/$branch" "$parent"
       die "un hook cambió lo revisado y el commit se ha deshecho: repite las comprobaciones"
     fi
-    git reset -q
     rm -f ".git/$task.msg" "$run"/*."$task"
     echo "commit de $task: $(git log -1 --format='%h %s')"
+    # El índice de todos pasa al commit, y lo que alguien preparara mientras tanto sigue preparado. Con el
+    # cerrojo de git cogido: entre leerlo y dejarlo, nadie prepara nada que se pierda.
+    for _ in {1..100}; do
+      if (set -C; : > .git/index.lock) 2>/dev/null; then locked=1; break; fi
+      sleep 0.1
+    done
+    [ -n "$locked" ] || die "el commit está hecho, pero otro proceso tiene el índice: cuando acabe, ponlo al día con git reset"
+    cp .git/index "$index"
+    git diff-tree -r --no-renames "$prepared" "$(GIT_INDEX_FILE="$index" git write-tree)" \
+      | awk '{ entry = $2 " " $4 " 0"; sub(/^[^\t]*/, ""); print entry $0 }' > "$index.theirs"
+    GIT_INDEX_FILE="$index" git read-tree --reset HEAD
+    GIT_INDEX_FILE="$index" git update-index --index-info < "$index.theirs"
+    cp "$index" .git/index.lock; mv -f .git/index.lock .git/index; locked=
     ;;
   pr) job "pr.${branch//\//-}" do_pr ;;
   ci) job "ci.${branch//\//-}" do_ci ;;

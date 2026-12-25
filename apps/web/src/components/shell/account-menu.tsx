@@ -36,7 +36,7 @@ export function AccountMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const { state, signOut } = useSignOut(toSignIn);
   useEscape(
-    open,
+    open ? "account" : null,
     useCallback(() => {
       setOpen(false);
       trigger.current?.focus();

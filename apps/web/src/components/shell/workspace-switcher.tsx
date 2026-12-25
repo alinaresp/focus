@@ -41,7 +41,7 @@ export function WorkspaceSwitcher({
   const [choosing, setChoosing] = useState(false);
   const setActive = useMutation(trpc.session.setActive.mutationOptions());
   useEscape(
-    open,
+    open ? "workspaces" : null,
     useCallback(() => setOpen(false), []),
   );
 

@@ -7,6 +7,7 @@ import type { Page } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
 import { violations } from "./support/axe";
+import { openBoard } from "./support/board";
 import { WEB_URL } from "./support/env";
 import { expect, test } from "./support/test";
 import { textOutsideCatalog } from "./support/visible-text";
@@ -131,7 +132,7 @@ test("transferir y enviar a la papelera, y lo que un guest con view no puede", a
   });
 
   await test.step("de «Mover a» a otro proyecto, con la columna por elegir", async () => {
-    await page.goto(url);
+    await openBoard(page, url);
     await button("Tres").focus();
     await page.keyboard.press("m");
     await page.getByRole("button", { name: "Otro tablero o proyecto…" }).click();
@@ -326,7 +327,7 @@ test("con la red lenta o lo elegido borrado, nada se cierra, se adelanta ni se c
   });
 
   await test.step("un movimiento pendiente del tablero llega antes que lo que se haga en el panel", async () => {
-    await page.goto(url);
+    await openBoard(page, url);
     const moving = await hold(page, "tasks.move");
     await actions("Tres").focus();
     await page.keyboard.press("Alt+ArrowRight");
@@ -353,7 +354,7 @@ test("con la red lenta o lo elegido borrado, nada se cierra, se adelanta ni se c
       boardId: salon.boardId,
       title: "Ajena",
     });
-    await page.goto(url);
+    await openBoard(page, url);
     const card = page.getByRole("button", { name: `Acciones de ${task.key}`, exact: true });
     await card.focus();
     await mutate(page, "tasks.trash", { taskId: task.taskId });
@@ -464,7 +465,7 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
   const restore = (key: string) => page.getByRole("button", { name: `Restaurar ${key}` });
 
   await test.step("se llega desde el tablero, con lo que se acaba de enviar", async () => {
-    await page.goto(boardUrl);
+    await openBoard(page, boardUrl);
     await page.getByRole("button", { name: `Acciones de ${parent.key}` }).focus();
     await page.keyboard.press("Delete");
     await expect(page.getByRole("button", { name: "Deshacer" })).toBeVisible();

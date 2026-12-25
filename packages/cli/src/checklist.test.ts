@@ -152,4 +152,8 @@ test("un ítem añadido mientras se borra la checklist no se va con ella sin con
   // Con --yes ya se ha dicho que con lo que tenga.
   typed = "Y otro";
   expect((await person.foco("checklist", "delete", "FOC-5", "Compartida", "--yes")).code).toBe(0);
+  // También si estaba vacía al leerla.
+  await foco("checklist", "add", "FOC-5", "Compartida");
+  typed = "Al final";
+  expect((await person.foco("checklist", "delete", "FOC-5", "Compartida", "--yes")).code).toBe(0);
 });

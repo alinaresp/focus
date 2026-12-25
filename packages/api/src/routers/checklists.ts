@@ -6,6 +6,7 @@ import {
   deleteChecklistItem,
   renameChecklist,
   updateChecklistItem,
+  MAX_ITEMS_PER_CHECKLIST,
 } from "@foco/core";
 import { z } from "zod";
 import { router, writeProcedure } from "../trpc";
@@ -26,7 +27,7 @@ export const checklistsRouter = router({
       renameChecklist(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
   delete: writeProcedure
-    .input(checklist.extend({ maxItems: z.number().int().min(0).optional() }))
+    .input(checklist.extend({ seenItems: z.array(id).max(MAX_ITEMS_PER_CHECKLIST).optional() }))
     .mutation(({ ctx, input }) =>
       deleteChecklist(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),

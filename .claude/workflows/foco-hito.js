@@ -108,7 +108,7 @@ summary: los archivos de test y cómo falla cada uno.`, 'Rojo')
 
 Pasos 3 y 4 del ciclo. Otro agente ya escribió los tests: ${red.summary}
 Implementa lo mínimo que los hace pasar y actualiza los documentos que describan lo que cambias. No cambies esos tests; si uno está mal, corrige solo el error y explícalo en testChanges.
-Cuando pasen, ejecuta \`scripts/task.sh check ${task}\` y, si la tarea cambia algo de apps/ o packages/ que no sea solo un test, \`scripts/task.sh e2e ${task}\`. ${WAIT} Si algo falla, corrige la causa y repite, como mucho tres veces. Un test que falla por tiempo con todo en paralelo se confirma solo antes de tocarlo. No hagas commit.
+Cuando pasen, ejecuta \`scripts/task.sh check ${task}\` y después \`scripts/task.sh e2e ${task}\`, que sale con 0 sin correrlos si la tarea no los necesita. ${WAIT} Si algo falla, corrige la causa y repite, como mucho tres veces. Un test que falla por tiempo con todo en paralelo se confirma solo antes de tocarlo. No hagas commit.
 outcome: ok solo si la última ejecución, sobre el código final, salió con 0.`, 'Verde')
   halt = blocked(work, 'las comprobaciones siguen en rojo')
   if (halt) return stop(task, ...halt)

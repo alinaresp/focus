@@ -1,6 +1,6 @@
 // Un workspace con un tablero listo para probar pantallas: cuenta nueva, una tarea con de todo y otra en
 // la papelera.
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./account";
 import { mutate, query } from "./api";
 
@@ -62,4 +62,11 @@ export async function setUpBoard(page: Page, email: string, key: string) {
     add,
     url: `/w/${slug}/p/${project.slug}/b/${board.slug}`,
   };
+}
+
+/** Abre un tablero y espera a que atienda el teclado: lo que se pulse antes se pierde. Sus tarjetas se
+ * pueden arrastrar desde ese mismo momento. */
+export async function openBoard(page: Page, url: string) {
+  await page.goto(url);
+  await expect(page.locator('main [draggable="true"]').first()).toBeAttached();
 }
