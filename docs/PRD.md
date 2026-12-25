@@ -183,7 +183,7 @@ Recorridos: [FLUJO §1 a §5](./FLUJO.md#f0--acceso).
 
 ### 6.3. Personas, roles y propiedad
 
-1. Owner y admin invitan por email a nivel workspace con un rol, cancelan invitaciones pendientes, quitan miembros y cambian roles. *(F0)*
+1. Owner y admin invitan por email a nivel workspace con un rol, cancelan invitaciones pendientes, quitan miembros y cambian roles. Quitar a alguien, o que deje de ser admin, cancela también las invitaciones pendientes que envió. *(F0)*
 2. Quitar a alguien borra sus grants en ese workspace y le cierra en ese momento las suscripciones en vivo a ese workspace. *(F0)*
 3. Exactamente un owner. Solo cambia de manos por transferencia a un admin; quitar al owner, cambiar su rol o que abandone el workspace se rechaza (DP-11). *(F0)*
 4. Owner y admin ven nombre, handle, email, rol, grants e invitaciones; un member ve solo nombre, handle y avatar, sin acciones; un guest no ve la pantalla de personas (DP-06). *(F0)*

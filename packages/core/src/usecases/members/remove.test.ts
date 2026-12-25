@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { expectEmits } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
-import { session, statusOf, token } from "../../../test/invitations";
+import { newAccount, session, statusOf, token } from "../../../test/invitations";
 import { member, user } from "../../db/schema/auth";
 import { grants } from "../../db/schema/grants";
 import { Forbidden, Invalid, NotFound } from "../../errors";
@@ -82,6 +82,40 @@ describe("quitar cancela sus invitaciones pendientes", () => {
       acceptInvitation(db, { actor: session(account!.id), invitationId: second }),
     ).rejects.toBeInstanceOf(NotFound);
     expect(await grantsOf(account!.id)).toHaveLength(0);
+  });
+});
+
+describe("adv.invite.removed-inviter-comes-back", () => {
+  test("un admin quitado no vuelve por la invitación que mandó a su otro email", async () => {
+    const admin = await newAccount(db, "admin_saliente");
+    const spare = await newAccount(db, "admin_otro_email");
+    await db
+      .insert(member)
+      .values({ organizationId: world.workspaces.foc, userId: admin.id, role: "admin" });
+    const mine = await createInvitation(db, {
+      actor: session(admin.id),
+      workspaceId: world.workspaces.foc,
+      email: spare.email,
+      role: "admin",
+    });
+    const others = await createInvitation(db, {
+      ...asAdmin(),
+      email: "de_otro_admin@foco.test",
+      role: "member",
+    });
+    if (mine.outcome !== "invited" || others.outcome !== "invited") {
+      throw new Error("se esperaba una invitación");
+    }
+    await expectEmits(db, removeMember, { ...asAdmin(), userId: admin.id }, [
+      "invitation.canceled",
+      "member.removed",
+    ]);
+    expect(await statusOf(db, mine.invitationId)).toBe("canceled");
+    await expect(
+      acceptInvitation(db, { actor: session(spare.id), invitationId: mine.invitationId }),
+    ).rejects.toBeInstanceOf(NotFound);
+    // Las que envió otra persona siguen.
+    expect(await statusOf(db, others.invitationId)).toBe("pending");
   });
 });
 

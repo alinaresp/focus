@@ -3,10 +3,11 @@ import { and, eq } from "drizzle-orm";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { expectEmits } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
-import { session, token } from "../../../test/invitations";
+import { newAccount, session, statusOf, token } from "../../../test/invitations";
 import { member } from "../../db/schema/auth";
 import { grants } from "../../db/schema/grants";
 import { Forbidden, Invalid, NotFound } from "../../errors";
+import { createInvitation } from "../invitations/create";
 import { changeMemberRole } from "./change-role";
 
 let db: TestDb;
@@ -27,6 +28,28 @@ const roleOf = async (userId: string) =>
       .from(member)
       .where(and(eq(member.organizationId, world.workspaces.foc), eq(member.userId, userId)))
   )[0]?.role;
+
+describe("adv.invite.removed-inviter-comes-back", () => {
+  test("quien deja de ser admin pierde las invitaciones que envió; quien sigue siéndolo, no", async () => {
+    const admin = await newAccount(db, "admin_degradado");
+    await db
+      .insert(member)
+      .values({ organizationId: world.workspaces.foc, userId: admin.id, role: "member" });
+    await changeMemberRole(db, { ...asOwner(), userId: admin.id, role: "admin" });
+    const invited = await createInvitation(db, {
+      actor: session(admin.id),
+      workspaceId: world.workspaces.foc,
+      email: "segunda_cuenta@foco.test",
+      role: "admin",
+    });
+    if (invited.outcome !== "invited") throw new Error("se esperaba una invitación");
+    await expectEmits(db, changeMemberRole, { ...asOwner(), userId: admin.id, role: "member" }, [
+      "invitation.canceled",
+      "member.role_changed",
+    ]);
+    expect(await statusOf(db, invited.invitationId)).toBe("canceled");
+  });
+});
 
 describe("cambiar rol", () => {
   test("owner y admin cambian roles; quien deja de ser guest pierde sus grants", async () => {

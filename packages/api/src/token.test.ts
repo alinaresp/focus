@@ -11,8 +11,9 @@ import {
 import { Writable } from "node:stream";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createWorld, SPARE_RESOURCES, type World } from "../../core/test/fixtures/world";
-import { session } from "../../core/test/invitations";
+import { newAccount, session } from "../../core/test/invitations";
 import { events } from "../../core/src/db/schema/events";
+import { member } from "../../core/src/db/schema/auth";
 import { projects } from "../../core/src/db/schema/work";
 import { type ApiHandlerOptions, createApiHandler } from "./handler";
 import { appRouter } from "./router";
@@ -223,6 +224,40 @@ describe("workspace por cabecera", () => {
     expect(stats.reason).not.toBe("workspace_mismatch");
   });
 
+  test("adv.token.structure-other-workspace: ni tableros ni carpetas fuera de lo que declara", async () => {
+    // Una cuenta que es miembro de los dos: en el otro, declarándolo, sí puede.
+    const both = await newAccount(db, "en_los_dos");
+    await db.insert(member).values(
+      [world.workspaces.foc, world.workspaces.otr].map((organizationId) => ({
+        organizationId,
+        userId: both.id,
+        role: "member",
+      })),
+    );
+    const [other] = await db
+      .insert(projects)
+      .values({
+        workspaceId: world.workspaces.otr,
+        name: "De otro",
+        slug: "de-otro",
+      })
+      .returning({ id: projects.id });
+    const value = await issue(both.id);
+    const before = await eventCount();
+    for (const path of ["boards.create", "folders.create"]) {
+      const input = { projectId: other!.id, name: "Donde no es" };
+      const res = await call(path, input, cli(value, { "x-foco-workspace": "FOC" }));
+      expect([path, res.status]).toEqual([path, 404]);
+    }
+    expect(await eventCount()).toBe(before);
+    const own = await call(
+      "boards.create",
+      { projectId: other!.id, name: "Donde sí" },
+      cli(value, { "x-foco-workspace": "OTR" }),
+    );
+    expect(own.status).toBe(200);
+  });
+
   test("adv.token.cross-workspace: donde es guest solo alcanza lo de sus grants", async () => {
     const value = await issue(world.people.guestView);
     const headers = cli(value, { "x-foco-workspace": "FOC" });
@@ -430,7 +465,8 @@ describe("límites", () => {
     const handler = handlerWith();
     const good = await issue(world.people.member);
     const from = (ip: string, value: string) =>
-      cli(value, { "x-forwarded-for": `${ip}, 10.0.0.1` });
+      // Lo que mande el cliente delante no cambia a quién se cuenta.
+      cli(value, { "x-forwarded-for": `${crypto.randomUUID()}, ${ip}` });
     const random = () =>
       `foco_pat_${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")}`;
     const statuses: number[] = [];

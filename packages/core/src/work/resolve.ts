@@ -13,7 +13,7 @@
 // Las columnas de un tablero se gestionan con el tablero en `no key update` (work/columns.ts): un
 // cambio de columnas a la vez, y espera a quien crea o mueve tareas en él (`share`).
 import { and, eq, sql } from "drizzle-orm";
-import type { ResolvedResource } from "../auth/can";
+import type { Actor, ResolvedResource } from "../auth/can";
 import { lockWorkspaceForWrite } from "../auth/resolve";
 import type { Tx } from "../db/client";
 import { boards, folders, projects } from "../db/schema/work";
@@ -53,6 +53,22 @@ export async function resolveProject(
     projectId: row.id,
     archived: row.archivedAt !== null,
   };
+}
+
+/** Un token crea en el workspace que declara (PRD §5.5): lo de otro no existe para él, aunque su
+ * cuenta sea miembro. */
+export function requireDeclaredWorkspace(
+  actor: Actor,
+  project: ResolvedProject,
+  missing: "project" | "board",
+): void {
+  if (
+    actor.via === "token" &&
+    actor.activeWorkspaceId !== null &&
+    actor.activeWorkspaceId !== project.workspaceId
+  ) {
+    throw new NotFound(missing);
+  }
 }
 
 /** Una carpeta de ese proyecto; la de otro proyecto no existe para él. */

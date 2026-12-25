@@ -3,8 +3,11 @@
 import {
   createSessionLimiter,
   type createLogger,
+  EMAIL_RATE_LIMIT,
   errorDiagnostics,
+  forwardedIp,
   INVALID_TOKEN_RATE_LIMIT,
+  PUBLIC_READ_RATE_LIMIT,
   type SessionLimiter,
 } from "@foco/core";
 import { TRPC_ERROR_CODES_BY_KEY } from "@trpc/server/rpc";
@@ -25,30 +28,40 @@ export interface ApiHandlerOptions {
   limiter?: SessionLimiter;
   /** Límite por IP de tokens que no valen; sin él, uno propio de estas opciones. */
   invalidTokens?: SessionLimiter;
+  /** Límite por IP de lo que contesta sin sesión. */
+  publicReads?: SessionLimiter;
+  /** Límite por cuenta de lo que manda emails. */
+  emails?: SessionLimiter;
 }
 
-const limiters = new WeakMap<ApiHandlerOptions, SessionLimiter>();
+type Limits = Required<
+  Pick<ApiHandlerOptions, "limiter" | "invalidTokens" | "publicReads" | "emails">
+>;
+const limits = new WeakMap<ApiHandlerOptions, Limits>();
 
-function limiterOf(options: ApiHandlerOptions): SessionLimiter {
-  if (options.limiter !== undefined) return options.limiter;
-  let limiter = limiters.get(options);
-  if (limiter === undefined) {
-    limiter = createSessionLimiter();
-    limiters.set(options, limiter);
+/** Los cupos de estas opciones: los comparten el manejador y el llamador creados con ellas. */
+function limitsOf(options: ApiHandlerOptions): Limits {
+  let found = limits.get(options);
+  if (found === undefined) {
+    found = {
+      limiter: options.limiter ?? createSessionLimiter(),
+      invalidTokens: options.invalidTokens ?? createSessionLimiter(INVALID_TOKEN_RATE_LIMIT),
+      publicReads: options.publicReads ?? createSessionLimiter(PUBLIC_READ_RATE_LIMIT),
+      emails: options.emails ?? createSessionLimiter(EMAIL_RATE_LIMIT),
+    };
+    limits.set(options, found);
   }
-  return limiter;
+  return found;
 }
 
-const invalidTokenLimiters = new WeakMap<ApiHandlerOptions, SessionLimiter>();
-
-function invalidTokensOf(options: ApiHandlerOptions): SessionLimiter {
-  if (options.invalidTokens !== undefined) return options.invalidTokens;
-  let limiter = invalidTokenLimiters.get(options);
-  if (limiter === undefined) {
-    limiter = createSessionLimiter(INVALID_TOKEN_RATE_LIMIT);
-    invalidTokenLimiters.set(options, limiter);
-  }
-  return limiter;
+/** Lo que el contexto necesita de los cupos para esta petición. */
+function contextLimits(options: ApiHandlerOptions, headers: Headers) {
+  const { limiter, publicReads, emails } = limitsOf(options);
+  return {
+    limitSession: limiter,
+    limitPublicRead: () => publicReads.consume(forwardedIp(headers) ?? "desconocida"),
+    limitEmails: emails,
+  };
 }
 
 /**
@@ -100,7 +113,7 @@ export function createApiCaller(options: ApiHandlerOptions) {
       session: sessionOnce(options.readSession, headers, null),
       // Una página es siempre de la sesión de su cookie.
       token: null,
-      limitSession: limiterOf(options),
+      ...contextLimits(options, headers),
     });
 }
 
@@ -161,8 +174,8 @@ export function createApiHandler(options: ApiHandlerOptions) {
         session: request.headers.has("authorization")
           ? async () => null
           : sessionOnce(options.readSession, request.headers, resHeaders),
-        token: tokenOnce(options.services, request.headers, invalidTokensOf(options)),
-        limitSession: limiterOf(options),
+        token: tokenOnce(options.services, request.headers, limitsOf(options).invalidTokens),
+        ...contextLimits(options, request.headers),
       }),
       responseMeta: () => ({ headers: new Headers([["cache-control", NO_STORE]]) }),
       onError: ({ error, ctx, path }) => {

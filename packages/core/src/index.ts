@@ -170,7 +170,9 @@ export type { DueGroup, TaskListQuery } from "./schemas/task-list";
 export {
   createAttemptLimiter,
   createSessionLimiter,
+  EMAIL_RATE_LIMIT,
   INVALID_TOKEN_RATE_LIMIT,
+  PUBLIC_READ_RATE_LIMIT,
   SESSION_RATE_LIMIT,
 } from "./limits/session";
 export type { SessionLimiter } from "./limits/session";

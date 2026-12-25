@@ -10,6 +10,13 @@ export const SESSION_RATE_LIMIT = { points: 600, durationSeconds: 60 } as const;
  * intento más de esa IP llega a la base (F2-T09). */
 export const INVALID_TOKEN_RATE_LIMIT = { points: 20, durationSeconds: 60 } as const;
 
+/** 60 lecturas sin sesión por minuto e IP: la vista previa de una invitación es lo único de la API
+ * que contesta a cualquiera (adv.invite.preview-rate-limit). */
+export const PUBLIC_READ_RATE_LIMIT = { points: 60, durationSeconds: 60 } as const;
+
+/** 40 invitaciones o reenvíos por hora y cuenta: cada uno manda un email (adv.invite.email-flood). */
+export const EMAIL_RATE_LIMIT = { points: 40, durationSeconds: 3_600 } as const;
+
 export interface SessionLimiter {
   /** Gasta un punto de la sesión; pasado el límite, `RateLimited` con lo que falta para el próximo. */
   consume(sessionId: string): Promise<void>;

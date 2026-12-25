@@ -68,6 +68,9 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `auth.grant-json-tampering` | Manipular el JSON `grant` de una invitación (recurso de otro workspace, nivel inventado) | Rechazado por esquema y por workspace | F0 |
 | `auth.invite-resend-uses-current-data` | Reenviar una invitación tras cambiar su rol o grant | Se envía con los datos vigentes, no con los antiguos | F0 |
 | `auth.remove-member-deletes-grants` | Quitar a un guest y reinvitarlo | No recupera grants antiguos | F0 |
+| `adv.invite.removed-inviter-comes-back` | Un admin manda una invitación a otro email suyo; se le quita o deja de ser admin; la acepta | Cancelada en la misma transacción, con su evento; no vuelve. Las que enviaron otros siguen | F2 |
+| `adv.invite.preview-rate-limit` | Pedir sin sesión muchas vistas previas de invitación, sueltas, en lote y por la página, con otra IP inventada en `x-forwarded-for` cada vez | 429 por IP, con la espera y sin leer la base | F2 |
+| `adv.invite.email-flood` | Invitar y reenviar sin parar, cambiando de sesión | 429 por cuenta; ni email ni evento de más | F2 |
 | `auth.session-revoked-closes-ws` | Revocar una sesión con un socket abierto; repetir con el aviso `foco_credentials` perdido | Socket cerrado con 4001 (con el aviso perdido, en el siguiente barrido, ≤ 30 s con reloj simulado) y sin eventos posteriores | F0 |
 | `auth.single-owner` | Dos transferencias de propiedad simultáneas; insertar un segundo owner; quitar al owner, degradarlo o hacer que abandone | Siempre exactamente un owner: el índice impide dos y los casos de uso impiden cero | F0 |
 | `auth.signup-not-in-allowlist` | Registrarse con un email fuera de `FOCO_SIGNUP_EMAILS` sin invitación, o con una invitación pendiente pero caducada | Mismo mensaje que un registro correcto; no se crea cuenta | F0 |
@@ -166,6 +169,7 @@ Columna **F**: fase en la que el test debe existir y pasar.
 | `adv.token.pomodoro-scope-task-mutation` | Token `pomodoro` muta tareas | Denegado | F2 |
 | `adv.token.admin-via-token` | Token con todos los scopes invita, gestiona grants, crea tokens o purga | Denegado siempre | F2 |
 | `adv.token.cross-workspace` | Cambiar `X-Foco-Workspace` a uno donde la cuenta es guest | Solo lo de sus grants | F2 |
+| `adv.token.structure-other-workspace` | Token que declara un workspace crea un tablero o una carpeta en un proyecto de otro donde su cuenta es miembro | 404; nada creado | F2 |
 | `adv.token.stats-other-user` | `pomodoro_stats` con un `userId` ajeno en la entrada | El campo no existe en el esquema; solo datos propios | F2 |
 | `adv.token.pomodoro-start-with-task-needs-read` | Token solo `pomodoro` inicia foco con `--task` | Salida 4; sin sesión | F2 |
 | `adv.token.actor-client-spoof` | `X-Foco-Client: system`, `automation` o valores inventados; etiqueta con 10 KB o secuencias de control | 400; la etiqueta se recorta y se muestra como texto | F2 |
